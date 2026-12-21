@@ -7,12 +7,3 @@ use std::collections::{BTreeSet, HashMap};
 
 fn main() {
     let deck = String::from("upper");
-    let fares = HashMap::from([(("upper", 1), 40), (("lower", 1), 25)]);
-    assert!(fares.get(&(&deck, 1)) == Some(&40));
-    assert!(!fares.contains_key(&(&deck, 2)));
-
-    let mut chords = BTreeSet::<(char, &[u8])>::new();
-    chords.insert(('c', &[0, 4, 7]));
-    assert!(chords.contains(&('c', &[0, 4, 7])));
-    assert!(!chords.contains(&('c', &[0, 7])));
-}

@@ -31,35 +31,3 @@ library-impl-Shelf-a-add_declaration-invariant_of-self known =
     let noted = known.note_storage.ensures.value (ContainsKey eqb known.borrow-insert.new) has in
     record {
       plain = known.add_item.ensures.plain was.plain;
-      listed = rw known.push.ensures.value (
-          all_with _ _ (all_less (λ id. either_still _ _ _ _ (λ same. same, still id)) was.listed)
-            (or_of_right _ _ has));
-      stored = (noted.0 (all_less still was.stored.0), noted.1 (all_less still was.stored.1));
-    }
-
-pub library-impl-Shelf-a-add_declaration-returns :
-    goal.library-impl-Shelf-a-add_declaration-returns-goal
-library-impl-Shelf-a-add_declaration-returns known =
-    λ earlier. rw known.end-self (record { each = known.add_item.ensures.each earlier.each })
-
-pub library-add_item-returns-clause-plain : goal.library-add_item-returns-clause-plain-goal
-library-add_item-returns-clause-plain known = λ was.
-    let old = known.args.items.old in
-    let new = known.args.items.new in
-    let written = (known.insert.ensures.value bridge.default_hasher).1 in
-    let made = known.from_packed.ensures in
-    with_key (λ id item. (item.id ≡ id) × IsNone item.root) (get eqb old) (get eqb new) _ _
-      (maps.assigned old new known.args.id written) was (made.id, rw made.no_root refl)
-
-pub library-add_item-returns-clause-each : goal.library-add_item-returns-clause-each-goal
-library-add_item-returns-clause-each known = λ was.
-    let old = known.args.items.old in
-    let new = known.args.items.new in
-    let written = (known.insert.ensures.value bridge.default_hasher).1 in
-    let made = known.from_packed.ensures in
-    let is : IsItemFor known.args.id known.from_packed.result = record {
-      has_id = made.id;
-      is_plain = λ declarations declares. made.holds declarations (rw made.declaration at declares);
-    } in
-    with_key IsItemFor (get eqb old) (get eqb new) _ _ (maps.assigned old new known.args.id written)
-      was is

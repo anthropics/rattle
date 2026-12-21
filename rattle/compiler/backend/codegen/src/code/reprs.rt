@@ -28,32 +28,3 @@ fn covers_types(mut types: List<'_, Ty>, layouts: &Layouts<'_>) -> bool
             return false;
         }
     }
-    true
-}
-
-#[never_panics]
-fn covers_type(ty: Ty, layouts: &Layouts<'_>) -> bool
-    ensures { IsTrue result → HasRepr layouts.now ty }
-{
-    let Ty::Term(_) = ty else {
-        return covers_scalar(ty, layouts);
-    };
-    let Some(shape) = layouts.shape(ty) else {
-        return true;
-    };
-    match layouts.kind(shape) {
-        Kind::Scalar(scalar) => covers_scalar(scalar, layouts),
-        _ => true,
-    }
-}
-
-#[never_panics]
-fn covers_scalar(ty: Ty, layouts: &Layouts<'_>) -> bool
-    ensures { IsTrue result → ¬ (repr_of_known (shapes_of layouts.now) (ty_of ty) ≡ no_repr) }
-{
-    match ty {
-        Ty::Int(IntTy::U128 | IntTy::I128) => layouts.shape(ty).is_some(),
-        Ty::Term(_) => false,
-        _ => true,
-    }
-}

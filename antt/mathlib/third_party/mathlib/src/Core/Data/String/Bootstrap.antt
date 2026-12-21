@@ -32,36 +32,3 @@ pub mod String where
       has_of_nat = record { of_nat = record { byte_idx = 0 } }
 
     from Raw use has_of_nat as Raw-has_of_nat
-
-  from Pos.Raw use has_of_nat as Pos-Raw-has_of_nat
-
-  instance abbrev pub inhabited : Inhabited String
-  inhabited = record { default = of_list [] }
-
-  -- Adds a character to the end of a string.
-  abbrev pub push : String → Char → String
-  push a b = record {
-    to_byte_array = ByteArray.append a.to_byte_array (List.utf8_encode [ b ]);
-    is_valid_utf8' =
-        unfold law in
-        ByteArray.IsValidUtf8.cases_on
-          {motive = λ _.
-            ByteArray.IsValidUtf8 (ByteArray.append a.to_byte_array (List.utf8_encode [ b ]))}
-          a.is_valid_utf8'
-          λ m hm. rw hm (
-            ByteArray.IsValidUtf8.intro (m ++ b ∷ [])
-              (in_eq (simp (List.append-nil, List.flat_map-append, List.to_byte_array-append'))));
-  }
-
-  -- Returns a new string that contains only the character `c`.
-  --
-  -- Because strings are encoded in UTF-8, the resulting string may take multiple bytes.
-  abbrev pub singleton : (c : Char) → String
-  singleton c = push (of_list []) c
-
-  -- Lean keeps this opaque. The body shows only that there is such a term, and nothing unfolds it.
-  pub Internal-append : String → String → String
-  Internal-append a b = default {α = String → String → String} a b
-
-pub from String.Pos.Raw use has_of_nat as String-Pos-Raw-has_of_nat
-pub from String use inhabited as String-inhabited

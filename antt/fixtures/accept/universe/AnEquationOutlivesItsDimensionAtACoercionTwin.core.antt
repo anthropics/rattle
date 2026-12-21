@@ -14,18 +14,3 @@ data Bool : Type 0 where
 
 not : Bool → Bool
 not = λ b. elim Bool {0} (λ _. Bool) false true b
-
-IsEquivNot : Type 0
-IsEquivNot = (b : Bool) → IsContr {0} (Fiber {0} Bool Bool not b)
-
-notEquiv : IsEquivNot → Equiv {0} Bool Bool
-notEquiv = λ c. record { 0 = not; 1 = c }
-
-Sq : IsEquivNot → Type 1
-Sq = λ c. Ext (a b. Type 0) [a = 0 ↦ V b Bool Bool (notEquiv c)]
-
-t : (c : IsEquivNot) (q : Sq c) (Q : Bool → Type 0) (qq : (x : Bool) → Q x)
-    (j : 𝕀) (x : q @ j 0) (k : 𝕀) → [k = 0] → [j = 0] → Q (not x)
-t = λ c q Q qq (j : 𝕀) x.
-    let v : q @ j 1 = coe 0 1 (z. q @ j z) x in
-    λ (k : 𝕀). λ [k = 0]. λ [j = 0]. qq v

@@ -21,25 +21,3 @@ impl<T> Option<T> {
 impl<T, E> Result<T, E> {
     #[inline]
     pub unsafe fn unwrap_unchecked(self) -> T
-        requires { (error : E) → self ≢ Err error }
-        ensures { self ≡ Ok result }
-    {
-        match self {
-            Ok(value) => value,
-            Err(_) => unsafe { unreachable_unchecked() },
-        }
-    }
-}
-
-impl<T: Drop, E> Result<T, E> {
-    #[inline]
-    pub unsafe fn unwrap_err_unchecked(self) -> E
-        requires { (value : T) → self ≢ Ok value }
-        ensures { self ≡ Err result }
-    {
-        match self {
-            Ok(_) => unsafe { unreachable_unchecked() },
-            Err(error) => error,
-        }
-    }
-}

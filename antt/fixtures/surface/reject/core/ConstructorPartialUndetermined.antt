@@ -9,14 +9,3 @@
 -- and the declaration's report names it as that part of the constructor's stated type —
 -- exactly as for the fully applied `inl zero` of ConstructorStatesUndeterminedType.
 data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data Bool : Type 0 where
-  true false : Bool
-
-data Pair (A B : Type 0) : Type 0 where
-  pair : A → B → Pair A B
-
-abbrev r1 : ℕ
-r1 = let g = pair true in zero

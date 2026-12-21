@@ -30,34 +30,3 @@ fn unborrowed(bytes: ReadOnly) {
 fn lends_shared(mut bytes: ReadOnly) {
     let some = &mut bytes[1..];
 }
-
-fn writes_element(mut bytes: ReadOnly) {
-    bytes[0] = 1;
-}
-
-fn writes_by_index(mut bytes: Flags) {
-    bytes[true] = 1;
-}
-
-fn narrow_range(bytes: &[u8]) -> &[u8] {
-    &bytes[..1u32]
-}
-
-fn reads_while_lent(bytes: &mut [u8]) -> &mut [u8] {
-    &mut bytes[..bytes.len()]
-}
-
-fn no_conversion(result: Result<u8, bool>) -> Result<u8, ReadOnly> {
-    Ok(result?)
-}
-
-impl<T> Mul<ReadOnly> for T {
-    type Output = T;
-
-    fn mul(self, _: ReadOnly) -> T {
-        self
-    }
-}
-
-#[derive(Drop)]
-struct Flags(u8);

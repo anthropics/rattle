@@ -17,21 +17,3 @@ traits-plain-is_plain-loop-member-preserved known =
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
     loops.counted_step member-loop member-steps grind_qf
-
-pub traits-plain-is_plain-loop-method-preserved :
-    goal.traits-plain-is_plain-loop-method-preserved-goal
-traits-plain-is_plain-loop-method-preserved known =
-    let method-loop = known.loop-method.invariant in
-    let method-steps : known.loop-method.method-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next.is at known.next-2.ensures.value.lower in
-    loops.counted_step method-loop method-steps grind_qf
-
-pub traits-plain-is_plain-loop-method-preserved-2 :
-    goal.traits-plain-is_plain-loop-method-preserved-2-goal
-traits-plain-is_plain-loop-method-preserved-2 known =
-    let method-loop = known.loop-method.invariant in
-    let method-steps : known.loop-method.method-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next.is at known.next-2.ensures.value.lower in
-    loops.counted_step method-loop method-steps grind_qf

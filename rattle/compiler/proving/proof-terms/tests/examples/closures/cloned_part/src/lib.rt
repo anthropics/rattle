@@ -12,16 +12,3 @@ fn again<F: Clone>(function: &F) -> F {
 }
 
 pub fn cloned<H: Has>(item: H::Item) {
-    let holder = move || {
-        let _held = &item;
-    };
-    let _other = again(&holder);
-}
-
-pub fn beside_a_loan<H: Has>(item: H::Item, count: &u8) -> u8 {
-    let holder = move || {
-        let _held = &item;
-        *count
-    };
-    again(&holder)()
-}

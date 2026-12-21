@@ -15,20 +15,3 @@ abbrev ◌+◌ : ℕ → ℕ → ℕ
 zero + m = m
 suc k + m = suc (k + m)
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil  : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-
-abbrev sum : {n : ℕ} → Vec ℕ n → ℕ
-sum nil = zero
-sum (cons x xs) = x + sum xs
-
-abbrev map : {A B : Type 0} {n : ℕ} → (A → B) → Vec A n → Vec B n
-map f nil = nil
-map {B} f (cons {n} x xs) = cons {n = n} (f x) (map {B = B} f xs)
-
-abbrev v3 : Vec ℕ (suc (suc (suc zero)))
-v3 = cons {n = suc (suc zero)} (suc zero) (cons {n = suc zero} zero (cons {n = zero} (suc (suc zero)) nil))
-
-abbrev total : ℕ
-total = sum {n = suc (suc (suc zero))} (map {A = ℕ} {B = ℕ} {n = suc (suc (suc zero))} suc v3)

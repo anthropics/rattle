@@ -14,18 +14,3 @@ pub record RatCast {ℓ} (K : Type ℓ) : Type ℓ where
 
 pub mod RatCast where
   instance pub coded {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ → Coded (RatCast K)
-  coded = hlevel (codes, ℚ_coded)
-
-pub from RatCast use coded as RatCast-coded
-
-abbrev pub RatCast-rat_cast {ℓ} : {K : Type ℓ} ⦃i : RatCast K⦄ → ℚ → K
-RatCast-rat_cast ⦃i⦄ a = i.rat_cast a
-
-pub mod Rat where
-  -- Canonical homomorphism from `ℚ` to a division ring `K`.
-  -- This is just the bare function in order to aid in creating instances of `DivisionRing`.
-  abbrev pub cast {ℓ} : {K : Type ℓ} ⦃rcK : RatCast K⦄ → ℚ → K
-  cast a = RatCast-rat_cast a
-
-abbrev pub ℚ↑ {ℓ} : {R : Type ℓ} ⦃rcR : RatCast R⦄ → ℚ → R
-ℚ↑ a = Rat.cast a

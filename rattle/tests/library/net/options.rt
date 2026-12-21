@@ -33,37 +33,3 @@ fn group_v4() -> io::Result<()> {
     sender.send_to(&[1], (group, port))?;
     member.join_multicast_v4(&group, &Ipv4Addr::LOCALHOST)?;
     sender.send_to(&[2], (group, port))?;
-    let mut received = [0; 1];
-    member.recv(&mut received)?;
-    println!("{received:?}");
-
-    member.leave_multicast_v4(&group, &Ipv4Addr::LOCALHOST)?;
-    println!("{}", member.leave_multicast_v4(&group, &Ipv4Addr::LOCALHOST).is_err());
-
-    let before = sender.multicast_loop_v4()?;
-    sender.set_multicast_loop_v4(false)?;
-    println!("{before} {}", sender.multicast_loop_v4()?);
-    Ok(())
-}
-
-fn group_v6() -> io::Result<()> {
-    let group = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 0x123);
-    let member = UdpSocket::bind("[::]:0")?;
-
-    // The loopback's index is 1.
-    member.join_multicast_v6(&group, 1)?;
-    println!("{}", member.join_multicast_v6(&group, 1).is_err());
-    member.leave_multicast_v6(&group, 1)?;
-    println!("{}", member.leave_multicast_v6(&group, 1).is_err());
-
-    let before = member.multicast_loop_v6()?;
-    member.set_multicast_loop_v6(false)?;
-    println!("{before} {}", member.multicast_loop_v6()?);
-    Ok(())
-}
-
-fn main() {
-    println!("{}", time_to_live().is_ok());
-    println!("{}", group_v4().is_ok());
-    println!("{}", group_v6().is_ok());
-}

@@ -19,23 +19,3 @@ abbrev ◌on◌ : (𝔽 → ℕ) → 𝔽 → ℕ
 infix 5 ◌on◌
 t1 : (p : (i : 𝕀) → ℕ [ ]) → Eq ((p at◌) 1) (p 1)
 t1 p = rf
-
-t2 : (p : 𝔽 → ℕ) (φ : 𝔽) → Eq ((p on◌) φ) (p φ)
-t2 p φ = rf
-
-t3 : (p : (i : 𝕀) → ℕ [ ]) (j : 𝕀) → Eq (let f = (p at◌) in f j) (p j)
-t3 p j = rf
-
-infix 5 ◌⊞◌∣◌
-abbrev ◌⊞◌∣◌ : (h : 𝕀 → 𝔽 → ℕ) → 𝕀 → 𝔽 → ℕ
-◌⊞◌∣◌ h i φ = h i φ
-
-t4 : (h : 𝕀 → 𝔽 → ℕ) (j : 𝕀) (ψ : 𝔽) → Eq (let f = (h ⊞◌∣◌) in f j ψ) (h j ψ)
-t4 h j ψ = rf
-
-infix 5 ◌⊡◌
-abbrev ◌⊡◌ : (i : 𝕀) → [ i = 0 ] → (ℕ → ℕ) → ℕ
-◌⊡◌ i g = g zero
-
-t5 : (g : ℕ → ℕ) → Eq ((0 ⊡◌) g) (g zero)
-t5 g = rf

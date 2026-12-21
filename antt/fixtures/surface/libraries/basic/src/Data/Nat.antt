@@ -10,15 +10,3 @@ pub data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 pub ℕ-isSet : IsSet ℕ
-ℕ-isSet = hlevel
-
-infixl 6 ◌+◌
-abbrev pub ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
-
-abbrev step : ℕ → ℕ
-step n = suc n
-
-abbrev pub two : ℕ
-two = step (step zero)

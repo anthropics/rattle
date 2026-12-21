@@ -29,33 +29,3 @@ upcasts-are_same = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index
-        λ index-at.
-          are_same (drop index-at now.these.now) (drop index-at now.those.now)
-          ≡ are_same now.these.now now.those.now;
-}
-
-abbrev pub upcasts-numbers_from : goal.upcasts-numbers_from-given {0}
-upcasts-numbers_from = record {
-  loop-offset = λ now.
-      loops.Ranged now.offset-initial
-        (λ at. now.offset-initial ≤ now.offset-end → at ≤ now.offset-end) now.offset
-        λ offset-at. now.numbers ≡ numbers_from now.first offset-at;
-}
-
-abbrev pub upcasts-part_for : goal.upcasts-part_for-given {0}
-upcasts-part_for = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          part_from (index-at + 1) (drop index-at now.bounds.now) now.wanted
-          ≡ part_from 1 now.bounds.now now.wanted;
-}
-
-abbrev pub upcasts-table_bounds : goal.upcasts-table_bounds-given {0}
-upcasts-table_bounds = record {
-  loop-bound = λ now. loops.Counted now.bound-iterator-initial now.bound-iterator λ bound-index.
-      (foldl (place (known_by now.cx.now) now.table.now) now.bounds (drop bound-index now.all.now)
-        ≡ table_bounds (known_by now.cx.now) now.table.now now.all.now)
-      × All (Has now.table.now) now.bounds;
-}

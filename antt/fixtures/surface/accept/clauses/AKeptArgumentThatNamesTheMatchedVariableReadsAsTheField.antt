@@ -22,26 +22,3 @@ t a b (suc zero , c) q = zero
 t a b (suc (suc k) , c) q = suc (t (suc k) b (suc k , b) q)
 
 abbrev t' : (a b : ℕ) → (p : ℕ × ℕ) → Q a b p → ℕ
-t' a b (zero , c) q = zero
-t' a b (suc zero , c) q = zero
-t' a b (suc (suc k) , c) q = suc (t' (suc k) b (suc k , c) q)
-
-abbrev t'' : (a b : ℕ) → (p : ℕ × ℕ) → Q a b p → ℕ
-t'' a b (zero , c) q = zero
-t'' a b (suc zero , c) q = zero
-t'' a b (suc (suc k) , c) q = suc (t'' (suc k) c (suc k , c) q)
-
-abbrev t-at-four : Eq {A = ℕ} (t (suc (suc (suc (suc zero)))) zero (suc (suc (suc (suc zero))) , zero) q) (suc (suc (suc zero)))
-t-at-four = rfl
-
-abbrev t-at-one : Eq {A = ℕ} (t (suc zero) zero (suc zero , zero) q) zero
-t-at-one = rfl
-
-abbrev t-steps : (k b : ℕ) → Eq {A = ℕ} (t (suc (suc k)) b (suc (suc k) , b) q) (suc (t (suc k) b (suc k , b) q))
-t-steps k b = rfl
-
-abbrev t'-steps : (k b : ℕ) → Eq {A = ℕ} (t' (suc (suc k)) b (suc (suc k) , b) q) (suc (t' (suc k) b (suc k , b) q))
-t'-steps k b = rfl
-
-abbrev t''-steps : (k b : ℕ) → Eq {A = ℕ} (t'' (suc (suc k)) b (suc (suc k) , b) q) (suc (t'' (suc k) b (suc k , b) q))
-t''-steps k b = rfl

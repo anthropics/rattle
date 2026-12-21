@@ -13,17 +13,3 @@ Q A ⦃a⦄ ⦃b⦄ = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
 data S : Type 0 where
   l r : S
-  seg : P {A = S} l r
-  ges : Q S ⦃a = r⦄ ⦃b = l⦄
-
-pin0 : Eq (seg 0) l
-pin0 = rf
-
-pin1 : Eq (seg 1) r
-pin1 = rf
-
-pin2 : Eq (ges 0) r
-pin2 = rf
-
-pin3 : Eq (ges 1) l
-pin3 = rf

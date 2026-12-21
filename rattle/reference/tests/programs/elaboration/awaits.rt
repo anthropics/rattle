@@ -17,21 +17,3 @@ async fn outer(p: L, (q, _): (L, L)) -> u32 {
     let i = 1usize;
     let t = (L(7), arr[i][(inner(L(1), L(2)).await - 2) as usize]);
     let late = L(8);
-    f3(L(9), L(10).get(), {
-        Pause(false).await;
-        0
-    });
-    t.1
-}
-fn t() {
-    let mut n = 0u32;
-    while n < 4 {
-        run(n, outer(L(4), (L(5), L(6))));
-        end();
-        n += 1;
-    }
-}
-fn main() -> u8 {
-    t();
-    0
-}

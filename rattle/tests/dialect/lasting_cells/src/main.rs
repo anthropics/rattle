@@ -16,20 +16,3 @@ impl Drop for Reporter {
 }
 
 thread_local! {
-    static COUNT: UnsafeCell<u32> = const { UnsafeCell::new(7) };
-    static REPORTER: Reporter = const { Reporter };
-}
-
-fn main() {
-    assert!(!needs_drop::<UnsafeCell<u32>>() && needs_drop::<UnsafeCell<String>>());
-    let first = thread::spawn(|| {
-        REPORTER.with(|_| ());
-        COUNT.with(|_| ());
-    });
-    first.join().unwrap();
-    let second = thread::spawn(|| {
-        COUNT.with(|_| ());
-        REPORTER.with(|_| ());
-    });
-    second.join().unwrap();
-}

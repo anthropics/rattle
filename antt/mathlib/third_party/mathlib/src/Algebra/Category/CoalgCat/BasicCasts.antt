@@ -34,39 +34,3 @@ pub mod CoalgebraStruct where
       ⦃gα₂ : AddCommGroup α₂⦄ ⦃modα₁α₂ : Module α₁ α₂⦄
       (x : ◌→ₗ⟨◌⟩◌ α₂ α₁
         (◌⊗⟨◌⟩◌ α₂ α₁ α₂ ⦃modRN = modα₁α₂⦄)
-        ⦃mN = _⦄
-        ⦃modRN = TensorProduct.has_module ⦃modRN = modα₁α₂⦄⦄)
-      → ↥ᴹ (ModuleCat.of α₁ α₂ ⦃modRX = modα₁α₂⦄)
-        →ₗ⟨ α₁ ⟩
-          ↥ᴹ (ModuleCat.of α₁ α₂ ⦃modRX = modα₁α₂⦄)
-          ⊗⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ α₂ ⦃modRX = modα₁α₂⦄)
-  unfolding ModuleCat-carrier
-  cast_comul_module_cat x = x
-
-  unfoldable abbrev pub cast_counit_module_cat_of {ℓ κ} :
-      {α₁ : Type ℓ} ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃gα₂ : AddCommGroup α₂⦄
-      ⦃modα₁α₂ : Module α₁ α₂⦄ (x : α₂ →ₗ⟨ α₁ ⟩ α₁)
-      → ↥ᴹ (ModuleCat.of α₁ α₂) →ₗ⟨ α₁ ⟩ α₁
-  unfolding ModuleCat-carrier
-  cast_counit_module_cat_of x = x
-
-  abbrev pub via_of_module_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃gα₂ : AddCommGroup α₂⦄ ⦃modα₁α₂ : Module α₁ α₂⦄ (x : CoalgebraStruct α₁ α₂)
-      → CoalgebraStruct α₁ (↥ᴹ (ModuleCat.of α₁ α₂))
-  via_of_module_cat x = record {
-    comul = cast_comul_module_cat x.comul;
-    counit = cast_counit_module_cat_of x.counit;
-  }
-
-pub mod Coalgebra where
-  abbrev pub via_of_module_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃gα₂ : AddCommGroup α₂⦄ ⦃modα₁α₂ : Module α₁ α₂⦄ (x : Coalgebra α₁ α₂)
-      → Coalgebra α₁ (↥ᴹ (ModuleCat.of α₁ α₂))
-  via_of_module_cat x = record {
-    to_coalgebra_struct = CoalgebraStruct.via_of_module_cat x.to_coalgebra_struct;
-    coassoc' = unfold ModuleCat-carrier in x.coassoc';
-    r_tensor_counit_comp_comul' = unfold ModuleCat-carrier in x.r_tensor_counit_comp_comul';
-    l_tensor_counit_comp_comul' = unfold ModuleCat-carrier in x.l_tensor_counit_comp_comul';
-  }

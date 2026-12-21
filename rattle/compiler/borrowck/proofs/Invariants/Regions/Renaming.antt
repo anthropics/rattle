@@ -16,21 +16,3 @@ regions-renaming-impl-Renaming-copy_flows_from = record {
 
 abbrev pub regions-renaming-impl-Renaming-copy_flows_into :
     goal.regions-renaming-impl-Renaming-copy_flows_into-given {0}
-regions-renaming-impl-Renaming-copy_flows_into = record {
-  loop-relations = λ now. Grows now.relations-initial.old.tables now.relations.old.tables;
-}
-
-abbrev pub regions-renaming-impl-Renaming-known :
-    goal.regions-renaming-impl-Renaming-known-given {0}
-regions-renaming-impl-Renaming-known = record {
-  loop-from = λ now. (now.old.end ≡ now.old-initial.end) × (now.new.end ≡ now.new-initial.end);
-}
-
-abbrev pub regions-renaming-impl-Renaming-regions :
-    goal.regions-renaming-impl-Renaming-regions-given {0}
-regions-renaming-impl-Renaming-regions = record {
-  loop-rest = λ now.
-      Grows now.relations-initial.old.tables now.relations.old.tables
-      × (now.rest.end ≡ now.rest-initial.end)
-      × (now.start + now.rest.start ≤ now.relations.old.tables.regions + now.rest-initial.start);
-}

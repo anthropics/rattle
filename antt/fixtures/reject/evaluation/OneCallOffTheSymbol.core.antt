@@ -11,15 +11,3 @@ symbol υ
 
 δ : T → T
 δ = λ x. a
-
-sealed s : Sub (T → T) [Υ υ ↦ δ]
-
-calls : T → T
-calls = λ x. s x
-
-thm : (x : T) (Q : T → Type 0) → Q a → T
-thm = λ x Q q.
-  let f : T → T = calls in
-  let on : [Υ υ] → Q (f x) = λ [Υ υ]. q in
-  let off : Q (f x) = q in
-  a

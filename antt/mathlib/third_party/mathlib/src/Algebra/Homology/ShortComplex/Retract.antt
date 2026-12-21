@@ -32,37 +32,3 @@ pub mod ShortComplex where
 
 pub mod ShortComplex where
   pub mod QuasiIso where
-    pub of_retract {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
-        {S₁ T₁ S₂ T₂ : ShortComplex 𝒞} ⦃homS₁ : HasHomology S₁⦄ ⦃homT₁ : HasHomology T₁⦄
-        ⦃homS₂ : HasHomology S₂⦄ ⦃homT₂ : HasHomology T₂⦄ {f₁ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ T₁}
-        {f₂ : S₂ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ T₂} (h : RetractArrow f₁ f₂) ⦃hf₂ : QuasiIso f₂⦄
-        → QuasiIso f₁
-    of_retract ⦃𝒞⦄ {S₁} {T₁} {f₁} {f₂} h ⦃hf₂⦄ =
-        let a =
-          Arrow.hom_mk (homology_map (Arrow.Hom.left h.i)) (homology_map (Arrow.Hom.right h.i)) (
-            in_eq (
-              sym (homology_map-comp _ _)
-              ∙ ap (λ φ. homology_map φ) (Arrow.w_mk_right h.i)
-              ∙ homology_map-comp _ _)) in
-        let b =
-          Arrow.hom_mk (homology_map (Arrow.Hom.left h.r)) (homology_map (Arrow.Hom.right h.r)) (
-            in_eq (
-              sym (homology_map-comp _ _)
-              ∙ ap (λ φ. homology_map φ) (Arrow.w_mk_right h.r)
-              ∙ homology_map-comp _ _)) in
-        (iff f₁).1 (
-          dec (
-            MorphismProperty.of_retract {P = MorphismProperty.isomorphisms 𝒞}
-              (Retract.mk a b (
-                in_eq (
-                  Arrow.hom_ext (a ≫ b) (𝟙⟨ Arrowᶜ 𝒞 ⟩ (Arrow.mk (homology_map f₁)))
-                    (unfold CategoryStruct-comp CategoryStruct-id in
-                      sym (homology_map-comp _ _)
-                      ∙ ap (λ φ. homology_map φ) (RetractArrow.retract_left h)
-                      ∙ homology_map-id S₁)
-                    unfold CategoryStruct-comp CategoryStruct-id in
-                      sym (homology_map-comp _ _)
-                      ∙ ap (λ φ. homology_map φ) (RetractArrow.retract_right h)
-                      ∙ homology_map-id T₁)))
-              (enc ((iff f₂).0 hf₂))))

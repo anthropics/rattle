@@ -17,21 +17,3 @@ A vector is a run of 64-bit registers of Mid. Later passes pair them (`simplify`
 | `wide/guards`, `wide/apart` | The tests at run time: the guesses, and that ranges don't overlap |
 | `wide/{laps,tail,restoring}` | The last iterations, and the registers that later code reads |
 
-Three kinds of loop get no lanes. One that only counts is skipped (`wide/skip`), one that only copies becomes one copy (`wide/moves`), and `hold` keeps memory cells in registers.
-
-## What it leaves
-
-Calls, branches that aren't flattened first, prefetches, a division by a register or by 0 or -1, more than 8 reductions or 12 ranges, strides over 1,024 bytes, a value in lanes that later code reads and no turn hands on, a plain fill, which `expand` takes, and a loop that `wide/gain` expects no gain from.
-
-## Words
-
-| Here | Usually |
-|---|---|
-| turn | Iteration |
-| row, line | An instruction of the source, and one that is written |
-| step | Induction variable, or an invariant where it steps by 0 |
-| sum, tip | Any reduction or recurrence, and its latest value |
-| range | The memory that the accesses through one base and index cover |
-| group | One value of several iterations |
-| lap, tail | A last wide iteration that overlaps earlier ones |
-| cell | A location that stays the same in each iteration |

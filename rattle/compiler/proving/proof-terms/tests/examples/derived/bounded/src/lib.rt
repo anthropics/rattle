@@ -31,35 +31,3 @@ pub fn outlives_its_elements() {
 pub trait Close: Drop {
     fn close(&self) -> &u8;
 }
-
-pub struct Closing<T: Close>(T);
-
-impl<T: Close> Drop for Closing<T> {
-    fn drop(&mut self) {
-        self.0.close();
-    }
-}
-
-#[derive(Drop)]
-pub struct Both<T: Close, U: Close>(Closing<T>, U);
-
-impl Close for &u8 {
-    fn close(&self) -> &u8 {
-        self
-    }
-}
-
-#[derive(Drop)]
-pub struct OneInUse<'a, 'b>(Both<&'a u8, &'b u8>);
-
-#[derive(Drop)]
-pub struct View<'a, T: Close>(Vec<&'a T>);
-
-#[derive(Drop)]
-pub struct Unused<'a>(View<'a, &'a u8>);
-
-pub trait Unit: Copy {}
-
-/// Its impl has two witnesses of `U: Clone`.
-#[derive(Clone, Copy)]
-pub struct Amount<U: Unit>(U, Option<U>);

@@ -8,12 +8,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-axiom f : ℕ → ℕ
-
-axiom f-zero : Path ℕ (f zero) zero
-
-abbrev plain : Path ℕ (f zero) zero
-plain = rw f-zero (λ _. zero)
-
-abbrev by-rw : Path ℕ (f (suc zero)) (f (suc zero))
-by-rw = rw (f-zero, f) (λ _. f (suc zero))

@@ -13,17 +13,3 @@ rattle_library(
     deps = [
         "//compiler/backend/codegen",
         "//compiler/backend/link",
-        "//compiler/backend/passes/common/executable:inlined",
-        "//compiler/backend/passes/recursion/outcome:recursion_outcome",
-        "//compiler/backend/refinement/linux",
-        "//compiler/mir",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "recurred_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":recurred",
-)

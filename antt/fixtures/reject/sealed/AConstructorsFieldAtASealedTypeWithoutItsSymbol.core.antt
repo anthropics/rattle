@@ -9,14 +9,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 symbol υT
-
-δT : Type 0
-δT = ℕ
-
-sealed T : Sub (Type 0) [Υ υT ↦ δT]
-
-data Crate : Type 0 where
-  pack : T → Crate
-
-outside : Crate
-outside = pack zero

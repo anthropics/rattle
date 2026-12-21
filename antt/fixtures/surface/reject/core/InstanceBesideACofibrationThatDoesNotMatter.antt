@@ -8,12 +8,3 @@ data ℕ : Type 0 where
 record C (A : Type 0) : Type 0 where
   tag : ℕ
 
-get : (A : Type 0) ⦃c : C A⦄ → ℕ
-get A ⦃c⦄ = zero
-
-mod _ (T : (𝔽 → ℕ) → Type 0) (K : 𝔽 → ℕ) where
-  instance abbrev const : {n : ℕ} → C (T (λ a. n))
-  const = record { tag = zero }
-
-  t : (c : 𝔽) → [ c ] → ⦃x : C (T (λ a. K (c ∨ a)))⦄ → ℕ
-  t c ⦃x⦄ = get (T (λ a. K (c ∨ a)))

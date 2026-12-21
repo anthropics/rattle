@@ -20,25 +20,3 @@ abbrev Always : Type 0 → ℕ → Type 0
 Always A n = A
 
 abbrev ToBool : ℕ → Type 0
-ToBool n = Bool
-
-abbrev ToNat : ℕ → Type 0
-ToNat n = ℕ
-
-no-function : ℕ → ℕ
-no-function n = elim n as zero [ zero ↦ zero | suc k ↦ k ]
-
-a-name-of-another-type : ℕ → ℕ
-a-name-of-another-type n = elim n as Always [ zero ↦ zero | suc k ↦ k ]
-
-gives-another-type : ℕ → ℕ
-gives-another-type n = elim n as (λ _. Bool) [ zero ↦ true | suc k ↦ false ]
-
-a-name-that-gives-another-type : ℕ → ℕ
-a-name-that-gives-another-type n = elim n as ToBool [ zero ↦ true | suc k ↦ false ]
-
-by-a-name : ℕ → ℕ
-by-a-name n = elim n as ToNat [ zero ↦ zero | suc k ↦ k ]
-
-by-an-application : ℕ → ℕ
-by-an-application n = elim n as (Always ℕ) [ zero ↦ zero | suc k ↦ k ]

@@ -18,23 +18,3 @@ same i = ℕ
 
 abbrev at : (ℕ → ℕ) → ℕ
 at g = g zero
-
-abbrev add : ℕ → ℕ → ℕ
-add zero m = m
-add (suc n) m = suc (add n m)
-
-another : Bool → ℕ → ℕ → ℕ
-another true zero a = zero
-another true (suc n) a = at (another true n)
-another false zero a = suc a
-another false (suc n) a = rw same (at (λ y. another false n y))
-
-sibling : (n : ℕ) → V n → ℕ → ℕ
-sibling zero nil a = a
-sibling (suc m) (cons v) a =
-  add (let z = m in at (sibling z v)) (let z = suc m in rw same (at (λ y. sibling m v y)))
-
-inside : (n : ℕ) → V n → ℕ → ℕ
-inside zero nil a = a
-inside (suc m) (cons v) a =
-  rw same (add (at (λ y. inside m v (suc y))) (let z = m in inside z v (suc z)))

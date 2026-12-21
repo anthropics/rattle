@@ -19,24 +19,3 @@ pub fn set(place: &mut bool, value: bool) -> bool
     ensures stored { place.new ≡ value }
 {
     *place = value;
-    value
-}
-
-pub fn both(place: &mut bool, value: bool) -> bool
-    ensures value { result ≡ value }
-    ensures { place.new ≡ value }
-{
-    set(place, alone(value))
-}
-
-pub fn through_a_bound<S: Source>(source: &S) -> bool
-    ensures { result ≡ true }
-{
-    source.get()
-}
-
-pub fn through_a_dyn(source: &dyn Source) -> bool
-    ensures { result ≡ true }
-{
-    source.get()
-}

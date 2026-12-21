@@ -19,23 +19,3 @@ rows-fields-flush = record {
           × Keeps now.b-initial.old now.b.old
           × Did now.b-initial.old now.b.old
               (λ σ μ ρ m.
-                Knows σ μ now.b-initial.old.groups ρ × Stored σ μ (Option.some now.x) now.end ρ m)
-              λ σ μ m ρ' m'.
-                Knows σ μ now.b-initial.old.groups ρ'
-                × Stored σ μ Option.none row-at ρ' m'
-                × Parts σ μ now.x now.end ρ';
-}
-
-abbrev pub rows-fields-item_of : goal.rows-fields-item_of-given {0}
-rows-fields-item_of = record {
-  loop-later = λ now.
-      loops.Ranged now.later-initial (λ at. now.later-initial ≤ now.later-end → at ≤ now.later-end)
-        now.later λ later-at. Unit;
-}
-
-abbrev pub rows-fields-lanes_of : goal.rows-fields-lanes_of-given {0}
-rows-fields-lanes_of = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. Unit;
-}

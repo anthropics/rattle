@@ -13,18 +13,3 @@ atLet = ⟨_⟩ Type 5 → Type 5
 
 viaThe {u} : Type (u + 1)
 viaThe = the (Type (u + 1)) (Type u)
-
-atThe : Path (Type 6) (viaThe {5}) (Type 5)
-atThe = ⟨_⟩ Type 5
-
-viaField {u} : Type (u + 1)
-viaField = (the {A : Type (u + 1)} (record {A = Type u})).A
-
-atField : Path (Type 6) (viaField {5}) (Type 5)
-atField = ⟨_⟩ Type 5
-
-ap2 {u} : (Type (u + 1) → Type (u + 1) → Type (u + 1)) → Type (u + 1)
-ap2 = λ h. h (Type u) (Type u)
-
-atALambda : Path (Type 6) (ap2 {5} (λ a b. b)) (Type 5)
-atALambda = ⟨_⟩ Type 5

@@ -18,22 +18,3 @@ async fn first<A: Future<Output = u8>, B: Future<Output = u8>>(one: A, other: B)
 }
 
 struct Node(u8, PhantomPinned);
-
-fn value(node: Pin<&mut Node>) -> u8 {
-    node.0
-}
-
-fn locked<R>(work: impl FnOnce() -> R) -> R {
-    work()
-}
-
-fn passed_on(node: Pin<&mut Node>) -> u8 {
-    locked(|| value(node))
-}
-
-fn main() {
-    let mut future = pin!(first(std::future::pending(), async { 2 }));
-    let mut context = Context::from_waker(Waker::noop());
-    let mut poll = || future.as_mut().poll(&mut context);
-    println!("{:?} {}", poll(), passed_on(pin!(Node(3, PhantomPinned))));
-}

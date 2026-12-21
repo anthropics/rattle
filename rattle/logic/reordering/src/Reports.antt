@@ -16,21 +16,3 @@ from std.List use List, [], ◌∷◌
 from std.Logic use inl, ◌⊎◌
 from std.Path use ◌≡◌
 
-abbrev pub IsReportBy : (thread : ℕ) → Event → Type 0
-IsReportBy thread (requested own it) = (thread ≡ own) × (is_report it.name ≡ true)
-IsReportBy _ _ = ⊥
-
-abbrev pub HasReported : List Event → (thread : ℕ) → Type 0
-HasReported [] _ = ⊥
-HasReported (first ∷ rest) thread = IsReportBy thread first ⊎ HasReported rest thread
-
--- It faults instead if the reply goes to a local of the wrong type, which a verdict rules out.
-abbrev pub IsPanic : {A : Type 0} → Node (Op ⊕ Call) A (Tree (Op ⊕ Call) A) → Type 0
-IsPanic (op (inl (abort user_abort)) _) = Unit {0}
-IsPanic fault = Unit {0}
-IsPanic _ = ⊥
-
-abbrev pub PanicsNext : Thread → Type 0
-PanicsNext (at_node (op (inl (on_world (await_reply _))) next) _) =
-    (reply : _) → IsPanic (root (next reply))
-PanicsNext (at_node it _) = IsPanic it

@@ -15,19 +15,3 @@ digit_at = record {
   in_bounds-text = λ known. known.requires;
   overflow_sub-result = λ known. known.if-text-ge48.is;
   overflow_sub-result-then-text-le102 = λ known. known.if-text-ge97.is;
-  overflow_add-result = λ known. omega;
-  returns = λ known. grind;
-}
-
-pub count_down {𝓁} : count_down-needs {𝓁}
-count_down = record {
-  in_bounds-counts = λ known. known.requires;
-  overflow_sub-counts = λ known. omega;
-}
-
-pub read_on_one_way {𝓁} : read_on_one_way-needs {𝓁}
-read_on_one_way = record {
-  in_bounds-text = λ known. known.requires;
-  in_bounds-text-2 = λ known. known.requires;
-  overflow_sub-result = λ known. grind;
-}

@@ -14,19 +14,3 @@ pub e : y.0 ≡ z
 e = rfl
 
 abbrev pub w : N
-w = g
-
-abbrev pub here : N
-here = get N
-  where
-    instance h : D N
-    h = record { value = w }
-
-abbrev mutual
-  pub a : N → N
-  a z = get N
-  a (s n) = b n
-
-  pub b : N → N
-  b z = x
-  b (s n) = a n

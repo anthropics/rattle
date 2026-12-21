@@ -7,11 +7,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data List : Type 0 where
-  nil : List
-  cons : ℕ → List → List
-
-abbrev bad : List → ℕ → ℕ
-bad nil n = n
-bad (cons x xs) zero = x
-bad (cons x xs) (suc n) = bad (cons (suc x) nil) n

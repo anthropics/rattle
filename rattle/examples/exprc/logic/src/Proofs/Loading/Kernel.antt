@@ -32,36 +32,3 @@ mod _ (image : ProcessImage) (boot : Boot) (launch : Launch) where
   pub inherits : (fd : ℕ)
       → fd ∈ launch.descriptors
       → fd < 2 ^ 31
-      → IsInherited (ProcessImage-state image boot launch) fd
-  unfolding ProcessImage-state State-since State-fdState State-fdInfo FdTable-since FdTable-of
-      FdTable-steady FdTable-finish FdTable-mayBeClosed FdTable-closers FdFiles-of FdState-unless
-  inherits fd given small =
-      let state = ProcessImage-state image boot launch in
-      let live : State-fdState (State-since state 0 state.fds) fd ≡ FdState.live =
-        rw (Table.get_ofFn, listed_is_live fd given, Table.get_const)
-          (grind_qf (leb_iff (2 ^ 31) fd)) in
-      record {
-        is_held = rw live;
-        any_kind = rw (live, Table.get_const);
-        any_access = rw (live, Table.get_const);
-      }
-
-  pub keeps_filter : (State.task (ProcessImage-state image boot launch) 0).seccomp ≡ launch.seccomp
-  unfolding ProcessImage-state State.task Launch-task KernelTask-new
-  keeps_filter = refl
-
-  pub starts_settled : IsSettled (ProcessImage-state image boot launch)
-  unfolding ProcessImage-state State.task Launch-task KernelTask-new State-exitObservable
-      MmState-writesFiles State.alone OpenFiles-empty
-  starts_settled = record {
-    one_task = refl;
-    is_root = refl;
-    not_exiting = refl;
-    not_stopped = refl;
-    exits_unseen = rw (beq_self (0 # 64));
-    no_sequences = refl;
-    not_interrupted = refl;
-    blocks_pending = λ _ pending. elim pending [ ];
-    none_woken = refl;
-    opened_nothing = refl;
-  }

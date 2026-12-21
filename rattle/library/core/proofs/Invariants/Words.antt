@@ -18,22 +18,3 @@ slice-words-first_place = record {
   loop-len-2-measure = λ it. it.len - it.at;
 }
 
-abbrev pub slice-words-last_place : asked_for.slice-words-last_place-given
-slice-words-last_place = record {
-  loop-left = λ it. it.left + 8 ≤ it.args.end × Lacks it.bytes.now it.byte it.left it.args.end;
-  loop-left-measure = λ it. it.left;
-  loop-left-2 = λ it. it.left + 8 ≤ it.args.end × Lacks it.bytes.now it.byte it.left it.args.end;
-  loop-left-2-measure = λ it. it.left;
-}
-
-abbrev pub slice-words-first_place_by_one : asked_for.slice-words-first_place_by_one-given
-slice-words-first_place_by_one = record {
-  loop-at = λ it. it.args.start ≤ it.at × Lacks it.bytes.now it.byte it.args.start it.at;
-  loop-at-measure = λ it. it.len - it.at;
-}
-
-abbrev pub slice-words-last_place_by_one : asked_for.slice-words-last_place_by_one-given
-slice-words-last_place_by_one = record {
-  loop-left = λ it. it.left ≤ it.args.end × Lacks it.bytes.now it.byte it.left it.args.end;
-  loop-left-measure = λ it. it.left;
-}

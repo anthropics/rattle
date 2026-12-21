@@ -32,36 +32,3 @@ pub fn all(index: &Index<'_>, objects: &[Linkable<'_>], pool: &Pool) -> Vec<Wait
 fn add_listed(listed: &[object::Waiting], out: &mut Vec<Waiting>) {
     for (declaration, needs) in listed {
         let (declaration, needs) = (*declaration, needs.as_slice().to_vec());
-        out.push(Waiting { declaration, needs });
-    }
-}
-
-/// Gives those that still wait.
-pub fn add_ready(index: &Index<'_>, waiting: Vec<Waiting>, out: &mut Vec<ItemId>) -> Vec<Waiting> {
-    let mut left = Vec::new();
-    for mut it in waiting {
-        if it.is_ready(index) {
-            out.push(it.declaration);
-        } else {
-            left.push(it);
-        }
-    }
-    left
-}
-
-impl Waiting {
-    fn new(index: &Index<'_>, declaration: ItemId) -> Option<Self> {
-        let needs = needs_of_declaration(declaration, &index.targets(declaration))?;
-        Some(Waiting { declaration, needs })
-    }
-
-    fn is_ready(&mut self, index: &Index<'_>) -> bool {
-        while let Some(need) = self.needs.pop() {
-            if !index.stays(Some(need)) {
-                self.needs.push(need);
-                return false;
-            }
-        }
-        true
-    }
-}

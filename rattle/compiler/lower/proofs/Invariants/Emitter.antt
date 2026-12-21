@@ -30,34 +30,3 @@ emitter-add_local_types = record {
         now.index
         λ index-at. record {
           count : length now.types.old ≡ length now.args.types.old + index-at;
-          types :
-              (s : Scene)
-              → IsErasureOf s now.args.function.function.now now.args.erasure.now
-              → map ty_of now.types.old
-                ≡ map ty_of now.args.types.old
-                  ++ take index-at (local_types (lang s) (typed s) s.convention);
-        };
-}
-
-abbrev pub emitter-impl-Emitter-a-f-e-are_plain_locals :
-    goal.emitter-impl-Emitter-a-f-e-are_plain_locals-given {0}
-emitter-impl-Emitter-a-f-e-are_plain_locals = record {
-  loop-variable = λ now.
-      loops.Counted now.variable-iterator-initial now.variable-iterator λ variable-index.
-        All (IsPlainLocal now.args.self.now) (take variable-index now.args.variables.now);
-}
-
-abbrev pub emitter-impl-Emitter-a-f-e-finish : goal.emitter-impl-Emitter-a-f-e-finish-given {0}
-emitter-impl-Emitter-a-f-e-finish = record {
-  points = λ now. IsUnderway now.args.self.old now.self.old now.args.walk.old now.walk.old;
-}
-
-abbrev pub emitter-impl-Emitter-a-f-e-report_callees :
-    goal.emitter-impl-Emitter-a-f-e-report_callees-given {0}
-emitter-impl-Emitter-a-f-e-report_callees = record {
-  loop-callee = λ now. loops.Counted now.callee-iterator-initial now.callee-iterator λ callee-index.
-      record {
-        functions : now.out.old.functions ≡ now.args.out.old.functions;
-        declarations : now.out.old.declarations ≡ now.args.out.old.declarations;
-      };
-}

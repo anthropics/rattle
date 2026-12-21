@@ -30,35 +30,3 @@ more =
     over ℚ_algebra 3 _
       λ ρ. simp (RatSolve.reify, RatSolve.fold-// ρ) λ h. lin h unfold follows in tt
 
-mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
-  -- the members for δ and for ε are within δ + ε of each other
-  abbrev pub CauchyApproximation : (ℚ → R) → Type 0
-  CauchyApproximation x = (δ ε : ℚ) → Q.𝟘 <ℚ δ → Q.𝟘 <ℚ ε → x δ - x ε ≤± rat (δ +ℚ ε)
-
-  abbrev pub IsLimit : (ℚ → R) → R → Type 0
-  IsLimit x l = (ε θ : ℚ) → Q.𝟘 <ℚ ε → Q.𝟘 <ℚ θ → x ε - l ≤± rat (ε +ℚ θ)
-
-mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ ⦃𝓒 : Complete R⦄ where
-  glue : (u v w c d : R) → u - v ≤± c → v - w ≤± d → u - w ≤± c + d
-  glue = over (algebra R) 5 _ λ ρ.
-      simp reify λ h k. (lin (h.0 & k.0) unfold follows in tt, lin (h.1 & k.1) unfold follows in tt)
-
-  pub approximation_limit : (x : ℚ → R) → CauchyApproximation x → (l : R) × IsLimit x l
-  approximation_limit x a =
-      let s = λ (n : ℕ). x (1 // suc n) in
-      let c : Cauchy s = λ ε e.
-        let (N, small) = unit_fraction_small _ (half-pos ε e) in
-        ∣ (N,
-          λ m n i j.
-            ≤±_more _ _ _ (a _ _ (unit_fraction-pos m) (unit_fraction-pos n))
-              (rat_mono R _ _ (sum_le _ _ ε (small m i) (small n j)))) ∣₁ in
-      (lim s c,
-        λ ε θ e t.
-          ∥∥₁_elim (Converges-lim s c _ (half-pos θ t)) (×_prop (≤_prop _ _) (≤_prop _ _))
-            λ (N, near).
-              let (M, small) = unit_fraction_small _ (half-pos θ t) in
-              ≤±_more _ _ _
-                (glue _ (s (Nat.max M N)) _ _ _ (a ε _ e (unit_fraction-pos _))
-                  (near _ (le-max_right M N)))
-                (subst (λ w. w ≤ rat (ε +ℚ θ)) (rat-add _ _)
-                  (rat_mono R _ _ (more ε θ _ (small _ (le-max_left M N))))))

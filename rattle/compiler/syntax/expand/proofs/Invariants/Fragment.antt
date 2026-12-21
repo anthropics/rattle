@@ -12,17 +12,3 @@ fragment-earlier_end = record {
   loop-next = λ now. HasToken now.arguments.now now.token × (now.first.start ≤ now.token.start);
 }
 
-abbrev pub fragment-impl-Value-trace : goal.fragment-impl-Value-trace-given {0}
-fragment-impl-Value-trace = record { loop-last = λ now. Unit }
-
-abbrev pub fragment-impl-Value-write_ending : goal.fragment-impl-Value-write_ending-given {0}
-fragment-impl-Value-write_ending = record { loop-cursor = λ now. Unit }
-
-abbrev pub fragment-take : goal.fragment-take-given {0}
-fragment-take = record {
-  loop-token = λ now.
-      HasToken now.arguments.now now.token.old
-      × CanCut now.arguments.now now.stop
-      × (now.first.start ≤ now.token.old.start)
-      × (now.first.start ≤ now.stop);
-}

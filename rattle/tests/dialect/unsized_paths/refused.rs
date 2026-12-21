@@ -16,20 +16,3 @@ impl PartialEq<&str> for Mine {
     fn eq(&self, _: &&str) -> bool {
         true
     }
-}
-
-fn for_reference() -> bool {
-    PartialEq::eq("a", &Mine)
-}
-
-fn at_reference() -> bool {
-    PartialEq::eq(&Mine, "a")
-}
-
-fn address(text: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    fmt::Pointer::fmt(text, f)
-}
-
-fn identity() -> TypeId {
-    Any::type_id("a")
-}

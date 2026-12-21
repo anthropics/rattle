@@ -9,13 +9,3 @@ data Bool : Type 0 where
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-data Susp (A : Type 0) : Type 0 where
-  north south : Susp A
-  merid : (a : A) (i : 𝕀) → Susp A [ i = 0 ↦ north | i = 1 ↦ south ]
-abbrev T : Bool → Type 0
-T = elim [ true ↦ ℕ | false ↦ Bool ]
-abbrev h : (b : Bool) → Susp (T b) → ℕ
-h b north = zero
-h b south = zero
-h true (merid a i) = zero
-h false (merid a i) = zero

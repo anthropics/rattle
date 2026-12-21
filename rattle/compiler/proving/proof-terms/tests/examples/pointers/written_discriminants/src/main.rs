@@ -8,13 +8,3 @@ use std::mem::discriminant;
 enum Written {
     Five = 5,
     Seven = 7,
-}
-
-enum Alone {
-    Three = 3,
-}
-
-fn main() {
-    assert!(Some(&Written::Five).map(discriminant) != Some(&Written::Seven).map(discriminant));
-    assert!(Some(&Alone::Three).map(discriminant) == Some(discriminant(&Alone::Three)));
-}

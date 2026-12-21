@@ -10,15 +10,3 @@ from Rattle.specializing.specs.Lemmas.Walking use after_stay, lends_no_more, wal
 from std.Path use refl
 
 pub walker-impl-Walker-a-set_aside-returns : goal.walker-impl-Walker-a-set_aside-returns-goal
-walker-impl-Walker-a-set_aside-returns known = bridge.but known.args.self.new (
-    simp known.end-self
-      (walks_on _ _
-          (lends_no_more (
-            (simp known.end-self at
-              (bridge.beside known.args.self.new known.set_aside.ensures.value.same_lender)).0))
-          λ program working _.
-            after_stay _ _ known.args.self.old.worker program
-              ((simp known.end-self at
-                (bridge.beside known.args.self.new known.set_aside.ensures.value)).0)
-              working,
-        refl))

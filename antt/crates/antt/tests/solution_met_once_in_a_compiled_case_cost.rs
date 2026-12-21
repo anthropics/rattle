@@ -25,29 +25,3 @@ fn a_solution_met_once_costs_the_kernel_what_the_written_argument_costs() {
         let inferred = std::fs::read_to_string(path).expect("the fixture");
         let written = inferred.replace("suc (k2ₓ (qr3", "suc (k2ₓ {A = IS j} (qr3");
         assert_ne!(inferred, written);
-        // measured when set: 420,045 both. Before: refused at the limit of 10 M steps, and 107 M at a raised one
-        assert_eq!(kernel_steps(&inferred), kernel_steps(&written));
-
-        // The same with a larger solution, `IS (w j)`, where `w` is a `where`-bound function whose body is 40 `suc`s. Guards against a refusal.
-        // (Measured when set: 424,362 against 422,270, file totals. The inferred solution is spelled otherwise than the written one.)
-        let w = format!("{}x{}", "suc (".repeat(40), ")".repeat(40));
-        let helped = |s: &str| {
-            s.replace(
-                "(il k) z) (let q : IS j = il k in q))\n",
-                &format!(
-                    "(il k) z) (let q : IS (w j) = il k in q))\n  where\n    w : ℕ → ℕ\n    w x = {w}\n"
-                ),
-            )
-        };
-        let (inferred, written) = (
-            helped(&inferred),
-            helped(&written).replace("{A = IS j}", "{A = IS (w j)}"),
-        );
-        assert!(inferred.contains("w x = suc") && written.contains("{A = IS (w j)}"));
-        let (inferred, written) = (kernel_steps(&inferred), kernel_steps(&written));
-        assert!(
-            inferred <= written + written / 50,
-            "the kernel's steps with the argument left out, {inferred}, and written, {written}"
-        );
-    })
-}

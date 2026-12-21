@@ -11,15 +11,3 @@ from cubical.Cubical.Foundations.Equiv use inv_eq, inv_equiv
 abbrev pub ~uaβ {ℓ} :
     {A : Type ℓ}
     → {B : Type ℓ} → (e : ◌≃◌ {ℓ, ℓ} A B) → (x : B)
-    → ◌≡◌ {ℓ} {A = A}
-        (transport {ℓ} {A = B} {B = A}
-          (sym {ℓ + 1} {A = Type ℓ} {x = A} {y = B} (ua {ℓ} {A = A} {B = B} e))
-          x)
-        (inv_eq {ℓ, ℓ} {A = A} {B = B} e x)
-~uaβ {A = A'} {B = B} e x =
-    ◌∙◌ {ℓ} {A = A'}
-      (cong {ℓ + 1, ℓ} {A = ◌≡◌ {ℓ + 1} {A = Type ℓ} B A'} {B = λ p. A'}
-        {x = sym {ℓ + 1} {A = Type ℓ} {x = A'} {y = B} (ua {ℓ} {A = A'} {B = B} e)}
-        {y = ua {ℓ} {A = B} {B = A'} (inv_equiv {ℓ, ℓ} A' B e)}
-        (λ p. transport {ℓ} {A = B} {B = A'} p x) (sym (ua_inv_equiv {ℓ} {A = A'} {B = B} e)))
-      (uaβ {ℓ} {A = B} {B = A'} (inv_equiv {ℓ, ℓ} A' B e) x)

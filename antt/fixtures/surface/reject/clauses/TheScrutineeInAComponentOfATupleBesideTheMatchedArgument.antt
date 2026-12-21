@@ -8,12 +8,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-infixl 20 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + m = m
-suc n + m = suc (n + m)
-
-abbrev f : ℕ × ℕ → ℕ → ℕ
-f (x , y) zero = x
-f (x , y) (suc m) = elim x [ zero ↦ y | suc (k → hk) ↦ suc (hk + f (x , y) m) ]

@@ -16,20 +16,3 @@ write-write_all generics = record {
   loop-bytes = λ now.
       let it = generics.W-Write in
       let start = now.args.writer.old in
-      (taken : List ℕ) × (taken ++ now.bytes.now ≡ now.args.bytes.now)
-      × ((it.written now.writer.old).bytes ≡ (it.written start).bytes ++ taken)
-      × (it.finally now.writer.old ≡ it.finally start);
-}
-
--- The `dyn` has the members of the writer behind it.
-abbrev pub greet_twice {𝓁} : (generics : _) → greet_twice-given {𝓁} generics
-greet_twice generics = record {
-  dyn-Write = record {
-    written = λ it. generics.W-Write.written (unhidden {𝓁} generics.W.decode it);
-    Allows = generics.W-Write.Allows;
-    finally = λ it. generics.W-Write.finally (unhidden {𝓁} generics.W.decode it);
-    write-total_if = λ _ _ _. Lift {0, 𝓁} ⊥;
-    write-allows = λ _ _ _. any_effects;
-    is-large = tt;
-  };
-}

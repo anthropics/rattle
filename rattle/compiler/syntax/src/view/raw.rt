@@ -15,19 +15,3 @@ pub struct ItemText<'a> {
 }
 
 impl HasRole for ItemText<'_> {
-    ghost role = { Role.whole };
-}
-
-impl<'a> View<'a> for ItemText<'a> {
-    ghost { from Rattle.syntax.specs.Views use item_text_of };
-
-    ghost shape = { Shape.input };
-
-    ghost denotes = { item_text_of };
-
-    fn of(node: Subtree<'a>) -> Self {
-        ItemText {
-            raw: AnyNode::new(node),
-        }
-    }
-}

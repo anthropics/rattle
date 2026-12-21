@@ -14,19 +14,3 @@ mod native {
 }
 
 // Rattle's linear types stay linear.
-fn ignore<T>(_value: T) {}
-
-fn by_a_parameter(token: native::Token) {
-    ignore(token)
-}
-
-struct InAField(native::Token);
-
-fn by_a_scope(_token: native::Token) {}
-
-struct Bin;
-
-// An impl can't add to its trait's bounds.
-impl native::Keep for Bin {
-    fn keep<T>(&self, _value: T) {}
-}

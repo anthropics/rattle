@@ -26,30 +26,3 @@ impl Step for u8 {
         names.push(count.to_string());
     }
 }
-
-/// The second argument reads what the first one lends.
-fn count(step: Box<dyn Step>, names: &mut Vec<String>) {
-    step.count(names, names.len())
-}
-
-/// One field of a box stays lent while another is written.
-fn beside_a_lent_field(step: Box<dyn Step>, names: &mut Vec<String>) -> (u8, u8) {
-    let mut pair = Box::new((0, 0));
-    let first = &mut pair.0;
-    step.next(names);
-    pair.1 = 2;
-    *first = 1;
-    *pair
-}
-
-fn main() {
-    let (mut step, mut names, mut log): (Box<dyn Step>, _, _) = (Box::new(8u8), Vec::new(), 0);
-    for _ in 0..2 {
-        step = step.next(&mut names);
-    }
-    count(Box::new(0u8), &mut names);
-    println!("{:?}", beside_a_lent_field(Box::new(1u8), &mut names));
-    let text = String::from("a");
-    let picked = step.pick(&mut log, &text);
-    println!("{picked} {log} {names:?}");
-}

@@ -9,13 +9,3 @@ from native.Bool use ltb
 from std.Bool use Bool, cond
 from std.List use List, [], ◌++◌, ◌∷◌
 
-abbrev pub symbol : (is_upper : Bool) (digit : ℕ) → ℕ
-symbol is_upper digit = cond is_upper (to_ascii_uppercase (digit_char digit)) (digit_char digit)
-
-abbrev pub digits_within : (is_upper : Bool) (radix fuel n : ℕ) → List ℕ
-digits_within is_upper _ zero n = [ symbol is_upper n ]
-digits_within is_upper radix (suc fuel) n =
-    cond (ltb n radix) [] (digits_within is_upper radix fuel (n / radix)) ++ [ symbol is_upper (n % radix) ]
-
-abbrev pub in_bits : (is_upper : Bool) (bits n : ℕ) → List ℕ
-in_bits is_upper bits n = digits_within is_upper (2 ^ bits) n n

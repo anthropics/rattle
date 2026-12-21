@@ -12,17 +12,3 @@ from RattleLanguage.Value use Pointer
 from RattleOwnership.Name use Name
 
 abbrev pub at_address : Pointer → ℕ → Pointer
-at_address p address = record p { address = address }
-
--- It wraps around at `space`.
-abbrev pub bytes_away : (space : ℕ) → Pointer → ℤ → Pointer
-bytes_away space p bytes = at_address p (modulo (pos p.address +ℤ bytes) space)
-
-mod _ {𝓁} ⦃D : Declarations⦄ where
-  abbrev pub elements_away : Name {𝓁} → Pointer → ℤ → Pointer
-  elements_away T p count = bytes_away (address_space D.target) p (count *ℤ pos (size_of {𝓁} T))
-
-  -- How many elements the first lies past the second, if the bytes between them fit an `isize`.
-  abbrev pub elements_between : Name {𝓁} → Pointer → Pointer → ℤ
-  elements_between T p origin =
-      wrap (signed_word D.target) (pos p.address -ℤ pos origin.address) /ℤ pos (size_of {𝓁} T)

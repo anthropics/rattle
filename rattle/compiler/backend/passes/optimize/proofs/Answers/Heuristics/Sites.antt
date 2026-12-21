@@ -24,28 +24,3 @@ heuristics-sites-impl-Survey-body-returns-then-holds_bodies-clause-later known =
     rw (known.enter.ensures.value, known.push.ensures.value, known.loop-body.invariant.2)
       (in_inner_bodies _ _ _ _ left.1 (left.2, known.requires.later))
 
-pub heuristics-sites-impl-Survey-function-loop-later-preserved :
-    goal.heuristics-sites-impl-Survey-function-loop-later-preserved-goal
-heuristics-sites-impl-Survey-function-loop-later-preserved known =
-    rw known.body.ensures.same known.body.ensures.later
-
-pub heuristics-sites-impl-Survey-read_by-origin-requires :
-    goal.heuristics-sites-impl-Survey-read_by-origin-requires-goal
-heuristics-sites-impl-Survey-read_by-origin-requires known =
-    (written_parts _ known.in-Load.field-0 (rw known.in-Load.is at known.requires)).0
-
-pub heuristics-sites-impl-Survey-result_of-origin-in-AddressOf-requires :
-    goal.heuristics-sites-impl-Survey-result_of-origin-in-AddressOf-requires-goal
-heuristics-sites-impl-Survey-result_of-origin-in-AddressOf-requires known =
-    (written_parts _ known.in-AddressOf.field-0 (rw known.in-AddressOf.is at known.requires)).0
-
-pub heuristics-sites-impl-Survey-statement-origin-requires :
-    goal.heuristics-sites-impl-Survey-statement-origin-requires-goal
-heuristics-sites-impl-Survey-statement-origin-requires known =
-    let named = (rw known.in-Store.is at known.requires).0 in
-    (written_parts _ known.in-Store.field-0 named.1).0
-
-pub heuristics-sites-sites_in-function-requires :
-    goal.heuristics-sites-sites_in-function-requires-goal
-heuristics-sites-sites_in-function-requires known =
-    rw (filled_length _ _ known.filled.ensures.value) known.requires

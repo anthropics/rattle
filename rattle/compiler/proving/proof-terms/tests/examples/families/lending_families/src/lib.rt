@@ -35,39 +35,3 @@ impl Lock for u8 {
 fn read<G: Get>(it: G) -> u8 {
     *it.get()
 }
-
-fn read_twice<L: Lock>(lock: &L) -> (u8, u8) {
-    let guard = lock.lock();
-    (*guard.get(), read(guard))
-}
-
-pub async fn read_later<L: Lock>(lock: &L) -> u8 {
-    *lock.lock().get()
-}
-
-pub fn by_an_impl(n: u8) -> (u8, u8) {
-    read_twice(&n)
-}
-
-/// The same, for a type that a `for<'a>` bound leaves open.
-pub trait Parse<'a> {
-    type Out: Get;
-
-    fn parse(from: &'a u8) -> Self::Out;
-}
-
-impl<'a> Parse<'a> for bool {
-    type Out = Guard<'a>;
-
-    fn parse(from: &'a u8) -> Guard<'a> {
-        Guard(from)
-    }
-}
-
-fn parsed<P: for<'a> Parse<'a>>(n: u8) -> u8 {
-    *P::parse(&n).get()
-}
-
-pub fn by_an_open_type() -> u8 {
-    parsed::<bool>(1)
-}

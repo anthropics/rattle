@@ -10,15 +10,3 @@
 -- declaration, so the contents are never run.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-data Bool : Type 0 where
-  true false : Bool
-abbrev add : ℕ → ℕ → ℕ
-add zero n = n
-add (suc k) n = suc (add k n)
-
-abbrev m : S¹ → S¹ → ℕ
-m x y = add {! elim y [ base ↦ suc (suc {! !}) | loop i ↦ true ] !} (elim x [ base ↦ suc {! !} | loop i ↦ zero ])

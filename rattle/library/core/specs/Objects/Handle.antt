@@ -32,37 +32,3 @@ bytes_in _ = from_list []
 
 abbrev pub handle_of : (Self : Concrete) (word table : Value) → Value
 handle_of Self word table = aggregate Self 0 (to_values [ word, table ])
-
-mod _ ⦃D : Declarations⦄ where
-  abbrev pub word_in : (Self : Concrete) → Pointer → Pointer
-  word_in Self = field_pointer Self 0 0
-
-  abbrev pub table_at : (Self : Concrete) → Pointer → Pointer
-  table_at Self = field_pointer Self 0 1
-
-  pub record FillsWord (Self c : Concrete) : Type 0 where
-    pub fields : IsVariant Self false 0 [ word_room, reference ]
-    pub has_layout : HasLayout c
-    pub room_layout : HasLayout word_room
-    pub size : type_size c ≡ type_size word_room
-    pub align : type_align c ≡ type_align word_room
-
-  abbrev pub ReadsAs : Concrete → (word v : Value) → Type 0
-  ReadsAs c word v = HasType c v × ((layout_for c).decode (bytes_in word) ≡ some v)
-
-  -- It has no address, so it ignores the one that it is given.
-  abbrev pub in_word : (Self : Concrete) (word : Value) → Thin
-  in_word Self word T m _ =
-      fsome ((v : Value) × FillsWord Self (concrete_of T) × ReadsAs (concrete_of T) word v)
-        λ z. fown T m z.0
-
-  abbrev pub definition : (Self : Concrete) (K : Name) → Definition
-  definition Self K = record {
-    owned = λ _ v.
-        fsome ((word : Value) × (table : Value) × Model × (handle_of Self word table ≡ v))
-          λ (word, table, m, _). fobject K (in_word Self word) m (pointer_of table) table;
-    lent = λ κ _ p. fsome (Value × Model × IsPlace Self p) λ (table, m, _).
-        freadable reference κ (table_at Self p) table
-        ⋆ fobject K (thin_ref κ) m (word_in Self p) table;
-    pinned = none;
-  }

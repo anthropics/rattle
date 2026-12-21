@@ -21,26 +21,3 @@ from mathlib.Prelude.Category use
     CategoryStruct-to_quiver, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁
 
 instance abbrev pub braided_category_opposite {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-    ⦃braC : BraidedCategory 𝒞⦄
-    → BraidedCategory (𝒞 ᵒᵖᶜ)
-braided_category_opposite ⦃braC⦄ = record CategoryTheory.braided_category_opposite {
-  braiding = λ X Y. Iso.op (β_ braC Y.unop X.unop);
-}
-
-pub mod BraidedCategory {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-    ⦃monC : MonoidalCategory 𝒞⦄ ⦃braC : BraidedCategory 𝒞⦄ where
-  pub unop-tensor_μ : (X Y W Z : C ᵒᵖ)
-      → (MonoidalCategory.tensor_μ (𝒞 ᵒᵖᶜ) X W Y Z) ᵘⁿᵒᵖ₁
-        ≡ MonoidalCategory.tensor_μ 𝒞 X.unop Y.unop W.unop Z.unop
-  unfolding CategoryStruct-comp Iso.op MonoidalCategory.tensor_μ
-  unop-tensor_μ X Y W Z = simp Category.assoc
-
-  pub op-tensor_μ : (X Y W Z : C)
-      → (MonoidalCategory.tensor_μ 𝒞 X W Y Z) ᵒᵖ₁
-        ≡ MonoidalCategory.tensor_μ (𝒞 ᵒᵖᶜ) (X ᵒᵖ₀) (Y ᵒᵖ₀) (W ᵒᵖ₀) (Z ᵒᵖ₀)
-  unfolding CategoryStruct-comp Iso.op MonoidalCategory.tensor_μ
-  op-tensor_μ X Y W Z = Category.assoc _ _ _ ∙ Category.assoc _ _ _ ∙ Category.assoc _ _ _
-
--- ── rulesets
-pub ruleset simps = (BraidedCategory.unop-tensor_μ, BraidedCategory.op-tensor_μ)

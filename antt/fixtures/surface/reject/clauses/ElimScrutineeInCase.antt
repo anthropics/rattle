@@ -9,14 +9,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
-
-infixl 7 ◌*◌
-abbrev ◌*◌ : ℕ → ℕ → ℕ
-zero * n = zero
-suc m * n = n + m * n
-
-abbrev fact : ℕ → ℕ
-fact n = elim n [ zero ↦ suc zero | suc (m → h) ↦ n * h ]

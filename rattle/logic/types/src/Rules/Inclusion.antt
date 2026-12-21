@@ -23,27 +23,3 @@ pub from RattleTypes.Stored.Inclusion {𝓁} use
     included_meet, lasts_as_long, nothing_ends, immortal_both, prop_up, extended, extend
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- A record of its own, so that antt can infer Φ from it.
-  pub record Fractional (Φ : Share → Formula) : Type (𝓁 + 1) where
-    pub split : (r : Share) → mean (Φ r) ⊢ mean (Φ (half r)) ∗ mean (Φ (half r))
-    pub join : (r : Share) → mean (Φ (half r)) ∗ mean (Φ (half r)) ⊢ mean (Φ r)
-
-  pub fractional_here : {Φ : Share → Formula} → Fractional Φ → stored.Fractional λ r. here (Φ r)
-  fractional_here it = record { split = it.split; join = it.join }
-
-  pub fraction_twice : (κ : Lifetime) (Φ : Share → Formula)
-      → fractured_loan κ Φ ⊢ fractured_loan κ Φ ∗ fractured_loan κ Φ
-  unfolding as_read
-  fraction_twice κ Φ = stored.fraction_twice κ λ x. here (Φ x)
-
-  pub fracture_loan : (κ : Lifetime) (Φ : Share → Formula) (r : Share)
-      → Update borrow_world (loan κ (Φ r)) (fractured_loan κ Φ)
-  unfolding as_read
-  fracture_loan κ Φ r = stored.fracture_loan κ (λ x. here (Φ x)) r
-
-  pub carve : {κ : Lifetime} {Φ : Share → Formula} (τ : Token)
-      → Fractional Φ
-      → τ.lifetime ⊑ κ
-      → Update borrow_world (fractured_loan κ Φ ∗ alive τ) ((exists λ r. loan κ (Φ r)) ∗ alive τ)
-  unfolding as_read
-  carve {κ} {Φ} τ x₀ x₁ = stored.carve {κ = κ} {Φ = λ x. here (Φ x)} τ (fractional_here x₀) x₁

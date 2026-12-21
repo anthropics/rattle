@@ -10,14 +10,3 @@ data List : Type 0 where
 
 abbrev length : List → ℕ
 length nil = 0
-length (cons x l) = suc (length l)
-
-above : (l : List) (n : ℕ) → (0 < n → n ≤ length l) → (m : ℕ) × (n ≤ m)
-above nil zero f = (0, omega)
-above nil (suc n) f = (0, f omega)
-above (cons x l) n f = (n, omega)
-
-further : (l : List) (n : ℕ) → n ≤ length l → (m : ℕ) × (n ≤ m + 1)
-unfolding above
-further nil n p = let z = above nil n (λ h. omega) in (z.0, omega z.1)
-further (cons x l) n p = (n, omega)

@@ -8,12 +8,3 @@
 -- Each tube is evaluated at a generic k, where the elimination is stuck. Under j = 0 the composite
 -- is the tube at k := 1, and under i = 0 as well the elimination computes to its boundary, u 1.
 
-outSReaches : (A : Type 0) (u : 𝕀 → A) (i j : 𝕀) (x : (k : 𝕀) → Sub A [i = 0 ↦ u k])
-            → Sub A [i = 0 ∧ j = 0 ↦ u 1]
-outSReaches = λ A u (i j : 𝕀) x.
-  let v : A = hcom 0 1 A [j = 0 ↦ k. out_s (x k)] (out_s (x 0)) in in_s v
-
-atReaches : (A : Type 0) (u v : 𝕀 → A) (i j : 𝕀) (p : (k : 𝕀) → Path A (u k) (v k))
-          → Sub A [i = 0 ∧ j = 0 ↦ u 1]
-atReaches = λ A u v (i j : 𝕀) p.
-  let v : A = hcom 0 1 A [j = 0 ↦ k. p k @ i] (p 0 @ i) in in_s v

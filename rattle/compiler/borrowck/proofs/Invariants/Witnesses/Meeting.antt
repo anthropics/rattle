@@ -15,20 +15,3 @@ witnesses-meeting-equate_arguments = record {
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index λ index-at. Grows now.relations-initial.old.tables now.relations.old.tables;
 }
-
-abbrev pub witnesses-meeting-has_other_arguments :
-    goal.witnesses-meeting-has_other_arguments-given {0}
-witnesses-meeting-has_other_arguments = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub witnesses-meeting-impl-Meeting-meet_rest :
-    goal.witnesses-meeting-impl-Meeting-meet_rest-given {0}
-witnesses-meeting-impl-Meeting-meet_rest = record {
-  loop-fixed = λ now.
-      Grows now.relations-initial.old.tables now.relations.old.tables
-      × (now.self.fixed.start ≤ now.fixed.start)
-      × (now.fixed.end ≡ now.self.fixed.end);
-}

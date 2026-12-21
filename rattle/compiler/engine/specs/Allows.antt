@@ -13,18 +13,3 @@ abbrev pub allowances : List (String × Allowance)
 allowances = [
   ("", allocations),
   ("boxed::Boxed::impl-Drop::drop", fallible_allocations),
-  ("cycle::Cycle::impl-Drop::drop", fallible_allocations),
-  ("engine::build", unrestricted),
-  ("engine::run_waves", unrestricted),
-  ("memo::Memo::impl-Drop::drop", fallible_allocations),
-  ("memo::Mode::impl-Clone::clone", no_more),
-  ("memo::Origin::impl-Drop::drop", fallible_allocations),
-  ("memo::ReadLog::impl-Drop::drop", fallible_allocations),
-  ("reader::impl-Drop-for-Reader-a-R::drop", fallible_allocations),
-  ("schedule::Schedule::impl-Drop::drop", fallible_allocations),
-  ("update::Color::impl-Clone::clone", no_more),
-  ("update::Outcome::impl-Drop::drop", fallible_allocations),
-  ("wave::attempt_all", unrestricted),
-  ("wave::run_wave", unrestricted),
-  ("wave::settle_in_parallel", unrestricted),
-]

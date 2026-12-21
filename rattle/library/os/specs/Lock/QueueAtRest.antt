@@ -18,22 +18,3 @@ from std.Path use ◌≡◌
 abbrev pub IsNull : Value → Type 0
 IsNull v = (pointer_of v).address ≡ 0
 
-mod _ {𝓁} ⦃D : Declarations⦄ where
-  -- The tail of a queue that isn't shared.
-  abbrev pub fempty_tail : Pointer → Formula {𝓁}
-  fempty_tail tail = fsome ((v : Value) × IsNull v) λ z. fpoints raw_pointer_type whole tail z.0
-
-  abbrev pub fstakes : QueueLock → Formula {𝓁}
-  fstakes l = ffractured l.lifetime λ q. fvariable l.stakes q nil
-
-  abbrev pub fqueue : QueueLock → (guarded : (place : ℕ) → Formula {𝓁}) → Formula {𝓁}
-  fqueue l guarded = fqueue_lock l guarded ⋆ fstakes l
-
-abbrev pub queue_at : Pointer → (level : Option ℕ) → Lifetime → (names : ℕ × ℕ) → QueueLock
-queue_at tail level β names = record {
-  tail = tail;
-  level = level;
-  lifetime = β;
-  last = names.0;
-  stakes = names.1;
-}

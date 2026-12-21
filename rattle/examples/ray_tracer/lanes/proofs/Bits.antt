@@ -30,35 +30,3 @@ pub inserted : (n k : ℕ) (wanted : Bool)
 inserted n k wanted fits = fun_ext λ j. simp digit_laws (grind (zero-test_bit, one-test_bit))
 
 pub removed : (n k : ℕ)
-    → k < 32
-    → ¬ (n / 2 ^ k % 2 ≡ 0)
-    → Yields (test_bit n) (some k) (test_bit (bit_xor n (1 * 2 ^ k % 2 ^ 32)))
-removed n k fits odd =
-    let has : test_bit n k ≡ true = grind_qf (test_bit_def n k) in
-    ((fits, has), fun_ext λ j. rw (test_bit-bit_xor, one_bit 32 k j fits) grind_qf)
-
--- Taking 1 away borrows from the lowest bit, and leaves those above it alone.
-borrowed : (k j n : ℕ)
-    → ((i : ℕ) → i < k → test_bit n i ≡ false)
-    → test_bit n k ≡ true
-    → (test_bit n j && test_bit (n - 1) j) ≡ cond (eqb j k) false (test_bit n j)
-borrowed zero zero n _ lowest = grind_qf (test_bit-zero n, test_bit-zero (n - 1))
-borrowed zero (suc j) n _ lowest =
-    grind_qf (test_bit-zero n, test_bit-suc n j, test_bit-suc (n - 1) j)
-borrowed (suc k) zero n below _ = grind_qf (below 0)
-borrowed (suc k) (suc j) n below lowest =
-    let half =
-      borrowed k j (n / 2) (λ i _h. grind_qf (below (suc i), test_bit-suc n i))
-        (grind_qf (test_bit-suc n k)) in
-    grind_qf (below 0, test_bit-zero n, test_bit-suc n j, test_bit-suc (n - 1) j)
-
-pub lowest_bit : {n k : ℕ}
-    → TrailingZeros 32 n k
-    → ¬ (n ≡ 0)
-    → Yields (test_bit n) (some k) (test_bit (bit_and n (n - 1)))
-lowest_bit {n} {k} zeros nonzero =
-    let has : Has (test_bit n) k = grind_qf (zeros.below_one, test_bit_def n k) in
-    (has,
-      fun_ext λ j.
-        rw test_bit-bit_and (
-          borrowed k j n (λ i lower. grind_qf (test_bit-mod-two-pow k n i, zero-test_bit i)) has.1))

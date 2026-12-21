@@ -22,26 +22,3 @@ const DIGIT: Option<u32> = 'c'.to_digit(16);
 const ORDER: Ordering = Ordering::Less.reverse();
 const IS_LAYOUT: bool = Layout::from_size_align(8, 3).is_ok();
 const CURSOR: Cursor<[u8; 2]> = Cursor::new([1, 2]);
-
-const fn taken(mut place: Option<u8>) -> (Option<u8>, Option<u8>) {
-    (place.take(), place)
-}
-
-const TAKEN: (Option<u8>, Option<u8>) = taken(Some(4));
-
-const fn ends(range: &RangeInclusive<u8>) -> (u8, u8) {
-    (*range.start(), *range.end())
-}
-
-fn main() {
-    for key in [1, 2, 1] {
-        *COUNTS.lock().unwrap().entry(key).or_insert(0) += 1;
-        SEEN.lock().unwrap().insert(key);
-    }
-    FOLDER.lock().unwrap().push("here");
-
-    println!("{:?} {}", COUNTS.lock().unwrap().get(&1), SEEN.lock().unwrap().len());
-    println!("{}", FOLDER.lock().unwrap().display());
-    println!("{DIGIT:?} {ORDER:?} {IS_LAYOUT} {} {TAKEN:?}", CURSOR.position());
-    println!("{:?}", ends(&(13..=19)));
-}

@@ -8,13 +8,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-data S : Type 0 where
-  pt : ℕ → S
-  lp : (i : 𝕀) → S [ i = 0 ↦ pt zero | i = 1 ↦ pt zero ]
-
-abbrev underHit : S → ℕ → ℕ
-underHit (pt a) zero = a
-underHit (pt a) (suc n) = underHit (pt (suc a)) n
-underHit (lp i) zero = zero
-underHit (lp i) (suc n) = underHit (lp i) n

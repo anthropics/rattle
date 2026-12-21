@@ -33,37 +33,3 @@ shared-wrap-code-requires-clause-small known =
       rw (as_heavy known.borrow-offsets_of_chains.new _ _ chains.1).0 known.requires.chains)
 
 pub shared-wrap-returns : goal.shared-wrap-returns-goal
-shared-wrap-returns known =
-    let buffers =
-      rw known.deref.ensures.value at
-        (rw known.in_ok-buffers.is at known.offsets_of-buffers.ensures).value in
-    let chains =
-      rw known.deref-2.ensures.value at
-        (rw known.in_ok-chains.is at known.offsets_of_chains-chains.ensures).value in
-    let offsets = known.in_ok-buffers.field-0 in
-    let rows = known.in_ok-chains.field-0 in
-    let words : stack_words (map place_of known.args.locations.now) ≡ known.stack_words.result =
-      sym known.stack_words.ensures.value in
-    bridge.but known.args.slots.new (
-      simp known.end-slots
-        (inr (sym known.is_empty.ensures.value ∙ known.if-is_empty.is,
-            record {
-              saved = _;
-              are_saved = known.saved.ensures.value;
-              buffer_homes = map home_of offsets;
-              chain_homes = homes_of rows;
-              asks_buffers =
-                  keep_homes known.offsets_of_chains-chains.ensures.more.grows _ _ buffers.1;
-              asks_chains = chains.1;
-              is_wrapper =
-                  rw (words, ← known.has_steps.ensures.value)
-                    (with_terms _ _ _ _
-                      (length-map offsets _
-                        ∙ sym (length-map offsets home_of)
-                        ∙ as_many known.borrow-offsets_of.new _ _ buffers.1)
-                      (length-map rows _
-                        ∙ sym (length-map rows _)
-                        ∙ (as_heavy known.borrow-offsets_of_chains.new _ _ chains.1).1)
-                      known.code.ensures.value);
-            }),
-          refl))

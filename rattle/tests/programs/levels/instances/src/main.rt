@@ -20,25 +20,3 @@ fn main() -> u8
 {
     let low = |y: u8| -> u8
         requires { y ≡ 2 }
-        ensures { result ≡ y }
-    {
-        y
-    };
-    let high = |y: u8| -> u8
-        requires { (P : ℕ → Type 0) → P 2 → P y }
-        ensures { result ≡ y }
-    {
-        y
-    };
-    let any = |y: u8| -> u8
-        requires { y ≡ 1 }
-        ensures { result ≡ y }
-    {
-        y
-    };
-
-    at_the_greater();
-
-    let functions = apply::<_, 0, _>(&low, 2) + apply::<_, 1, _>(&high, 2) + apply_any(&any, 1);
-    functions + byte_of(&twice(seven::<_, 0>())) + byte_of(&twice(seven::<_, 1>()))
-}

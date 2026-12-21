@@ -11,16 +11,3 @@ data ℕ : Type 0 where
 
 axiom funext {ℓ ℓ'} : {A : Type ℓ} {B : A → Type ℓ'} {f g : (x : A) → B x} → ((x : A) → Path (B x) (f x) (g x)) → Path ((x : A) → B x) f g
 
-abbrev idℕ : ℕ → ℕ
-idℕ zero = zero
-idℕ (suc n) = suc (idℕ n)
-
-abbrev idℕ-is-id : (n : ℕ) → Path ℕ (idℕ n) n
-idℕ-is-id zero = λ _. zero
-idℕ-is-id (suc n) = λ i. suc (idℕ-is-id n i)
-
-abbrev pointwise : Path (ℕ → ℕ) idℕ (λ n. n)
-pointwise = funext idℕ-is-id
-
-abbrev twice : Path ℕ (idℕ zero) zero
-twice = λ i. pointwise i zero

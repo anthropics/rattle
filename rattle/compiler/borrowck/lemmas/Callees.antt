@@ -24,29 +24,3 @@ from native.List use get_elem?
 from std.List use List
 from std.Option use Option, none as None, some as Some
 from std.Path use refl, ◌≡◌
-
-mod _ (world : Reach) (body : Function) (callee : Callee)
-    (typed : (operands : List Operand) × Accepts world.full body callee operands)
-    (seen : SeesCallee world callee) where
-  pub function_is_item :
-      {id : ℕ} {arguments : Arguments} → callee ≡ Callee.Function id arguments → IsItem world id
-  function_is_item {id} is = found_is_item world id _ (rw is at typed.1) (rw is at seen)
-
-  mod _ {witness : Ty} {trait index : ℕ} {arguments : Arguments}
-      (is : callee ≡ Callee.Method witness trait index arguments) where
-    pub method_has_trait : IsTrait world trait
-    method_has_trait = is_of_sort world trait _ _ (rw is at typed.1).1 (rw is at seen).0
-
-    is_among_methods : (item : Header)
-        → world.full trait ≡ Some item
-        → IsSomeAnd (get_elem? (methods_of item.kind) index) (IsItem world)
-    is_among_methods item found =
-        is_listed world _ _ (holds_of world.full trait Sort.Trait _ item found (rw is at typed.1).1)
-          (rw found at (rw is at seen).1)
-
-    pub method_is_listed : {item : Header} {declared : Trait} {methods : List ℕ}
-        → world.full trait ≡ Some item
-        → item.kind ≡ ItemKind.Trait declared
-        → methods ≡ declared.methods
-        → IsSomeAnd (get_elem? methods index) (IsItem world)
-    method_is_listed {item} found kind same = rw same (rw kind at (is_among_methods item found))

@@ -31,35 +31,3 @@ fn pointers(is_first: bool, unique: *mut u8, shared: *const u8) {
     assert!(chosen == both[0]);
 }
 
-fn objects(is_first: bool, lent: &dyn Gauge, owned: Box<dyn Gauge>) {
-    let chosen = if is_first { &1u8 } else { lent };
-    let both = [Box::new(2u8), owned];
-    assert!(chosen.read() == 1 && both[0].read() == 2);
-}
-
-struct Tagged<T>(T);
-
-impl std::ops::Deref for Tagged<u8> {
-    type Target = u8;
-
-    fn deref(&self) -> &u8 {
-        &self.0
-    }
-}
-
-/// A `Deref` that no coercion uses decides no literal, and needn't hold.
-fn unused_deref() {
-    let (boxed, plain) = (Box::new(Tagged(1)), Tagged(2));
-    let _both = [&boxed, &plain];
-    assert!(size_of_val(&plain) == 4);
-
-    let (boxed, plain) = (Box::new(Tagged(true)), Tagged(false));
-    assert!([&boxed, &plain][0].0);
-}
-
-fn main() {
-    unused_deref();
-    targets(true);
-    pointers(true, std::ptr::null_mut(), std::ptr::null());
-    objects(true, &3u8, Box::new(4u8));
-}

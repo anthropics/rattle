@@ -5,9 +5,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc  : ℕ → ℕ
-
-P : Type 0
-P = {fst : ℕ; snd : ℕ}
-
-e : (f : ℕ → P) → Path (ℕ → P) (λ n. record {fst = (f n).fst; snd = (f n).snd}) f
-e = λ f. ⟨k⟩ f

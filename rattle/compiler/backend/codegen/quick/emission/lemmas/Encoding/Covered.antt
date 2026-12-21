@@ -33,38 +33,3 @@ pub record IsForm (it : Inst) (bytes : List ℕ) : Type 0 where
   pub is_real : Encodable it
   pub covered : is_covered it ≡ true
   pub encoded : Encodes bytes it
-  pub has_bytes : 0 < length bytes
-
-has_start :
-    (prefix : Prefix) (forced wide : Bool) (operands : Operands) (opcode : ℕ) (rest : List ℕ)
-    → 0 < length (lay_start prefix forced wide operands opcode rest)
-unfolding lay_head lay_vex
-has_start _ _ _ Operands.None _ _ = grind_qf only
-has_start _ _ _ _ _ _ = grind_qf only
-
--- The bytes that `x86`'s encoder writes.
-pub usual : {it : Inst} {bytes : List ℕ}
-    → Fit it
-    → Encodable it
-    → is_covered it ≡ true
-    → bytes_of it ≡ bytes
-    → IsForm it bytes
-usual {it} fit is_real covered same =
-    let parts = parts_of it in
-    subst (IsForm it) same record {
-      fit = fit;
-      is_real = is_real;
-      covered = covered;
-      encoded = (encodes it fit is_real).0;
-      has_bytes = has_start parts.prefix parts.force_rex parts.rex_w parts.operands parts.opcode _;
-    }
-
-each_holds : (allowed traps : Bool) → allowed && not traps ≡ true → Passes allowed × (traps ≡ false)
-each_holds _ _ all = grind_qf only all
-
-pub form_is_spelled :
-    (it : Inst) (bytes : List ℕ) → IsForm it bytes → AreBytes bytes → IsSpelling (plain it) bytes
-form_is_spelled it bytes form =
-    let (allowed, goes_on) = each_holds (is_sync it || runs it) (is_trap it) form.covered in
-    encoding_is_spelled it form.fit form.is_real allowed
-      (λ same. let never = rw same at goes_on in cc only never) bytes form.encoded

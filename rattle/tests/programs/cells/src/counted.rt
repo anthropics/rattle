@@ -23,28 +23,3 @@ fn shared() -> bool {
 
 fn observed() -> bool {
     let mut owner = Rc::new(5u8);
-    let weak = Rc::downgrade(&owner);
-    let is_observed = Rc::get_mut(&mut owner).is_none() && weak.upgrade().is_some();
-
-    *Rc::make_mut(&mut owner) = 6;
-    is_observed && weak.upgrade().is_none() && *owner == 6
-}
-
-/// It holds the last weak pointer to its own block, and drops that while its value is being dropped.
-#[derive(Drop)]
-struct Knot(Cell<Weak<Knot>>);
-
-fn knotted() -> bool {
-    let knot = Rc::new(Knot(Cell::new(Weak::new())));
-    knot.0.set(Rc::downgrade(&knot));
-    Rc::weak_count(&knot) == 1
-}
-
-fn shortened<'a>(pointer: Rc<&'static u8>) -> Rc<&'a u8> {
-    pointer
-}
-
-pub fn all_hold() -> bool {
-    let (there, here) = thread::join(|| shared(), || shared());
-    there && here && observed() && knotted() && **shortened(Rc::new(&3)) == 3
-}

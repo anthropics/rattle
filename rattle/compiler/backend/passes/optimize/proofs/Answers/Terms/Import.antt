@@ -28,32 +28,3 @@ terms-import-impl-Machine-Foreign-x-b-for-Terms-a-resume-returns known = record 
 }
 
 pub terms-import-import_rest-returns : goal.terms-import-import_rest-returns-goal
-terms-import-import_rest-returns known = elim known.if-done-len.branch [
-  | inl way ↦
-      let same_2 = sym (
-        bridge.element_is known.as_slice.result.now known.len.result way.element-wanted.value 0
-          way.element-wanted.is) in
-      let it = known.requires in
-      let arguments = known.args.it.arguments in
-      bridge.but known.len.result (
-        simp (known.len.ensures.value, known.len-2.ensures.value, same_2, way.end-to, way.value-is,
-            way.it-arguments-is_full-is)
-          ((grind,
-              λ middle term found.
-                (record {
-                  head = it.head;
-                  count = it.count;
-                  wanted = it.wanted;
-                  done =
-                      all_pushed (λ own. own < count_of middle) arguments term refl
-                        (terms_stay _ _ _ found.items.1 it.done) found.has;
-                  fewer = grind (length_next arguments term);
-                },
-                  λ new _ after. record {
-                    learns = λ w h. found.learns w (after.learns w h).0;
-                    items = grind_qf only (found.items, after.items);
-                    has = after.has;
-                  })),
-            refl))
-  | inr way ↦ grind_qf
-]

@@ -11,16 +11,3 @@ pub trait Fill {
 
 impl Fill for bool {
     type Row<X: Copy> = [X; 3];
-
-    fn fill<X: Copy>(it: X) -> [X; 3] {
-        [it; 3]
-    }
-}
-
-fn filled<F: Fill>(byte: u8) -> F::Row<u8> {
-    F::fill(byte)
-}
-
-pub fn last(byte: u8) -> u8 {
-    filled::<bool>(byte)[2]
-}

@@ -32,37 +32,3 @@ pub fn heaviest_first(items: &[&SolvedItem<'_>], pool: &Pool) -> Vec<Vec<usize>>
             filled = 0;
         }
     }
-    tasks.push(task);
-    tasks
-}
-
-/// What any body costs, as so many of its points would.
-const POINTS_FOR_A_BODY: usize = 32;
-
-#[never_panics]
-fn weight_of(item: &SolvedItem<'_>) -> usize {
-    let mut points = 1usize;
-    for (_, body) in item.item.bodies() {
-        let own = body.function().body();
-        let count = own.end().index().saturating_sub(own.start().index()) as usize;
-        points = points.saturating_add(count.saturating_add(POINTS_FOR_A_BODY));
-    }
-    points
-}
-
-/// Puts what the tasks gave back in the items' order.
-#[never_panics]
-pub fn in_order<T: Drop>(done: Vec<Vec<(usize, T)>>, count: usize) -> Vec<Option<T>> {
-    let mut all = Vec::new();
-    for _ in 0..count {
-        all.push(None);
-    }
-    for task in done {
-        for (position, it) in task {
-            if let Some(place) = all.get_mut(position) {
-                *place = Some(it);
-            }
-        }
-    }
-    all
-}

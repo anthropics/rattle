@@ -13,18 +13,3 @@ backend=bootstrap/backend/src
 
 intrinsics() {
   grep -RhoE --include='*.rt' '#\[intrinsic = "\w+' library/{core,os,std}/src | cut -d '"' -f 2 | sort -u
-}
-
-gaps() {
-  # The reference defines uninit and stage itself.
-  for name in $(intrinsics | grep -vxE 'uninit|stage'); do
-    grep -q "\"$name\"" $lang $vectors || echo "$lang lacks $name"
-  done
-  for name in $(grep -oE '\bMir\.[a-z_0-9]+' $lang | cut -d . -f 2 | sort -u); do
-    # The backend leaves these out, so stage 1 mustn't run them.
-    [[ $name =~ ^(user_abort|heap_overflow|copy_sign|sqrt|to_whole)$ ]] && continue
-    grep -rqw "$name" $backend || echo "$backend lacks $name"
-  done
-}
-
-! gaps | grep . >&2

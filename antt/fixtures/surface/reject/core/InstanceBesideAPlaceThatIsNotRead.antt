@@ -14,19 +14,3 @@ get A ⦃c⦄ = zero
 
 F : Unit {0} → ℕ
 F u = zero
-
-mod _ (T : (Unit {0} → ℕ) → Type 0) where
-  instance abbrev const : {n : ℕ} → C (T (λ a. n))
-  const = record { tag = zero }
-
-  -- `F a` is `F tt`.
-  shut : ⦃x : C (T (λ a. F a))⦄ → ℕ
-  shut ⦃x⦄ = get (T (λ a. F a))
-
-mod _ (T : (𝔽 → ℕ) → Type 0) (W : (φ : 𝔽) → ([ φ ] → ℕ) → ℕ) where
-  instance abbrev always : {n : ℕ} → C (T (λ a. n))
-  always = record { tag = zero }
-
-  -- Where `c` holds, so does `c ∨ a`.
-  not_followed : (c : 𝔽) → [ c ] → ⦃x : C (T (λ a. W (c ∨ a) zero))⦄ → ℕ
-  not_followed c ⦃x⦄ = get (T (λ a. W (c ∨ a) zero))

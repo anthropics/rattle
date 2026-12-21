@@ -34,38 +34,3 @@ first_byte target =
       2 ≔ load (at page (int u8)) ⨾ n ≔ cast (int u8) long (copy 2) ⨾ return (copy n) ⨾ skip
 
 byte_order_shows :
-    Ends (first_byte x86_64) [] (returned (number 2))
-    × Ends (first_byte reversed) [] (returned (number 1))
-byte_order_shows = (runs refl, runs refl)
-
--- Adds 1 to 255, and replaces the sum by 7 if it is 256.
-abbrev counting : Target → Program
-counting target = after_storing target 255 λ page n.
-    n ≔ intrinsic (fetch (add wrapping) acquire_release long) [ copy page, constant long 1 ]
-    ⨾ n ≔ intrinsic (compare_exchange acquire_release long)
-        [ copy page, constant long 256, constant long 7 ]
-    ⨾ n ≔ load (at page long)
-    ⨾ return (copy n)
-    ⨾ skip
-
-atomics_follow_it :
-    Ends (counting x86_64) [] (returned (number 7))
-    × Ends (counting reversed) [] (returned (number 7))
-atomics_follow_it = (runs refl, runs refl)
-
-too_wide_an_atomic_faults : Ends (counting narrow) [] faulted
-too_wide_an_atomic_faults = runs refl
-
--- Reads the variant of a zeroed `(u8, Option<&T>)`'s second field, which needn't be aligned to
--- its size.
-abbrev matching : Target → Program
-matching target =
-    program target [ struct [ int u8, named 1 ], enum [ [], [ non_null ] ] ]
-      [ fn [] (int u32) [ raw_pointer, int u32 ] λ page n.
-          page ≔ intrinsic map_pages [ word 16 ]
-          ⨾ n ≔ variant_at (field_of (at page (named 0)) 0 1)
-          ⨾ return (copy n)
-          ⨾ skip ]
-
-a_niche_can_be_read : OnEach λ target. Ends (matching target) [] (returned (int u32 (pos 0)))
-a_niche_can_be_read = (runs refl, runs refl, runs refl)

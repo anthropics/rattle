@@ -5,9 +5,3 @@ error: an impl with `#[may_dangle]` must be `unsafe`
    |                                      ^^^^^^^^^^^^^^
 
 error: an impl is `unsafe` exactly when its trait is, it has `#[may_dangle]`, or it is a foreign type's `Drop`
-  --> may_dangle.rt:18:31
-   |
-18 | unsafe impl<T: Drop> Drop for NeedlessUnsafe<T> {
-   |                               ^^^^^^^^^^^^^^^^^
-
-found 2 errors

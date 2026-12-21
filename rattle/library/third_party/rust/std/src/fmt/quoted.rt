@@ -23,28 +23,3 @@ pub(crate) fn show_inside(f: &mut Formatter<'_>, mut rest: &str) -> Result
 {
     loop {
         let (plain, others) = rest.split_at_checked(plain_len(rest.as_bytes())).unwrap_or(("", rest));
-        let mut characters = others.chars();
-        let Some(character) = characters.next() else { return f.write_str(plain) };
-        f.write_str(plain)?;
-        escape(f, character, '"')?;
-        rest = characters.as_str();
-    }
-}
-
-/// How many of the first bytes are ASCII that needs no escape.
-fn plain_len(bytes: &[u8]) -> usize
-    ensures { specs.debug.ArePlain (take result bytes.now) }
-{
-    let (mut len, whole) = (0, bytes.len());
-    while len < whole && is_plain(bytes[len]) {
-        len += 1;
-    }
-    len
-}
-
-#[inline]
-fn is_plain(byte: u8) -> bool
-    ensures { result ≡ true → specs.debug.IsPlain byte }
-{
-    (byte >= b' ') & (byte <= b'~') & (byte != b'"') & (byte != b'\\')
-}

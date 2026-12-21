@@ -7,12 +7,3 @@
 
 abbrev idx : {n : ℕ} → (F n → ℕ) → ℕ
 idx {n = n} g = n
-
-abbrev u : ℕ
-u = idx (λ (x : F (suc zero)). zero)
-
-reads-true : Eq ℕ u (suc zero)
-reads-true = rfl
-
-reads-false : Eq ℕ u zero
-reads-false = rfl

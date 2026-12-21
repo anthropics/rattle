@@ -16,20 +16,3 @@ impl NativeExtension for Named {
         self.0
     }
     fn summary(&self) -> &'static str {
-        "a test extension"
-    }
-}
-
-static A: Named = Named("a");
-static B: Named = Named("b");
-static C: Named = Named("c");
-static ALL: [ExtensionRef; 3] = [&A, &B, &C];
-
-#[test]
-fn the_last_of_three_enabled_alone_is_listed_alone() {
-    let registry = NativeRegistry::new(&ALL);
-    let last = registry.select("c").expect("a known name");
-    assert!(!last.contains("a") && !last.contains("b") && last.contains("c"));
-    assert_eq!(last.names(), ["c"]);
-    assert_ne!(last, registry.select("a,b,c").expect("known names"));
-}

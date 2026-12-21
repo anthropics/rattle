@@ -25,30 +25,3 @@ fn twice(step: fn(u8) -> u8, value: u8) -> u8
     once(step, once(step, value))
 }
 
-#[total]
-fn halve(value: u8) -> u8
-    ensures { result ≡ value / 2 }
-{
-    Box::into_inner(Box::new(value / 2))
-}
-
-struct Last(u8);
-
-impl Drop for Last {
-    #[total]
-    fn drop(&mut self) {
-        twice(halve, self.0);
-    }
-}
-
-thread_local! {
-    #[uses(Global)]
-    static LAST: Option<Last> = None;
-}
-
-#[total]
-fn main() -> u8
-    ensures { result ≡ 3 }
-{
-    twice(halve, 12)
-}

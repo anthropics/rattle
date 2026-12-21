@@ -13,17 +13,3 @@ open import Base
 record R : Set where
   field
     x : ℕ
-    c : (λ (_ : ℕ) → x) ≡ (λ (_ : ℕ) → suc zero)
-
-mk : R
-mk = record { x = suc zero ; c = refl }
-
--- a binder that the source itself spells like an earlier field
-record S : Set where
-  field
-    y : ℕ
-    d : (λ (y : ℕ) → y) ≡ (λ (w : ℕ) → w)
-    e : y ≡ zero
-
-ms : S
-ms = record { y = zero ; d = refl ; e = refl }

@@ -35,39 +35,3 @@ implemented c uCet = CpuModel-has c cetSs || CpuModel-has c cetIbt
 implemented c sCet = CpuModel-has c cetSs || CpuModel-has c cetIbt
 implemented c isstAddr = CpuModel-has c cetSs
 implemented c (plSsp level) = CpuModel-has c cetSs || (CpuModel-has c fred && level == ring0)
-
-unfoldable pub read : (x : Cet) → CetMsr → Bits 64
-read x uCet = CetControl-toBits x.user
-read x sCet = CetControl-toBits x.kernel
-read x isstAddr = x.isstAddr
-read x (plSsp level) = Table.get x.plSsp level
-
-unfoldable pub assign : (x : Cet) (v : Bits 64) → CetMsr → Cet
-assign x v uCet = record x { user = CetControl-ofBits v }
-assign x v sCet = record x { kernel = CetControl-ofBits v }
-assign x v isstAddr = record x { isstAddr = v }
-assign x v (plSsp level) = Cet.save x level v
-
-unfoldable pub lacksBits : (c : CpuModel) (v : Bits 64) → Bool
-lacksBits c v =
-    (! CpuModel-has c cetSs && Bits.slice v 0 2 != 0 # 2)
-    || (! CpuModel-has c cetIbt && v >>> 2 != 0 # 64)
-
--- Reserved bits, and a tracker both waiting and suppressed, do not survive `ofBits`.
-unfoldable pub admitControl : (c : CpuModel) (v : Bits 64) → Sem Unit
-admitControl c v = do
-  gpIf (CetControl-toBits (CetControl-ofBits v) != v || ! CpuModel-canonical c v)
-  gpIf (lacksBits c v)
-  mayGpIf (lacksBits (CpuModel-asReported c) v)
-
-unfoldable pub admit : (c : CpuModel) (v : Bits 64) → CetMsr → Sem Unit
-admit c v uCet = admitControl c v
-admit c v sCet = admitControl c v
-admit c v isstAddr = gpIf (! CpuModel-canonical c v)
-admit c v (plSsp _) = gpIf (Bits.slice v 0 2 != 0 # 2 || ! CpuModel-canonical c v)
-
-unfoldable pub write : (reg : CetMsr) (v : Bits 64) → Sem Unit
-write reg v = do admit (← cpu) v reg; modifyRegs λ r. record r { cet = assign r.cet v reg }
-
-unfoldable pub spec : (reg : CetMsr) → MsrSpec
-spec reg = MsrSpec.serializing (λ x. implemented x reg) (λ r. pure (read r.cet reg)) (write reg)

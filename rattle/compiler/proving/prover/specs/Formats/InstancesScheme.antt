@@ -15,19 +15,3 @@ from std.List use [], ◌∷◌
 
 abbrev pub format : Format Of-Scheme
 format = do
-  id ← format_of_ItemId
-  name ← format_of_Name
-  level_count ← format_of_u32
-  proofs ← list_of format_of_Name
-  meaning ← format_of_Option format_of_Name
-  pick ← format_of_Option (format_of_Pair format_of_u32 format_of_Name)
-  asked ← list_of (format_of_Pair format_of_ItemId (format_of_IdVec {K = Unit {0}} format_of_Level))
-  return (record {
-    id = id;
-    name = name;
-    level_count = level_count;
-    proofs = proofs;
-    meaning = meaning;
-    pick = pick;
-    asked = asked;
-  })

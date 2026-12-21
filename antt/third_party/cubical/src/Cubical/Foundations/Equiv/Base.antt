@@ -23,28 +23,3 @@ abbrev pub strict_contr_fibers {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : 
     → (t : Fiber {A = A} {B = B} f (f (g b))) × ((t' : Fiber {A = A} {B = B} f b)
         → ◌≡◌ {A = Fiber {A = A} {B = B} f (f (g b))} t (g (f t'.0),
             cong {A = B} {B = λ x. B} {x = f t'.0} {y = b}
-              (◌∘◌ {A = B} {B = λ x. A} {C = λ a x. B} (λ a. f) g)
-              t'.1))
-strict_contr_fibers {A = A} {B = B} f g b =
-    ((g b, refl), λ t'' i. (g (conn' (λ m. t''.1 m) i 0), λ j. f (g (conn' (λ m. t''.1 m) i j))))
-
--- @generated id_IsEquiv
-abbrev pub id_IsEquiv {ℓ} : (A : Type ℓ) → IsEquiv {A = A} {B = A} (idfun A)
-id_IsEquiv A = record { equiv_proof = self_equiv_proof }
-  where
-    self_equiv_proof : (y : A) → Helpers-IsContr (Helpers-fiber {A = A} {B = A} (idfun A) y)
-    self_equiv_proof = strict_contr_fibers {A = A} {B = A} (idfun A) (idfun A)
-
--- @generated id_equiv
-abbrev pub id_equiv {ℓ} : (A : Type ℓ) → ◌≃◌ A A
-id_equiv A = (self_0, self_1)
-  where
-    self_0 : A → A
-    self_0 = idfun A
-
-    self_1 : IsEquiv {A = A} {B = A} self_0
-    self_1 = id_IsEquiv A
-
--- @generated IsEquiv'
-unfoldable pub IsEquiv' {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (x : A → B) → Type (ℓ ⊔ ℓ')
-IsEquiv' {A = A} {B = B} f = (y : B) → IsContr (Fiber {A = A} {B = B} f y)

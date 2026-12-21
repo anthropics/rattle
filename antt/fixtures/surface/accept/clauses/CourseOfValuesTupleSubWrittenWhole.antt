@@ -6,11 +6,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-abbrev swap : ℕ × ℕ → ℕ × ℕ
-swap (a , b) = (b , a)
-
-abbrev tg : (ℕ × ℕ) × ℕ → ℕ
-tg ((a , b) , zero) = a
-tg ((a , b) , suc zero) = b
-tg ((a , b) , suc (suc n)) = tg (swap (a , b) , n)

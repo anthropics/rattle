@@ -14,19 +14,3 @@ pub trait Source {
         (self, limit)
     }
 }
-
-impl<S: Source> Source for &mut S {
-    fn read(&mut self) -> u8 {
-        (**self).read()
-    }
-}
-
-pub fn second<S: Source + Drop>(mut source: S) -> u8 {
-    source.skip();
-    source.take(1).0.read()
-}
-
-pub fn fourth<S: Source>(source: &mut S) -> u8 {
-    second(&mut *source);
-    second(source)
-}

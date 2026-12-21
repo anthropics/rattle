@@ -14,19 +14,3 @@ from Rattle.derivation.specs.Handles.Names use CanName, HasRoom
 from Rattle.derivation.specs.Handles.Reader use body_in
 from Rattle.derivation.specs.Handles.Steps use AreSteps
 use Rattle.goal_lemmas.specs.Loops as loops
-from native.List use length
-
-abbrev pub names-impl-Namer-loop_name : goal.names-impl-Namer-loop_name-given {0}
-names-impl-Namer-loop_name = record {
-  loop-known = λ now. loops.Backward now.known-iterator-initial now.known-iterator Unit;
-}
-
-abbrev pub names-name_steps : goal.names-name_steps-given {0}
-names-name_steps = record {
-  loop-step = λ now.
-      CanName (body_in now.source.now) now.namer
-      × AreSteps (points_of (body_in now.source.now)) now.args.derivation.old.paths now.named
-      × AreSteps (points_of (body_in now.source.now)) now.args.derivation.old.paths
-          now.step-iterator
-      × HasRoom now.namer (2 * length now.step-iterator);
-}

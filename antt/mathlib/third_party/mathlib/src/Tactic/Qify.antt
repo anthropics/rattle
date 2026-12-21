@@ -14,18 +14,3 @@ from mathlib.Prelude.Algebra use
     AddGroupWithOne-to_int_cast, CommRing-to_non_assoc_comm_ring, CommRing-to_ring, Int-has_le,
     Int-has_lt, NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_add_comm_group_with_one,
     Rat-zero_le_one_class, Ring-to_add_group_with_one, mul_zero_one_class_of_semiring, ℤ↑
-from mathlib.Prelude.Base use ℚ_coded, ℤ, ◌<◌, ◌↔◌, ◌≡◌, ◌≤◌
-use std.Logic.Iff
-mod Int where
-  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-le, cast-lt
-  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_inj
-
-pub mod Qify where
-  pub int_cast-eq : (a b : ℤ) → a ≡ b ↔ ℤ↑ {R = ℚ} a ≡ ℤ↑ b
-  int_cast-eq a b = Iff.symm Int.cast_inj
-
-  pub int_cast-le : (a b : ℤ) → a ≤ b ↔ ℤ↑ {R = ℚ} a ≤ ℤ↑ b
-  int_cast-le a b = Iff.symm (Int.cast-le ⦃h = NeZero.one⦄)
-
-  pub int_cast-lt : (a b : ℤ) → a < b ↔ ℤ↑ {R = ℚ} a < ℤ↑ b
-  int_cast-lt a b = Iff.symm (Int.cast-lt ⦃h = NeZero.one⦄)

@@ -29,34 +29,3 @@ pub mod PUnit where
   pub from mathlib.Core.Prelude.PUnit use unit
 
 pub mod PUnit where
-  instance abbrev pub strong_normalized_gcd_monoid {ℓ} : StrongNormalizedGcdMonoid (PUnit {ℓ})
-  strong_normalized_gcd_monoid =
-      StrongNormalizedGcdMonoid.of_defaults (λ _. 𝟙) in_refl (λ _ _ _ _. in_refl) (λ _. in_refl)
-        ⦃mα' = record {
-          to_is_cancel_mul_zero = is_cancel_mul_zero;
-          gcd = λ _ _. unit;
-          lcm = λ _ _. unit;
-          gcd_dvd_left' = λ _ _. dvd_of_eq (Subsingleton.elim _ _);
-          gcd_dvd_right' = λ _ _. dvd_of_eq (Subsingleton.elim _ _);
-          dvd_gcd' = λ _ _ _ _ _. dvd_of_eq (Subsingleton.elim _ _);
-          gcd_mul_lcm' = λ _ _. Associated.fold (∣ (𝟙, Subsingleton.elim _ _) ∣₁);
-          lcm_zero_left' = λ _. in_refl;
-          lcm_zero_right' = λ _. in_refl;
-        }⦄
-        (λ _ _. in_refl) λ _ _. in_refl
-
-  instance abbrev pub normalized_gcd_monoid {ℓ} : NormalizedGcdMonoid (PUnit {ℓ})
-  normalized_gcd_monoid = normalized_gcd_monoid_of_strong PUnit
-
-  pub gcd-eq {ℓ} : {x y : PUnit {ℓ}} → gcd x y ≡ unit
-  gcd-eq = refl
-
-  pub lcm-eq {ℓ} : {x y : PUnit {ℓ}} → lcm x y ≡ unit
-  lcm-eq = refl
-
-  pub norm-unit-eq {ℓ} : {x : PUnit {ℓ}} → norm_unit x ≡ 𝟙
-  norm-unit-eq = refl
-
-pub from PUnit use
-    strong_normalized_gcd_monoid as PUnit-strong_normalized_gcd_monoid,
-    normalized_gcd_monoid as PUnit-normalized_gcd_monoid

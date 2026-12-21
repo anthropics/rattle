@@ -31,35 +31,3 @@ from mathlib.Topology.Category.CompHaus.EffectiveEpi use CompHaus-preregular
 from mathlib.Topology.Category.CompHaus.Limits use
     CompHaus-has_explicit_finite_coproducts_true, CompHaus-has_explicit_pullbacks_true
 from mathlib.Topology.Category.CompHausLike.Basic use
-    CompHausLike-category, CompHausLike-coded, CompHausLike-concrete_category-coe
-from mathlib.Topology.Category.CompHausLike.Limits use
-    CompHausLike-HasExplicitPullback-of, CompHausLike-finitary_extensive_of_explicit_pullbacks,
-    CompHausLike-has_explicit_pullbacks_of_inclusions
-use mathlib.Topology.Category.CompHausLike.Limits.CompHausLike
-from mathlib.Topology.Category.TopCat.Basic use TopCat-carrier, TopCat-carrier-coded, TopCat-str
-pub mod CondensedSet where
-  pub from mathlib.Condensed.Epi.CondensedSet use Epi-iff_locally_surjective_on_CompHaus
-mod ULift where
-  pub from mathlib.Core.Ext.ULift use ext
-  pub from mathlib.Core.Prelude.ULift use up
-
-instance pub preserves_epimorphisms_comp_haus_to_condensed {ℓ} :
-    Functor.PreservesEpimorphisms (comp_haus_to_condensed {ℓ})
-unfolding CompHausLike.pullback-snd Condensed.ulift comp_haus_to_condensed comp_haus_to_condensed'
-preserves_epimorphisms_comp_haus_to_condensed = Functor.PreservesEpimorphisms.mk λ X Y f hf.
-    (CondensedSet.Epi-iff_locally_surjective_on_CompHaus _).1 λ S g.
-      ∣ (CompHausLike.pullback f g.lower,
-        witness₃ (CompHausLike.pullback-snd f g.lower)
-          (Surjective.fold λ y.
-            obtain
-              (Surjective.unfold (simp CompHaus.Epi-iff_Surjective at hf) (⟦ (⇓ g.lower).hom ⟧ y))
-              λ x hx.
-                unfold DFunLike.coe Set TopCat-carrier ◌∈ᵖ◌ in ∣ (((x, y), in_eq hx), refl) ∣₁)
-          (ULift.up (CompHausLike.pullback-fst f g.lower))
-          (ULift.ext unfold DFunLike.coe in CompHausLike.pullback-condition f g.lower)) ∣₁
-
-pub mod CondensedSet where
-  instance pub is_regular_epi_category {ℓ} : IsRegularEpiCategory (CondensedSetᶜ {ℓ})
-  is_regular_epi_category = Sheaf.is_regular_epi_category (coherent_topology ⌜ CompHaus ⌝)
-
-pub from CondensedSet use is_regular_epi_category as CondensedSet-is_regular_epi_category

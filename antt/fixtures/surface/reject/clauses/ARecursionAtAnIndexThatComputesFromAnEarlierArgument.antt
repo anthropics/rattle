@@ -14,19 +14,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 data T : Type 0 where
-  lf : T
-  nd : (ℕ → T) → T
-
-data D : T → Type 0 where
-  dz : D lf
-  dn : {g : ℕ → T} → ((k : ℕ) → D (g k)) → D (nd g)
-
-data Wr : Type 0 where
-  wr : T → ℕ → Wr
-
-abbrev un : Wr → T
-un (wr t k) = t
-
-abbrev under-a-wrapper : (w : Wr) → D (un w) → ℕ
-under-a-wrapper (wr lf k) dz = k
-under-a-wrapper (wr (nd g) k) (dn d) = suc (under-a-wrapper (wr (g k) k) (d k))

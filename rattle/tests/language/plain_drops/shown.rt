@@ -30,34 +30,3 @@ fn count<T>(name: &str, make: impl Fn() -> T) {
     all.truncate(1);
     drop(all);
     let drops = DROPS.load(Ordering::Relaxed) - before;
-    println!("{name}: {} {drops}", needs_drop::<T>());
-}
-
-fn count_forms<T>(make: impl Fn() -> T) {
-    count("some", || Some(make()));
-    count("none", || None::<T>);
-    count("ok", || Ok::<T, u8>(make()));
-    count("err", || Err::<u8, T>(make()));
-    count("either", || Err::<T, T>(make()));
-    count("beside", || Ok::<T, Loud>(make()));
-    count(
-        "nested",
-        || Some(Ok::<_, ()>((Some(make()), [Some(make())]))),
-    );
-    count("boxed", || Some(Box::new(make())));
-    count("ready", || Poll::Ready(make()));
-    count("reverse", || Reverse(make()));
-    count("break", || ControlFlow::<T, u8>::Break(make()));
-    count("continue", || ControlFlow::<u8, T>::Continue(make()));
-    count("bound", || Bound::Included(make()));
-    count("range", || make()..make());
-    count("from", || make()..);
-    count("to", || ..make());
-    count("through", || ..=make());
-}
-
-fn main() {
-    count_forms(|| 1u8);
-    count_forms(|| Loud);
-    println!("{IN_A_CONSTANT:?}");
-}

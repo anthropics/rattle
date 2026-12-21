@@ -13,17 +13,3 @@ pub record Cfg {κ v} (E : Type κ → Type v) (K : Type κ) : Type ((κ + 1) �
   pub stack : Stack E K β
 
 mod _ {κ v} {E : Type κ → Type v} {K : Type κ} where
-  unfoldable pub mk : {β : Type κ} → Prog E β → Stack E K β → Cfg E K
-  mk {β} b s = record { β = β; body = b; stack = s }
-
-  unfoldable pub plug : Cfg E K → Prog E Unit
-  plug x = Stack.plug x.body x.stack
-
-  unfoldable pub Returned : Cfg E K → Type 0
-  Returned x = elim x.body as (λ (_ : Prog E x.β). Type 0) [
-    | ret a ↦ elim x.stack as (λ (β' : Type κ) (_ : Stack E K β'). Type 0) [
-      | nil ↦ ⊥
-      | cons {β = β'} {γ = γ'} t k s ↦ Unit
-    ]
-    | op {β = γ} e k ↦ ⊥
-  ]

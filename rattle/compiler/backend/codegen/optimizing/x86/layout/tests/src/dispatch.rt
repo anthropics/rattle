@@ -34,39 +34,3 @@ fn write(f: &mut Func) {
     add(f, AluOp::Add, 1);
     build::end(f, first, Term::Jmp { to: second }, IN_LOOP);
     build::start(f, second);
-    add(f, AluOp::Xor, 9);
-    build::end(f, second, Term::Jmp { to: picks }, IN_LOOP);
-    build::start(f, picks);
-    add(f, AluOp::And, ARMS as i32 - 1);
-    for key in 0..ARMS + 1 {
-        let (to, key) = (Label { id: exit.id + key }, key as u64);
-        build::push_case(f, Case { key, to });
-    }
-    let table = Term::Table {
-        index: RAX,
-        base: Reg { n: 1 },
-        target: Reg { n: 2 },
-        cases: Run {
-            first: 0,
-            len: ARMS + 1,
-        },
-    };
-    build::end(f, picks, table, IN_LOOP);
-    build::start(f, exit);
-    build::end(f, exit, Term::Ret, 1);
-    for arm in 0..ARMS {
-        let arm = Label { id: 5 + arm };
-        build::start(f, arm);
-        add(f, AluOp::Add, arm.id as i32);
-        build::end(f, arm, Term::Jmp { to: first }, IN_LOOP);
-    }
-}
-
-pub fn each_arm_jumps(f: &mut Func, sigs: &Signatures, code: &mut Code, s: &mut Scratch) -> bool {
-    write(f);
-    lay_out(f, sigs, code, s);
-    let jumps = code.items[..code.nitems].iter().filter(|item| {
-        matches!(item, Item::Inst { inst: x64::Inst::JmpTo { .. } })
-    });
-    jumps.count() >= ARMS as usize
-}

@@ -34,38 +34,3 @@ mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
   pub mul_left_embedding_apply :
       ⦃mulG : Mul G⦄ ⦃lcmG : IsLeftCancelMul G⦄ (g h : G) → ⟦ mul_left_embedding g ⟧ h ≡ g * h
   unfolding DFunLike.coe mul_left_embedding
-  mul_left_embedding_apply g h = refl
-
-  -- If right-multiplication by any element is cancellative, right-multiplication by `g` is an
-  -- embedding.
-  unfoldable pub mul_right_embedding : ⦃mulG : Mul G⦄ ⦃rcmG : IsRightCancelMul G⦄ (g : G) → G ↪ G
-  mul_right_embedding g = record { to_fun = ◌* g; inj'' = mul_left_Injective g }
-
-  -- If right-addition by any element is cancellative, right-addition by `g` is an embedding.
-  unfoldable pub add_right_embedding : ⦃addG : Add G⦄ ⦃rcaG : IsRightCancelAdd G⦄ (g : G) → G ↪ G
-  add_right_embedding g = record { to_fun = ◌+ g; inj'' = add_left_Injective g }
-
-  pub mul_right_embedding_apply :
-      ⦃mulG : Mul G⦄ ⦃rcmG : IsRightCancelMul G⦄ (g h : G) → ⟦ mul_right_embedding g ⟧ h ≡ h * g
-  unfolding DFunLike.coe mul_right_embedding
-  mul_right_embedding_apply g h = refl
-
-  pub add_right_embedding_apply :
-      ⦃addG : Add G⦄ ⦃rcaG : IsRightCancelAdd G⦄ (g h : G) → ⟦ add_right_embedding g ⟧ h ≡ h + g
-  unfolding DFunLike.coe add_right_embedding
-  add_right_embedding_apply g h = refl
-
-  pub add_left_embedding-eq-add_right_embedding :
-      ⦃acmG : AddCommMagma G⦄ ⦃caG : IsCancelAdd G⦄ (g : G)
-      → add_left_embedding g ≡ add_right_embedding g
-  unfolding DFunLike.coe add_left_embedding add_right_embedding
-  add_left_embedding-eq-add_right_embedding g = Embedding.ext (add_comm g)
-
-  pub mul_left_embedding-eq-mul_right_embedding : ⦃cmG : CommMagma G⦄ ⦃cmG' : IsCancelMul G⦄ (g : G)
-      → mul_left_embedding g ≡ mul_right_embedding g
-  unfolding DFunLike.coe mul_left_embedding mul_right_embedding
-  mul_left_embedding-eq-mul_right_embedding g = Embedding.ext (mul_comm g)
-
--- ── rulesets
-pub ruleset simps = (add_left_embedding_apply, mul_right_embedding_apply, add_right_embedding_apply,
-    mul_left_embedding_apply)

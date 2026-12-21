@@ -32,37 +32,3 @@ unfolding pick
 item t = pick (ltb t 256) (one t) (copy (t % 512 - 253) (t / 2 ^ 24 - 1) (t / 512 % 32768 + 1))
 
 abbrev pub Fits : Item → Type 0
-Fits (one a) = a < 256
-Fits (copy len k distance) = (3 ≤ len) × (len ≤ 258) × (k ≤ 29) × IsDistance k distance
-
-abbrev pub IsToken : ℕ → Type 0
-IsToken t = Fits (item t) × (token (item t) ≡ t)
-
--- how many bytes it stands for
-abbrev pub width : Item → ℕ
-width (one _) = 1
-width (copy len _ _) = len
-
-unfoldable pub span : List ℕ → ℕ
-span [] = 0
-span (t ∷ ts) = width (item t) + span ts
-
-abbrev pub IsAt : (input : List ℕ) (at : ℕ) → Item → Type 0
-IsAt input at (one a) = get_elem? input at ≡ some a
-IsAt input at (copy len _ distance) = IsMatch input at distance len
-
--- The tokens stand for the bytes from `at` on.
-unfoldable pub Walks : (input : List ℕ) (at : ℕ) → List ℕ → Type 0
-Walks input at [] = at ≤ length input
-Walks input at (t ∷ ts) = IsToken t × IsAt input at (item t) × Walks input (at + width (item t)) ts
-
--- What another crate sees of `Tokens`: they stand for the input's bytes up to `at`.
-pub record Progress : Type 0 where
-  pub input : List ℕ
-  pub at : ℕ
-
-abbrev pub progress : (input tokens : List ℕ) → Progress
-progress input tokens = record { input = input; at = span tokens }
-
-abbrev pub Reaches : (tokens : Progress) (input : List ℕ) (at : ℕ) → Type 0
-Reaches tokens input at = (tokens.input ≡ input) × (tokens.at ≡ at)

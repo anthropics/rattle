@@ -16,21 +16,3 @@ pub record Mon : Type 1 where
 
 abbrev mul : (M : Mon) → M.C → M.C → M.C
 mul M x y = M.op x y
-
-abbrev pow : (M : Mon) → M.C → ℕ → M.C
-pow M x zero = M.e
-pow M x (suc n) = mul M x (pow M x n)
-
-abbrev add : ℕ → ℕ → ℕ
-add zero n = n
-add (suc m) n = suc (add m n)
-
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev natMon : Mon
-natMon = record { C = ℕ; e = zero; op = add }
-
-abbrev t : Id ℕ (pow natMon (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))))))))) (suc zero)) (mul natMon (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))))))))) (pow natMon (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))))))))) zero))
-t = refl

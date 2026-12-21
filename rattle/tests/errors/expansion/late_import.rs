@@ -5,10 +5,3 @@ use both::Name as Renamed;
 
 mod early { pub fn Name() -> u8 { 1 } }
 mod both { pub use crate::early::*; pub use crate::near::Name; }
-mod near { pub struct Name {} pub use crate::between::*; }
-mod between { pub use crate::far::*; }
-mod far { pub fn Name() -> u8 { 2 } }
-
-fn main() {
-    Renamed();
-}

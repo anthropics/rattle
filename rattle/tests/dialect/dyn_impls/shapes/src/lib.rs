@@ -7,12 +7,3 @@ pub trait Shape {
     fn sides(&self) -> u32;
 }
 
-impl dyn Shape {
-    pub fn is_closed(&self) -> bool {
-        self.sides() >= Self::fewest()
-    }
-
-    fn fewest() -> u32 {
-        3
-    }
-}

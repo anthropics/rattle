@@ -29,33 +29,3 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         }
     }
 }
-
-#[test]
-fn every_trace_stays_within_the_items_mentions() {
-    antt_terms::with_large_stack(|stack| {
-        let root = antt_root();
-        let mut files = Vec::new();
-        walk(&root.join("fixtures"), &mut files);
-        walk(&root.join("bench"), &mut files);
-        assert!(files.len() > 50, "found only {} files", files.len());
-        let mut items = 0usize;
-        let mut failures = String::new();
-        for f in &files {
-            let src = std::fs::read_to_string(f).expect("readable");
-            let mut session = antt_elab::session::kernel::core_session(stack);
-            // accepted or rejected, whatever WAS admitted is what is examined
-            let _ = session.load(&src);
-            match session.globals().mentions_cover_traces() {
-                Ok(n) => items += n,
-                Err(why) => failures.push_str(&format!("{}: {why}\n", f.display())),
-            }
-        }
-        assert!(failures.is_empty(), "{failures}");
-        // the prelude alone is a handful per file; the corpus admits thousands of items
-        assert!(items > 1000, "only {items} items examined");
-        eprintln!(
-            "mentions ⊇ trace: {items} admitted items over {} files",
-            files.len()
-        );
-    });
-}

@@ -10,15 +10,3 @@ from mathlib.Instances.Algebra use all_algebra
 from mathlib.Instances.Parts.Data use naturals
 from mathlib.Prelude.Base use Coded, ℕ
 from mathlib.Prelude.Basic use SetLike
-from mathlib.RingTheory.GradedAlgebra.Basic use GradedRing
-pub mod ProjectiveSpectrum where
-  pub from mathlib.AlgebraicGeometry.ProjectiveSpectrum.Topology.ProjectiveSpectrum use coded
-
-pub mod ProjectiveSpectrum where
-  instance abbrev pub coded' {ℓ κ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃rA : CommRing A⦄ ⦃slσA : SetLike σ A⦄
-      {a : AddSubmonoidClass σ A} {𝒜 : ℕ → σ} {r : let instance a' = a in GradedRing A 𝒜}
-      → Coded (ProjectiveSpectrum A ⦃asσA = a⦄ 𝒜 ⦃r𝒜 = r⦄)
-  coded' {a} {r} = ProjectiveSpectrum.coded ⦃asσA = a⦄ ⦃r𝒜 = r⦄
-
-pub from ProjectiveSpectrum use coded' as ProjectiveSpectrum-coded'

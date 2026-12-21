@@ -13,18 +13,3 @@ rattle_logic(
     ],
     libraries = {
         "//antt:reals_classical": "reals_classical",
-        "//tests/prover/axioms/postulates": "Postulates",
-    },
-    visibility = [":__subpackages__"],
-)
-
-logic_test(
-    name = "refusals_test",
-    size = "large",
-    compiler = "//bazel:rattle",
-    data = [
-        "//bazel:hash_library.sh",
-        "//tests/prover:steps.sh",
-    ],
-    program = "refusals.sh",
-)

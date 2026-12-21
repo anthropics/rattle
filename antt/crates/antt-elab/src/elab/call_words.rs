@@ -8,12 +8,3 @@ pub(crate) fn what_the_set_stands_for(
     set: &str,
     mut members: Vec<String>,
     and_more: bool,
-) -> String {
-    if and_more {
-        members.push("…".to_string());
-    }
-    format!(
-        ". (`{set}` is a set: it stands here for `{}`.)",
-        members.join(", ")
-    )
-}

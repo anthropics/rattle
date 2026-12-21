@@ -25,29 +25,3 @@ sums-folding-join_in_turn = record {
         λ q-at.
           Keeps now.b-initial.old now.b.old
           × (1 ≤ q-at)
-          × (q-at ≤ now.q-end)
-          × Shaped now.b.old.e now.all now.lanes.w
-          × Wrote now.b-initial.old.e now.b.old.e λ φ ρ ρ'.
-            FoldsIn (sum_at (scene_of now.b-initial.old) now.nth).fold
-              (whole_of now.held.now now.nth) now.lanes.w
-            → Worth (sum_at (scene_of now.b-initial.old) now.nth).fold
-                (whole_of now.held.now now.nth) ρ now.lanes q-at (per now.lanes.w)
-                (ρ' now.all.first.id);
-}
-
-abbrev pub sums-folding-join_lanes : goal.sums-folding-join_lanes-given {0}
-sums-folding-join_lanes = record {
-  loop-span = λ now.
-      Keeps now.b-initial.old now.b.old
-      × Shaped now.b.old.e now.all now.word.w
-      × (bytes (width now.word.w) ≤ bytes (width now.span))
-      × Wrote now.b-initial.old.e now.b.old.e λ φ ρ ρ'.
-        (c : Size) (ρ₀ : ℕ → ℕ) (g : Row) (q : ℕ)
-        → g.w ≡ now.word.w
-        → FoldsIn (sum_at (scene_of now.b-initial.old) now.nth).fold c g.w
-        → Worth (sum_at (scene_of now.b-initial.old) now.nth).fold c ρ₀ g q (per g.w)
-            (ρ now.word.first.id)
-        → Worth (sum_at (scene_of now.b-initial.old) now.nth).fold c ρ₀ g q
-            (n_of now.span now.word.w) (ρ' now.all.first.id);
-  loop-span-measure = λ now. bytes (width now.span);
-}

@@ -10,14 +10,3 @@ pub trait Integer {
     fn digits(&self) -> u8;
 }
 
-impl Integer for u8 {
-    const DIGITS: u8 = 3;
-
-    fn digits(&self) -> u8 {
-        Self::DIGITS
-    }
-}
-
-pub fn digits_of<T: Integer>(number: &T) -> u8 {
-    number.digits()
-}

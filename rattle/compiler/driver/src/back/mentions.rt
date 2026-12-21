@@ -30,35 +30,3 @@ pub fn add_of_declaration(declaration: &Declaration<'_>, out: &mut Vec<ItemId>) 
         Declaration::Type(it) => add_terms(it.generics.terms.clone(), out),
         Declaration::Impl(it) => add_terms(it.generics.terms.clone(), out),
         Declaration::Static(it) => add_terms(it.terms.clone(), out),
-        Declaration::ThreadLocal(it) => add_terms(it.terms.clone(), out),
-    }
-}
-
-/// The statics and functions that a static's value points to.
-pub fn add_of_constant(constant: &Constant<'_>, out: &mut Vec<ItemId>) {
-    for part in constant.parts() {
-        if let Constant::Static(id, _) | Constant::Function(id, _) = part {
-            out.push(id);
-        }
-    }
-}
-
-/// The statics and functions that a body names.
-pub fn add_of_body(body: Body<'_>, out: &mut Vec<ItemId>) {
-    for statement in AllStatements::new(body) {
-        if let Statement::Call(_, FunctionRef::Function(id, _), _)
-        | Statement::Assign(_, Rvalue::FunctionPointer(FunctionRef::Function(id, _)))
-        | Statement::Assign(_, Rvalue::StaticPointer(id)) = statement
-        {
-            out.push(id);
-        }
-    }
-}
-
-pub fn add_terms<'a>(terms: List<'a, Term<'a>>, out: &mut Vec<ItemId>) {
-    for term in terms {
-        if let Term::Named(id, _) | Term::Impl(id, _) = term {
-            out.push(id);
-        }
-    }
-}

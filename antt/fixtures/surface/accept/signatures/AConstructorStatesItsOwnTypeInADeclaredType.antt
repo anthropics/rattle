@@ -23,27 +23,3 @@ body = let v = el (_ × _) _ in let w : El (ℕ × ℕ) (zero , zero) = v in zer
 
 signature : let v = el (_ × _) _ in let w : El (ℕ × ℕ) (zero , zero) = v in ℕ
 signature = zero
-
-atALevel : let v = ix (_ → _) (λ x. x) in let w : Ix (ℕ → ℕ) = v in ℕ
-atALevel = zero
-
-underABinder : (n : ℕ) → let v = el (_ × _) _ in let w : El (ℕ × ℕ) (n , zero) = v in ℕ
-underABinder n = n
-
-data Field : Type 1 where
-  field : (let v = el (_ × _) _ in let w : El (ℕ × ℕ) (zero , zero) = v in ℕ) → Field
-
-record Rec : Type 0 where
-  r : let v = el (_ × _) _ in let w : El (ℕ × ℕ) (zero , zero) = v in ℕ
-
-abbrev Over : (x : ℕ × ℕ) → El (ℕ × ℕ) x → Type 0
-Over x e = ℕ
-
-asAnArgument : let w = el (_ × _) _ in Over (zero , zero) w
-asAnArgument = zero
-
-inAWhere : ℕ
-inAWhere = go
-  where
-    go : let v = el (_ × _) _ in let w : El (ℕ × ℕ) (zero , zero) = v in ℕ
-    go = zero

@@ -28,33 +28,3 @@ pub(crate) fn note_marks(all: &[Located<'_>], summaries: &mut Summaries) {
         {
             marked.extend_from_slice(inherited);
         }
-
-        // The default of a supplied method looks at no value.
-        let ignores_all = matches!(function.owner(), OwnerRef::Trait(..)) && function.is_supplied();
-
-        for (index, parameter) in located.item.generics().parameters().iter().enumerate() {
-            if matches!(parameter, Parameter::Type(name) if ignores_all || marked.contains(name)) {
-                summaries.insert_dangling(function.id(), checked::to_u32(index));
-            }
-        }
-    }
-}
-
-fn marked_in(item: syntax::Item<'_>) -> Vec<Name> {
-    let mut marked = Vec::new();
-    let generics = match item.kind() {
-        ItemKind::Function(it) => it.generics(),
-        ItemKind::Impl(it) => it.generics(),
-        _ => return marked,
-    };
-
-    for index in 0..generics.len() {
-        let generic = generics.element(index);
-        for position in 0..generic.attributes().len() {
-            if generic.attributes().element(position).name().as_str() == "may_dangle" {
-                marked.push(Name::new(generic.name().as_str()));
-            }
-        }
-    }
-    marked
-}

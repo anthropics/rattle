@@ -29,34 +29,3 @@ print(
 )
 lost = [k for k in ks if a[k][6] == "0" and b[k][6] != "0"]
 gained = [k for k in ks if a[k][6] != "0" and b[k][6] == "0"]
-print(
-    "LOST",
-    len(lost),
-    Counter((k[5], b[k][7]) for k in lost).most_common(8),
-    [at(k) + (b[k][7],) for k in lost][:20],
-)
-print(
-    "gained",
-    len(gained),
-    Counter((k[5], a[k][7]) for k in gained).most_common(8),
-    [at(k) for k in gained][:10],
-)
-print(
-    "kinds moved",
-    Counter(
-        (a[k][7], b[k][7])
-        for k in ks
-        if a[k][6] != "0" and b[k][6] != "0" and a[k][7] != b[k][7]
-    ).most_common(8),
-)
-panics = [k for k in ks if b[k][8] and not a[k][8]]
-print(
-    "PANIC new",
-    len(panics),
-    [at(k) for k in panics][:8],
-    "| before",
-    sum(1 for k in ks if a[k][8]),
-    "after",
-    sum(1 for k in ks if b[k][8]),
-)
-sys.exit(1 if lost or panics else 0)

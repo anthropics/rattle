@@ -12,17 +12,3 @@ abbrev pub scope-routes-impl-Scope-a-add_applied_route :
 scope-routes-impl-Scope-a-add_applied_route = record {
   loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
 }
-
-abbrev pub scope-routes-impl-Scope-a-add_route : goal.scope-routes-impl-Scope-a-add_route-given {0}
-scope-routes-impl-Scope-a-add_route = record {
-  loop-other =
-      λ now. loops.Counted now.other-iterator-initial now.other-iterator λ other-index. Unit;
-}
-
-abbrev pub scope-routes-impl-Scope-a-check_routes :
-    goal.scope-routes-impl-Scope-a-check_routes-given {0}
-scope-routes-impl-Scope-a-check_routes = record { loop-route = λ now. Unit }
-
-abbrev pub scope-routes-impl-Scope-a-known_part :
-    goal.scope-routes-impl-Scope-a-known_part-given {0}
-scope-routes-impl-Scope-a-known_part = record { loop-it = λ now. Unit }

@@ -26,31 +26,3 @@ abbrev pub need_at : List FlagReads → ℕ → Reads
 need_at needs x = reads_of (get_or needs x all_read)
 
 abbrev pub first_of : Func → ℕ → ℕ
-first_of f b = (get_or f.blocks b no_block).insts.first
-
-abbrev pub end_of_rows : Func → ℕ → ℕ
-end_of_rows f b = (get_or f.blocks b no_block).insts.first + (get_or f.blocks b no_block).insts.len
-
-pub record InOrder (f : Func) (n : ℕ) : Type 0 where
-  pub fits : (b : ℕ) → b < n → end_of_rows f b ≤ f.ninsts
-  pub apart : (a b : ℕ) → a < b → b < n → end_of_rows f a ≤ first_of f b
-
--- n covers what is read at the block's end and past it
-abbrev pub Exits : Func → List FlagReads → ℕ → Reads → Type 0
-Exits f needs b n =
-    Covers n (end_reads (end_at f b))
-    × ((x : ℕ) → Goes (end_at f b) x → Hands (end_at f b) n (need_at needs x))
-
-abbrev pub Settled : Func → Scratch → ℕ → Type 0
-Settled f s n =
-    (b : ℕ)
-    → b < n
-    → Exits f s.needs b (need_at s.exits b)
-      × Covers (need_at s.needs b) (reads_to (need_at s.exits b) (rows_from f b (first_of f b)))
-
-pub record Shortened (f f' : Func) (b : ℕ) (n : Reads) : Type 0 where
-  pub walk : Walk n unknown (rows_from f b (first_of f b)) (rows_from f' b (first_of f b)) unknown
-  pub others : f' ≡ with_insts f f'.insts
-  pub outside : (r : ℕ)
-      → (r < first_of f b) ⊎ (end_of_rows f b ≤ r)
-      → get_or f'.insts r Inst.Nop ≡ get_or f.insts r Inst.Nop

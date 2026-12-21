@@ -18,22 +18,3 @@ fn nested_shared_lets_are_checked_without_an_exponential_readback() {
             .canonicalize()
             .expect("the fixture beside crates/");
         let src = std::fs::read_to_string(&path).expect("readable");
-        let opts = antt_elab::session::CheckOptions::on(stack);
-        let checked = antt_elab::session::check_path(&path, &src, opts);
-        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-        let d = checked
-            .decls
-            .iter()
-            .find(|d| d.name == "f")
-            .unwrap_or_else(|| panic!("no declaration f: {:?}", checked.decls));
-        assert_eq!(d.status, antt_elab::session::Status::Admitted, "{d:?}");
-        let steps = d.steps.elaboration;
-        eprintln!("`f`: {steps} elaboration steps");
-        // measured: 4,072 (the body is elaborated twice)
-        assert!(
-            steps <= 20_000,
-            "`f` took {steps} elaboration steps (bound 20,000; 4,072 when set): matches §13's check is probably reading the \
-             nested-`let` body back instead of comparing the shared values (matches_sem/oracle.rs `state`)"
-        );
-    });
-}

@@ -10,15 +10,3 @@ fn both_ways<T>(all: &[T]) -> impl DoubleEndedIterator<Item = &T> + '_ {
 fn kept<'a, 'b, T>(all: &'a [&'b T]) -> impl DoubleEndedIterator<Item = &'b T> + 'a {
     all.iter().copied()
 }
-
-fn main() {
-    assert!(both_ways(&[1, 2]).next_back() == Some(&2));
-
-    let (value, last);
-    value = 3;
-    {
-        let all = [&value];
-        last = kept(&all).next_back();
-    }
-    assert!(last == Some(&3));
-}

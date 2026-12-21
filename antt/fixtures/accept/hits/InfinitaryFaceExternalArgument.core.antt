@@ -21,26 +21,3 @@ data ℕ : Type 0 where
   suc  : ℕ → ℕ
 
 data C : Type 0 where
-  node : (ℕ → C) → C
-  lim  : (f : ℕ → C) → (h : Ext (j. ℕ) []) → (i : 𝕀) → C [i = 0 ↦ f (h @ i) | i = 1 ↦ node f]
-
-ind : (P : C → Type 0)
-    → (mnode : (f : ℕ → C) (fᴰ : (k : ℕ) → P (f k)) → P (node f))
-    → (mlim : (f : ℕ → C) (fᴰ : (k : ℕ) → P (f k)) (h : Ext (j. ℕ) [])
-              → PathP (i. P (lim f h i)) (fᴰ (h @ 0)) (mnode f fᴰ))
-    → (x : C) → P x
-ind = λ P mnode mlim x. elim C {0} P mnode mlim x
-
--- ι at a variable dimension, by refl
-ind-lim : (P : C → Type 0)
-    → (mnode : (f : ℕ → C) (fᴰ : (k : ℕ) → P (f k)) → P (node f))
-    → (mlim : (f : ℕ → C) (fᴰ : (k : ℕ) → P (f k)) (h : Ext (j. ℕ) [])
-              → PathP (i. P (lim f h i)) (fᴰ (h @ 0)) (mnode f fᴰ))
-    → (f : ℕ → C) (h : Ext (j. ℕ) []) (i : 𝕀)
-    → Path (P (lim f h i)) (ind P mnode mlim (lim f h i))
-        (mlim f (λ k. ind P mnode mlim (f k)) h @ i)
-ind-lim = λ P mnode mlim f h (i : 𝕀). ⟨_⟩ ind P mnode mlim (lim f h i)
-
--- the face computes: lim f h 0 ≡ f (h @ 0)
-face0 : (f : ℕ → C) (h : Ext (j. ℕ) []) → Path C (lim f h 0) (f (h @ 0))
-face0 = λ f h. ⟨_⟩ f (h @ 0)

@@ -17,21 +17,3 @@ error: this needs a constant that depends on itself, or can't be computed here
    | ^
 
 error: expected `[usize; _]`, found `[usize; 1]`
-  --> constants.rt:20:32
-   |
-20 | const TABLE: [usize; LENGTH] = [1];
-   |                                ^^^
-
-error: a constant can't depend on a generic parameter, except to forward a bound's constant, or its impl's const parameter (a `usize` in a trait's impl)
- --> constants.rt:9:26
-  |
-9 |     const LIMIT: usize = A::LIMIT + B::LIMIT;
-  |                          ^^^^^^^^
-
-error: a constant can't depend on a generic parameter, except to forward a bound's constant, or its impl's const parameter (a `usize` in a trait's impl)
-  --> constants.rt:13:30
-   |
-13 |     const EMPTY: Option<A> = None;
-   |                              ^^^^
-
-found 6 errors

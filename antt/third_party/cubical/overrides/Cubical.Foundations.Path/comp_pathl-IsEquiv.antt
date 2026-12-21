@@ -21,26 +21,3 @@ comp_pathl-IsEquiv {A = A} {x = x} {y = y} {z = z} p =
       right_inv = λ r. comp_pathl_cancel {ℓ} {A = A} {x = x} {y = y} {z = z} p r;
       left_inv = λ q.
           ◌∙◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} y z}
-            {x = ◌∙◌ {ℓ} {A = A} {x = y} {y = x} {z = z} (sym {ℓ} {A = A} {x = x} {y = y} (p))
-              (◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = z} (p) (q))}
-            {y = ◌∙◌ {ℓ} {A = A} {x = y} {y = y} {z = z}
-              (◌∙◌ {ℓ} {A = A} {x = y} {y = x} {z = y} (sym {ℓ} {A = A} {x = x} {y = y} (p)) (p))
-              (q)}
-            {z = q}
-            (assoc {ℓ} {A = A} {x = y} {y = x} {z = y} {w = z} (sym {ℓ} {A = A} {x = x} {y = y} (p))
-              p q)
-            (◌∙◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} y z}
-              {x = ◌∙◌ {ℓ} {A = A} {x = y} {y = y} {z = z}
-                (◌∙◌ {ℓ} {A = A} {x = y} {y = x} {z = y} (sym {ℓ} {A = A} {x = x} {y = y} (p)) (p))
-                (q)}
-              {y = ◌∙◌ {ℓ} {A = A} {x = y} {y = y} {z = z} (refl {ℓ} {A = A} {x = y}) (q)} {z = q}
-              (cong {ℓ, ℓ} {A = ◌≡◌ {ℓ} {A = A} y y} {B = λ u'. ◌≡◌ {ℓ} {A = A} y z}
-                {x = ◌∙◌ {ℓ} {A = A} {x = y} {y = x} {z = y} (sym {ℓ} {A = A} {x = x} {y = y} (p))
-                  (p)}
-                {y = refl {ℓ} {A = A} {x = y}}
-                (λ u'. ◌∙◌ {ℓ} {A = A} {x = y} {y = y} {z = z} (u') (q))
-                (l_cancel {ℓ} {A = A} {x = x} {y = y} p))
-              (sym {ℓ} {A = ◌≡◌ {ℓ} {A = A} y z} {x = q}
-                {y = ◌∙◌ {ℓ} {A = A} {x = y} {y = y} {z = z} (refl {ℓ} {A = A} {x = y}) (q)}
-                (l_unit {ℓ} {A = A} {x = y} {y = z} q)));
-    }

@@ -12,17 +12,3 @@ from std.Path use refl
 pub passes-control-cursor-impl-Cursor-b-of_arm-returns-clause-shapes :
     goal.passes-control-cursor-impl-Cursor-b-of_arm-returns-clause-shapes-goal
 passes-control-cursor-impl-Cursor-b-of_arm-returns-clause-shapes known =
-    (record {
-      own = known.split_first-arm.result.0.own;
-      inside = known.split_first-arm.result.0.inside.now;
-      after = known.split_first-arm.result.1.now;
-      parts = known.split_first-arm.ensures.parts;
-      count = known.split_first-arm.ensures.count;
-    },
-      known.new.ensures.shapes, refl)
-
-pub passes-control-cursor-impl-Cursor-b-shapes_of-split_first-first-requires :
-    goal.passes-control-cursor-impl-Cursor-b-shapes_of-split_first-first-requires-goal
-passes-control-cursor-impl-Cursor-b-shapes_of-split_first-first-requires known =
-    (some_split _ (statement_of known.args.statement.now) (body_of known.args.self.old.body) _
-      grind_qf known.requires).0

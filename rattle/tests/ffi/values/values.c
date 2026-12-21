@@ -21,25 +21,3 @@ uint64_t after_five(int a, int b, int c, int d, int e, Pair pair, uint64_t last)
 
 Large reversed(Large it) {
   Large result;
-  for (int index = 0; index < 21; index++) result.bytes[index] = it.bytes[20 - index];
-  return result;
-}
-
-double ninth(double a, double b, double c, double d, double e, double f, double g, double h, double i,
-             int times) {
-  return i * times;
-}
-
-__int128 negated(int a, int b, int c, int d, int e, int f, int g, __int128 wide) { return g - wide; }
-
-int64_t widened(int8_t sign) { return sign; }
-
-uint32_t total(const uint32_t *start, uintptr_t length) {
-  uint32_t sum = 0;
-  for (uintptr_t index = 0; index < length; index++) sum += start[index];
-  return sum;
-}
-
-typedef Point Combine(Point, Point);
-
-Combine *find(_Bool is_there) { return is_there ? add_points : 0; }

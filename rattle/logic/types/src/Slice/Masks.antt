@@ -35,39 +35,3 @@ bitmask-lt (true ∷ rest) = omega only (bitmask-lt rest, pow-suc 2 (length rest
 bitmask-lt (false ∷ rest) = omega only (bitmask-lt rest, pow-suc 2 (length rest))
 
 mod _ {A : Type 0} where
-  pub length-select_lanes : (mask : List Bool) (a b : List A)
-      → length a ≡ length mask
-      → length b ≡ length mask
-      → length (select_lanes mask a b) ≡ length mask
-  unfolding select_lanes
-  length-select_lanes [] _ _ _ _ = refl
-  length-select_lanes (_ ∷ _) [] _ p _ = absurd (omega only p)
-  length-select_lanes (_ ∷ _) (_ ∷ _) [] _ q = absurd (omega only q)
-  length-select_lanes (_ ∷ mask) (_ ∷ a) (_ ∷ b) p q =
-      ap suc (length-select_lanes mask a b (omega only p) (omega only q))
-
-  pub get_or-select_lanes : (mask : List Bool) (a b : List A) (i : ℕ) (d : A)
-      → i < length mask
-      → i < length a
-      → i < length b
-      → get_or (select_lanes mask a b) i d
-        ≡ cond (get_or mask i false) (get_or a i d) (get_or b i d)
-  unfolding select_lanes
-  get_or-select_lanes [] _ _ _ _ m _ _ = absurd (omega only m)
-  get_or-select_lanes (_ ∷ _) [] _ _ _ _ p _ = absurd (omega only p)
-  get_or-select_lanes (_ ∷ _) (_ ∷ _) [] _ _ _ _ q = absurd (omega only q)
-  get_or-select_lanes (_ ∷ _) (_ ∷ _) (_ ∷ _) zero _ _ _ _ = refl
-  get_or-select_lanes (_ ∷ mask) (_ ∷ a) (_ ∷ b) (suc i) d m p q =
-      get_or-select_lanes mask a b i d (omega only m) (omega only p) (omega only q)
-
-pub get_or-zip_with :
-    {A B C : Type 0} (f : A → B → C) (a : List A) (b : List B) (i : ℕ) (x : A) (y : B) (z : C)
-    → i < length a
-    → i < length b
-    → get_or (zip_with f a b) i z ≡ f (get_or a i x) (get_or b i y)
-unfolding zip_with
-get_or-zip_with _ [] _ _ _ _ _ p _ = absurd (omega only p)
-get_or-zip_with _ (_ ∷ _) [] _ _ _ _ _ q = absurd (omega only q)
-get_or-zip_with _ (_ ∷ _) (_ ∷ _) zero _ _ _ _ _ = refl
-get_or-zip_with f (_ ∷ a) (_ ∷ b) (suc i) x y z p q =
-    get_or-zip_with f a b i x y z (omega only p) (omega only q)

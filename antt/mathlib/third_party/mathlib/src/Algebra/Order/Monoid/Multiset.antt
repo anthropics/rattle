@@ -25,30 +25,3 @@ from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use exists_add_of_le
 use mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe.ExistsAddOfLe
 from mathlib.Base.Steps use in_all₂
 from mathlib.Data.Multiset.AddSub use Multiset-has_add
-from mathlib.Data.Multiset.Defs use Multiset, Multiset-coded, Multiset-partial_order
-from mathlib.Order.Defs.PartialOrder use PartialOrder-to_preorder, Preorder-to_le
-from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, dec, enc, in_all₃, Π_encodes, ∃_encodes, ≡_encodes
-pub mod Multiset where
-  pub from mathlib.Data.Multiset.AddSub.Multiset use le-add_left, le-add_right
-
-pub mod Multiset where
-  instance pub is_ordered_cancel_add_monoid {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ → IsOrderedCancelAddMonoid (Multiset α)
-  is_ordered_cancel_add_monoid =
-      IsOrderedCancelAddMonoid.mk
-        ⦃to_is_ordered_add_monoid = IsOrderedAddMonoid.mk (λ _ _. add-le-add_left)
-          λ a b h c. rw (add_comm c a, add_comm c b) (add-le-add_left h c)⦄
-        (λ x _ _. le_of_add-le-add_left)
-        λ a b c h. le_of_add-le-add_left (rw (add_comm b a, add_comm c a) at h)
-
-  instance pub canonically_ordered_add {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ → CanonicallyOrderedAdd (Multiset α)
-  canonically_ordered_add =
-      CanonicallyOrderedAdd.mk
-        ⦃to_exists_add_of_le = ExistsAddOfLe.mk (dec (in_all₃ λ a b h. enc (exists_add_of_le h)))⦄
-        (dec (in_all₂ le-add_left)) (dec (in_all₂ le-add_right))
-
-pub from Multiset use
-    is_ordered_cancel_add_monoid as Multiset-is_ordered_cancel_add_monoid,
-    canonically_ordered_add as Multiset-canonically_ordered_add

@@ -25,29 +25,3 @@ const IN_A_CONSTANT: [bool; 2] = [needs_drop::<[Cell<u8>; 2]>(), needs_drop::<(u
 fn count<T>(name: &str, make: impl Fn() -> T) {
     let before = DROPS.load(Ordering::Relaxed);
     let mut all = vec![make(), make(), make()];
-    all.truncate(1);
-    drop(all);
-    let drops = DROPS.load(Ordering::Relaxed) - before;
-    println!("{name}: {} {drops}", needs_drop::<T>());
-}
-
-/// The same for each form that generic code builds of them.
-fn count_forms<T>(name: &str, make: impl Fn() -> T) {
-    count(name, &make);
-    count("one", || (make(),));
-    count("two", || (1u8, make()));
-    count("three", || (make(), 1u8, make()));
-    count("five", || (1u8, 2u8, 3u8, 4u8, make()));
-    count("array", || [make(), make()]);
-    count("nested", || ([(make(), 1u8)], [[make()]]));
-    count("cell", || Cell::new(make()));
-    count("ref_cell", || RefCell::new(make()));
-    count("once_cell", || OnceCell::from(make()));
-    count("manually", || ManuallyDrop::new(make()));
-}
-
-fn main() {
-    count_forms("number", || 1u8);
-    count_forms("loud", || Loud);
-    println!("{IN_A_CONSTANT:?}");
-}

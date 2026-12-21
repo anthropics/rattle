@@ -11,16 +11,3 @@ use Rattle.lower.crate.needs {𝓁} as goal
 from Rattle.lower.specs.Internal.Erasures.Interning use chain_for
 from RattleLemmas.Proofs.Rules use common_steps
 from std.Path use sym
-
-pub erasure-chains-chain_for-returns : goal.erasure-chains-chain_for-returns-goal
-unfolding chain_for
-erasure-chains-chain_for-returns known =
-    rw (known.wrapping_mul.ensures.value, known.key.is, known.ends_of.ensures.value,
-        known.fingerprint.ensures.value)
-      (sym (bridge.same_and _ _))
-
-pub erasure-chains-start_chains-loop-chains-preserved :
-    goal.erasure-chains-start_chains-loop-chains-preserved-goal
-erasure-chains-start_chains-loop-chains-preserved known =
-    loops.ranged_at (known.loop-chains.for-counter + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, common_steps) })

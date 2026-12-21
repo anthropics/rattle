@@ -23,27 +23,3 @@ unfoldable pub from mathlib.Topology.Algebra.Category.ProfiniteGrp.Limits.Profin
     cone, proj, to_limit, to_limit_fun
 pub mod Hom where
   pub from mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteAddGrp.Hom use
-      coded, ext, ext_iff, hom
-pub mod ProfiniteCompletion where
-  pub from mathlib.Topology.Algebra.Category.ProfiniteGrp.Completion.ProfiniteAddGrp.ProfiniteCompletion use
-      Mono-eta_iff_ResiduallyFinite, dense_range, diagram, eta_fn-Injective_iff_ResiduallyFinite,
-      finite_add_grp_diagram, lift_unique, preimage-le
-  unfoldable pub from mathlib.Topology.Algebra.Category.ProfiniteGrp.Completion.ProfiniteAddGrp.ProfiniteCompletion use
-      completion, eta, eta_fn, preimage, quotient_map
-
--- ── rulesets
-pub ruleset unmarked =
-    (mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteAddGrp.add_group_carrier_to,
-      mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteAddGrp.has_limit,
-      mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteAddGrp.is_topological_add_group_carrier_to)
-
-pub ruleset simps = (mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteAddGrp.coe-comp,
-    mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteAddGrp.coe-id,
-    mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteAddGrp.hom-comp,
-    mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteAddGrp.hom-id,
-    mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteAddGrp.limit-add-val,
-    mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteAddGrp.limit-zero-val,
-    mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteAddGrp.of_hom-comp,
-    mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteAddGrp.of_hom-hom,
-    mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteAddGrp.of_hom-id,
-    mathlib.Topology.Algebra.Category.ProfiniteGrp.Limits.ProfiniteAddGrp.cone-π-app)

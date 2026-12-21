@@ -26,31 +26,3 @@ passes-propagate-facts-impl-Facts-are_unchanged = record {
           → index < index-at
           → get_elem? now.operands.now index ≡ Some item
           → IsUnchanged now.self.now.events now.since item;
-}
-
-abbrev pub passes-propagate-facts-impl-Facts-is_same_place :
-    goal.passes-propagate-facts-impl-Facts-is_same_place-given {0}
-passes-propagate-facts-impl-Facts-is_same_place = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (index : ℕ) (item : Projection)
-          → index < index-at
-          → slice_get now.place.now.steps index ≡ Some item
-          → StepIsUnchanged now.self.now.events now.since item;
-}
-
-abbrev pub passes-propagate-facts-impl-Facts-restore :
-    goal.passes-propagate-facts-impl-Facts-restore-given {0}
-passes-propagate-facts-impl-Facts-restore = record {
-  events = λ now. record {
-    count : now.self.old.count ≡ now.args.self.old.count;
-    events :
-        (later earlier : List Event)
-        → now.args.self.old.events ≡ later ++ earlier
-        → length earlier ≡ now.mark
-        → (left : List Event) × (now.self.old.events ≡ left ++ earlier);
-    typed : IfFactsIn now.args.self.old λ count. FactsIn count now.self.old;
-  };
-}

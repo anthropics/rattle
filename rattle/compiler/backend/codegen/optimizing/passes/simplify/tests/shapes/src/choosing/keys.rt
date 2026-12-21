@@ -32,36 +32,3 @@ fn partition(f: &mut Func, other: i32) {
     let entry = open(f, 4);
     let (first, second, item, flag, count) = (local(f), local(f), local(f), local(f), local(f));
     set(f, count, imm(0));
-    let (head, middle, last) = (build::label(f), build::label(f), build::label(f));
-    let (less, more, join, exit) = (
-        build::label(f),
-        build::label(f),
-        build::label(f),
-        build::label(f),
-    );
-    jump(f, entry, head);
-    build::start(f, head);
-    load(f, Width::W32, first, at(PLACE, 0));
-    branch(f, head, words(Cond::Ult, first, reg(KEY)), less, middle);
-    build::start(f, middle);
-    branch(f, middle, words(Cond::Ugt, first, reg(KEY)), more, last);
-    build::start(f, last);
-    load(f, Width::W32, second, at(PLACE, 4));
-    branch(f, last, words(Cond::Ult, second, reg(END)), less, more);
-    arm(f, less, item, 0, flag, 1, join);
-    arm(f, more, item, other, flag, 0, join);
-    build::start(f, join);
-    store(f, Width::W64, at(OUT, 0), reg(item));
-    bin(f, BinOp::Add, count, reg(count), reg(flag));
-    bin(f, BinOp::Add, PLACE, reg(PLACE), imm(24));
-    branch(f, join, words(Cond::Ne, PLACE, reg(END)), head, exit);
-    build::start(f, exit);
-    give(f, exit, reg(count));
-}
-
-pub fn cases(r: &mut Run) {
-    partition(&mut r.f, 0);
-    assert!(branches(r.simplified(false)) == 1);
-    partition(&mut r.f, 16);
-    assert!(branches(r.simplified(false)) > 1);
-}

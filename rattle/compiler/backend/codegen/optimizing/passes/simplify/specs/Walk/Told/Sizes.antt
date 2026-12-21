@@ -25,29 +25,3 @@ signed Float.F64 = 2 ^ 63
 abbrev pub held_in : Float → Width
 held_in Float.F32 = Width.W32
 held_in Float.F64 = Width.W64
-
-abbrev pub order_of : Float → Cond
-order_of Float.F32 = Cond.Ugt
-order_of Float.F64 = Cond.Sgt
-
--- y, or 0 for a NaN
-abbrev pub number_of : Float → ℕ → ℕ
-number_of f y = cond (ltb (infinite f) y) 0 y
-
-abbrev pub greater : Float → ℕ → ℕ → ℕ
-greater f m y = cond (ltb m (number_of f y)) (number_of f y) m
-
-abbrev pub Grows : Walk → Float → Test → Operand → Operand → Type 0
-Grows w f t a b = Wherever w (Selecting t a b) λ area ρ m.
-    (operand ρ b ≤ infinite f)
-    × (operand ρ a < signed f)
-    × (cond (test ρ t) (operand ρ a) (operand ρ b) ≡ greater f (operand ρ b) (operand ρ a))
-
-abbrev pub lesser : ℕ → ℕ → ℕ
-lesser m y = cond (ltb y m) y m
-
-abbrev pub Shrinks : Walk → Float → Test → Operand → Operand → Type 0
-Shrinks w f t a b = Wherever w (Selecting t a b) λ area ρ m.
-    (operand ρ b ≤ infinite f)
-    × (operand ρ a < signed f)
-    × (cond (test ρ t) (operand ρ a) (operand ρ b) ≡ lesser (operand ρ b) (operand ρ a))

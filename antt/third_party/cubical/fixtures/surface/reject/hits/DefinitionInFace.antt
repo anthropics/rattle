@@ -7,12 +7,3 @@
 -- error names the grammar and says to write the composite out; the accepted spelling is the twin
 -- fixtures/surface/accept/hits/RP2.antt.
 data Pt : Type 0 where
-  pt : Pt
-
-abbrev sym : (A : Type 0) (p : 𝕀 → A) → 𝕀 → A
-sym A p i = hcom 0 1 (p 0) [ i = 0 ↦ k. p k | i = 1 ↦ k. p 0 ]
-
-data RP² : Type 0 where
-  point  : RP²
-  line   : (i : 𝕀) → RP² [ i = 0 ↦ point | i = 1 ↦ point ]
-  square : (i j : 𝕀) → RP² [ j = 0 ↦ line i | j = 1 ↦ sym RP² line i | i = 0 ↦ point | i = 1 ↦ point ]

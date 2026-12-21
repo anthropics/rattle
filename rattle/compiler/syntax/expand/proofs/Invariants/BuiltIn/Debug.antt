@@ -14,19 +14,3 @@ built_in-debug-arm = record {
         now.index λ index-at. Unit;
 }
 
-abbrev pub built_in-debug-header : goal.built_in-debug-header-given {0}
-built_in-debug-header = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub built_in-debug-index_of : goal.built_in-debug-index_of-given {0}
-built_in-debug-index_of = record { loop-index = λ now. Unit }
-
-abbrev pub built_in-debug-write : goal.built_in-debug-write-given {0}
-built_in-debug-write = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}

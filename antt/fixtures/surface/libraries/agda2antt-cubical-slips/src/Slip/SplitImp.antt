@@ -9,14 +9,3 @@ from agda2antt-cubical-slips.Agda.Builtin.Nat use Nat, suc, zero
 from agda2antt-cubical-slips.Slip.SplitDep use g-split
 
 -- @generated g
-abbrev g-split' : (x₁ : Nat) → (x₂ : Nat) → Nat
-g-split' zero b = zero
-g-split' (suc n) b = g-split n b
-
-abbrev pub g : (x : (x : Nat) × Nat) → Nat
-g x = g-split' (x).0 (x).1
-
--- @generated test-g
-abbrev pub test-g : ◌≡◌ {0} {A = Nat} (g (suc zero , zero)) (suc (suc (suc (suc (suc zero)))))
-test-g = λ x. g (suc zero , zero)
-

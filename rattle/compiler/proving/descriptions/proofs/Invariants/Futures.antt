@@ -22,27 +22,3 @@ futures-impl-Values-a-each_life = record {
   loop-life = λ now. loops.Counted now.life-iterator-initial now.life-iterator λ life-index. Unit;
 }
 
-abbrev pub futures-impl-Values-a-outliving : goal.futures-impl-Values-a-outliving-given {0}
-futures-impl-Values-a-outliving = record {
-  loop-walk = λ now. Unit;
-  loop-life = λ now. loops.Counted now.life-iterator-initial now.life-iterator λ life-index. Unit;
-}
-
-abbrev pub futures-impl-Values-a-at_path : goal.futures-impl-Values-a-at_path-given {0}
-futures-impl-Values-a-at_path = record {
-  loop-index =
-      λ now. loops.Counted now.index-iterator-initial now.index-iterator λ index-index. Unit;
-}
-
-abbrev pub futures-taking_lives : goal.futures-taking_lives-given {0}
-futures-taking_lives = record {
-  loop-life = λ now. Unit;
-  loop-life-2 =
-      λ now. loops.Counted now.life-iterator-initial now.life-iterator λ life-2-index. Unit;
-}
-
-abbrev pub futures-with_result_members : goal.futures-with_result_members-given {0}
-futures-with_result_members = record {
-  loop-real = λ now. Unit;
-  loop-of = λ now. loops.Counted now.of-iterator-initial now.of-iterator λ of-index. Unit;
-}

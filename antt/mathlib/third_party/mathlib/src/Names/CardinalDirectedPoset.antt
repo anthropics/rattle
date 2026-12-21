@@ -25,29 +25,3 @@ unfoldable pub from mathlib.CategoryTheory.Presentable.CardinalDirectedPoset.Car
     is_colimit_cocone_of_predicate_set, is_colimit_cocone_with_top
 pub mod PropSet where
   pub from mathlib.CategoryTheory.Presentable.CardinalDirectedPoset.CardinalDirectedPoset.PropSet use
-      fold, singleton, «unfold»
-pub mod PropSetWithTop where
-  pub from mathlib.CategoryTheory.Presentable.CardinalDirectedPoset.CardinalDirectedPoset.PropSetWithTop use
-      pair
-pub mod SetCardinalLt where
-  pub from mathlib.CategoryTheory.Presentable.CardinalDirectedPoset.CardinalDirectedPoset.SetCardinalLt use
-      coded, is_cardinal_filtered, singleton
-  pub from mathlib.CategoryTheory.Presentable.SharplyLt.Lemmas.CardinalDirectedPoset.SetCardinalLt use
-      from_sigma-Surjective
-  unfoldable pub from mathlib.CategoryTheory.Presentable.SharplyLt.Lemmas.CardinalDirectedPoset.SetCardinalLt use
-      from_sigma
-
--- ── rulesets
-pub ruleset simps =
-    (mathlib.CategoryTheory.Presentable.CardinalDirectedPoset.CardinalDirectedPoset.functor_of_predicate_set-map-hom-hom_apply_coe,
-      mathlib.CategoryTheory.Presentable.CardinalDirectedPoset.CardinalDirectedPoset.functor_of_predicate_set-obj-obj-coe)
-
-pub ruleset unmarked =
-    (mathlib.CategoryTheory.Presentable.CardinalDirectedPoset.CardinalDirectedPoset.has_terminal_prop_set,
-      mathlib.CategoryTheory.Presentable.CardinalDirectedPoset.CardinalDirectedPoset.has_terminal_prop_set_with_top,
-      mathlib.CategoryTheory.Presentable.CardinalDirectedPoset.CardinalDirectedPoset.is_cardinal_filtered_carrier_obj,
-      mathlib.CategoryTheory.Presentable.CardinalDirectedPoset.CardinalDirectedPoset.is_cardinal_filtered_prop_set_elem,
-      mathlib.CategoryTheory.Presentable.CardinalDirectedPoset.CardinalDirectedPoset.is_cardinal_filtered_prop_set_with_top_elem,
-      mathlib.CategoryTheory.Presentable.CardinalDirectedPoset.CardinalDirectedPoset.is_cardinal_filtered_with_top,
-      mathlib.CategoryTheory.Presentable.CardinalDirectedPoset.CardinalDirectedPoset.is_filtered_carrier_obj,
-      mathlib.CategoryTheory.Presentable.CardinalDirectedPoset.CardinalDirectedPoset.nonempty_carrier_obj)

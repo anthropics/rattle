@@ -19,23 +19,3 @@ impl<T: Copy + Eq + Hash> Members<T> {
     pub fn new() -> Self {
         Members {
             hashed: HashSet::new(),
-            hashed_count: 0,
-        }
-    }
-
-    #[inline]
-    pub fn contains(&mut self, list: &[T], item: T) -> bool {
-        if list.len() <= MAX_SEARCHED_ITEMS {
-            return list.contains(&item);
-        }
-        self.hash_all(list);
-        self.hashed.contains(&item)
-    }
-
-    fn hash_all(&mut self, list: &[T]) {
-        while let Some(&item) = list.get(self.hashed_count) {
-            self.hashed.insert(item);
-            self.hashed_count += 1;
-        }
-    }
-}

@@ -30,34 +30,3 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
   unfolding borrow_world
   on_loans = in_left _
 
-  pub on_borrows :
-      {P Q : Assertion} (G : Assertion) → Update borrow_world P Q → Update (world G) P Q
-  unfolding world
-  on_borrows G e = in_left _ e
-
-  pub on_invariants : {P Q : Assertion} → P ⇛ Q → Update whole_world P Q
-  on_invariants = in_left _
-
-  pub world_has_ledger : (G : Assertion) → world G ⊢ ledger
-  unfolding world borrow_world loan_world
-  world_has_ledger G = first _ ⨾ first _ ⨾ first _ ⨾ second _ ⨾ second _ ⨾ second _ ⨾ second _
-
-  pub whole_world_starts :
-      unused_names
-        ∗ S.loans.unused 0
-        ∗ S.fractions.unused 0
-        ∗ S.invariants.unused 0
-        ∗ S.laws.unused 0
-        ∗ step_token
-      ⊢ whole_world
-  unfolding world borrow_world loan_world
-  whole_world_starts =
-      assoc' _ _ _
-      ⨾ assoc' _ _ _
-      ⨾ assoc' _ _ _
-      ⨾ mono
-          (mono
-            (mono (mono itself (choosing _ (0, 0) (slots_empty _ S.loans)))
-              (choosing _ 0 (slots_empty _ S.fractions)))
-            (choosing _ 0 (slots_empty _ S.invariants)))
-          (mono (choosing _ 0 (slots_empty _ S.laws)) itself)

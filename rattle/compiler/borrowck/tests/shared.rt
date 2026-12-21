@@ -14,19 +14,3 @@ use std::slice::Iter;
 fn first<'a, 'b>(a: Deep<'a>, b: Deep<'b>) -> Option<&'a u8> {
     Some(a.zip(b).next()?.0)
 }
-
-fn second<'a, 'b>(a: Deep<'a>, b: Deep<'b>) -> Option<&'b u8> {
-    Some(a.zip(b).next()?.1)
-}
-
-fn bad_first<'a, 'b>(a: Deep<'a>, b: Deep<'b>) -> Option<&'b u8> {
-    Some(a.zip(b).next()?.0)
-}
-
-fn bad_second<'a, 'b>(a: Deep<'a>, b: Deep<'b>) -> Option<&'a u8> {
-    Some(a.zip(b).next()?.1)
-}
-
-fn bad_item<'a>(a: Deep<'a>) -> Option<&'static u8> {
-    a.rev().next()
-}

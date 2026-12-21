@@ -15,20 +15,3 @@ fn main() {
     let value = match way.as_str() {
         "add" => bytes[0] + 255,
         "borrow" => *cell.borrow_mut(),
-        "divide" => bytes[0] / bytes[1],
-        "index" => bytes[2],
-        "key" => HashMap::<u8, u8>::new()[&1],
-        "radix" => u8::from_str_radix("1", bytes[0] as u32).unwrap_or(0),
-        "range" => bytes[1..3][0],
-        "remove" => bytes.remove(2),
-        "sum" => [bytes[0], 255].iter().sum(),
-        "unwrap" => way.parse().unwrap(),
-        "within" => {
-            bytes.copy_within(..=2, 0);
-            0
-        }
-        "zero" => bytes.chunks_exact(0).len() as u8,
-        _ => 0,
-    };
-    println!("{value}");
-}

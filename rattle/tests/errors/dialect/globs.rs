@@ -6,11 +6,3 @@
 mod accepted {
     use std::borrow::*;
 
-    fn inside(boxed: &Box<u8>) -> &u8 {
-        boxed.borrow()
-    }
-}
-
-fn without_the_glob(boxed: &Box<u8>) -> &u8 {
-    boxed.borrow()
-}

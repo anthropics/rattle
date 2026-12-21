@@ -11,15 +11,3 @@ struct Word(u64);
 impl Zeroable for Word {
     fn zeroed() -> Word {
         Word(0)
-    }
-
-    fn zeroed_vec(_len: usize) -> Vec<Word> {
-        Vec::new()
-    }
-}
-
-fn main() -> u8 {
-    let mut words = vec![Word(1); 100];
-    words.extend_zeroed(100_000);
-    words.len() as u8
-}

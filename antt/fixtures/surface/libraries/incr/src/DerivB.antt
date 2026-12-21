@@ -6,11 +6,3 @@
 -- session checked DerivA first (a directory) or loaded it (this file alone).
 from incr.DerivA use Tri, t1, Tri-isSet
 
-pub record Tagged : Type 0 where
-  pub tag : Tri
-
-Tagged-isSet : IsSet Tagged
-Tagged-isSet = hlevel Tri-isSet
-
-abbrev one-tag : Tagged
-one-tag = record { tag = t1 }

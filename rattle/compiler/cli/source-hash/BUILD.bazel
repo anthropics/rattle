@@ -7,12 +7,3 @@ genrule(
     name = "source",
     srcs = ["//compiler/cli:source_hash"],
     outs = ["src/lib.rt"],
-    cmd = "$(location quote.sh) < $< > $@",
-    tools = ["quote.sh"],
-)
-
-rattle_library(
-    name = "compiler_source",
-    srcs = ["source"],
-    root = "source",
-)

@@ -11,16 +11,3 @@ open import Base
 
 record R : Set where
   field
-    a : ℕ
-    b : ℕ
-
-module self where
-  a : ℕ
-  a = suc (suc zero)
-
-g : ℕ → R
-R.a (g y) = zero
-R.b (g y) = self.a
-
-g-it : R.b (g zero) ≡ suc (suc zero)
-g-it = refl

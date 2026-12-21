@@ -7,12 +7,3 @@
 -- There is no regularity, so neither composite is its cap.
 -- Twin: accept/kan-data/EliminatedStuckCompositesWithDifferentCapsTwin.core.antt.
 
-data Bool : Type 0 where
-  true : Bool
-  false : Bool
-
-not : Bool → Bool
-not = λ b. elim Bool {0} (λ c. Bool) false true b
-
-bad : (x y : Bool) → Path Bool (not (hcom 0 1 Bool [] x)) (not (hcom 0 1 Bool [] y))
-bad = λ x y. ⟨_⟩ not (hcom 0 1 Bool [] x)

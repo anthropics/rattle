@@ -21,26 +21,3 @@ from mathlib.Prelude.Algebra use
     ◌→ₗ⟨◌⟩◌
 from mathlib.Prelude.Base use Coded, or_elim, or_inl, subst, sym, ∥∥₁_mere, ◌∨₁◌, ⟦◌⟧
 from mathlib.Prelude.Topology use ContinuousAdd, Dense, IsClosed, TopologicalSpace
-from mathlib.RingTheory.SimpleModule.Basic use IsSimpleModule
-use mathlib.Topology.Algebra.Module.Basic.Submodule
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul, ContinuousSMul-continuous_const_smul
-use mathlib.Topology.Basic.IsClosed
-pub mod LinearMap where
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, ker-zero
-  pub from mathlib.RingTheory.SimpleModule.Basic.LinearMap use
-      IsCoatom-ker_of_Surjective, Surjective-or-eq-zero
-
-pub mod LinearMap where
-  -- The kernel of a linear map taking values in a simple module over the base ring is closed or
-  -- dense. Applies, e.g., to the case when `R ≡ N` is a division ring.
-  pub IsClosed-or-Dense-ker {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃rR : Ring R⦄ ⦃tR : TopologicalSpace R⦄ ⦃tM : TopologicalSpace M⦄ ⦃gM : AddCommGroup M⦄
-      ⦃gN : AddCommGroup N⦄ ⦃modRM : Module R M⦄ ⦃csmRM : ContinuousSMul R M⦄ ⦃modRN : Module R N⦄
-      ⦃caM : ContinuousAdd M⦄ ⦃smRN : IsSimpleModule R N⦄ (l : M →ₗ⟨ R ⟩ N)
-      → IsClosed ⟦ ker l ⟧ ∨₁ Dense ⟦ ker l ⟧
-  unfolding Set.univ SetLike.coe
-  IsClosed-or-Dense-ker l =
-      or_elim (Surjective-or-eq-zero l)
-        (λ hl. Submodule.IsClosed-or-Dense_of_IsCoatom (ker l) (IsCoatom-ker_of_Surjective hl))
-        λ e. or_inl (subst (λ f. IsClosed ⟦ ker f ⟧) (sym e) (rw ker-zero IsClosed.univ))

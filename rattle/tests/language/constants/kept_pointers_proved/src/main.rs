@@ -10,14 +10,3 @@ struct Writer(*mut u8);
 const PAIR: (u32, u32) = (2, 3);
 
 fn main() {
-    let sum = const { Holder(&(1u32 + 2)) };
-    let first = const {
-        let first = &PAIR.0;
-        Holder(first)
-    };
-    let empty = const {
-        let nothing: &mut [u8] = &mut [];
-        Writer(nothing.as_mut_ptr())
-    };
-    assert!(!sum.0.is_null() && !first.0.is_null() && !empty.0.is_null());
-}

@@ -13,17 +13,3 @@ impl Square for u8 {}
 
 const SQUARE: &dyn Square = &1u8;
 
-const fn count(shapes: &[&dyn Shape]) -> usize {
-    shapes.len()
-}
-
-struct Sides([u8; count(&[SQUARE, SQUARE])]);
-
-enum Kind {
-    One = count(&[SQUARE]) as isize,
-    Three = count(&[SQUARE, SQUARE, SQUARE]) as isize,
-}
-
-fn main() {
-    println!("{} {} {}", size_of::<Sides>(), Kind::One as u8, Kind::Three as u8);
-}

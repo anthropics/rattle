@@ -12,16 +12,3 @@ struct Point {
 }
 
 fn both<T: Debug + Display>(value: T) -> String {
-    format!("{value} {value:?}")
-}
-
-fn main() {
-    let boxed = Box::pin(String::from("a"));
-    let copy = boxed.clone();
-    println!("{} {}", both(boxed), copy.len());
-
-    println!("{}", both(Pin::<Box<u8>>::default()));
-
-    println!("{}", both(Pin::new(&7u8)));
-    println!("{:>4}|{:#?}", Pin::new(&5u8), Box::pin(Point { x: 1 }).clone());
-}

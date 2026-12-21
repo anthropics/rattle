@@ -20,25 +20,3 @@ impl Gauge for u8 {
     }
 }
 
-type AnyGauge = dyn Gauge;
-type Again = AnyGauge;
-type Lent<'a> = dyn Gauge + 'a;
-type Step<T> = dyn Fn(T) -> T;
-
-fn read(gauge: &Lent<'_>) -> u8 {
-    gauge.read()
-}
-
-fn reset(gauge: &mut Again) {
-    gauge.reset();
-}
-
-fn main() {
-    let mut boxed: Box<AnyGauge> = Box::new(3u8);
-    let shared: Rc<Again> = Rc::new(4u8);
-    assert!(read(&*boxed) == 3 && shared.read() == 4);
-    reset(&mut *boxed);
-
-    let step: Box<Step<u8>> = Box::new(|number| number | 1);
-    assert!(step(boxed.read()) == 1);
-}

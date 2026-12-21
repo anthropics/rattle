@@ -15,19 +15,3 @@ fn main() -> io::Result<()> {
         symlink(&target, "link")?;
         println!("{size} {}", fs::read_link("link")?.to_str() == Some(target.as_str()));
         fs::remove_file("link")?;
-    }
-
-    let (name, mut expected) = ("d".repeat(100), env::current_dir()?);
-    for _ in 0..4 {
-        fs::create_dir(&name)?;
-        env::set_current_dir(&name)?;
-        expected.push(&name);
-        println!("{}", env::current_dir()? == expected);
-    }
-
-    for index in 0..300 {
-        fs::write(format!("file_{index}"), "")?;
-    }
-    println!("{}", fs::read_dir(".")?.count());
-    Ok(())
-}

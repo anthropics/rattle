@@ -35,39 +35,3 @@ writer-openings-impl-Openings-is_needed = record { loop-pending = λ now. Unit }
 
 abbrev pub writer-openings-impl-Openings-next_taken :
     writer-openings-impl-Openings-next_taken-given {0}
-writer-openings-impl-Openings-next_taken = record {
-  loop-captures = λ now.
-      loops.Counted now.captures-iterator-initial now.captures-iterator λ captures-index. Unit;
-}
-
-abbrev pub writer-openings-impl-Openings-next_taken_by :
-    writer-openings-impl-Openings-next_taken_by-given {0}
-writer-openings-impl-Openings-next_taken_by = record {
-  loop-opening =
-      λ now. loops.Counted now.opening-iterator-initial now.opening-iterator λ opening-index. Unit;
-}
-
-abbrev pub writer-openings-impl-Openings-places_needing :
-    writer-openings-impl-Openings-places_needing-given {0}
-writer-openings-impl-Openings-places_needing = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub writer-openings-numbered_bounds : writer-openings-numbered_bounds-given {0}
-writer-openings-numbered_bounds = record {
-  loop-bound = λ now.
-      loops.Counted now.bound-iterator-initial now.bound-iterator
-        λ bound-index. Extends now.cx-initial.old.types now.cx.old.types;
-}
-
-abbrev pub writer-openings-start_table : writer-openings-start_table-given {0}
-writer-openings-start_table = record {
-  loop-opening = λ now.
-      loops.Counted now.opening-iterator-initial now.opening-iterator
-        λ opening-index. Extends now.cx-initial.old.types now.cx.old.types;
-}
-
-abbrev pub writer-openings-take_all : writer-openings-take_all-given {0}
-writer-openings-take_all = record { loop-openings = λ now. Unit }

@@ -11,16 +11,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-refl {a = a} = λ _. a
-abbrev tr2 {ℓ} : {X Y : Type ℓ} → X → Y → X
-tr2 {X = X} x y = coe 0 1 (z. X) x
-abbrev same : (A : Type 0) → A → A → Type 0
-same A a b = a ≡ b
-abbrev t : (P : ℕ → Type 0) (f : 𝕀 → ℕ) (p : P (f 0)) → same (P (tr2 f zero 0)) p p
-t P f p = refl

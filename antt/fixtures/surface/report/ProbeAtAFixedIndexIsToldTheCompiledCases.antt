@@ -22,26 +22,3 @@ data D : Bool → Type 0 where
 data D2 : Bool → Type 0 where
   df2 : ℕ → D2 false
   dl2 : (n m : ℕ) (i : 𝕀) → D2 false [ i = 0 ↦ df2 n | i = 1 ↦ df2 m ]
-
-abbrev two : ℕ
-two = suc (suc zero)
-
-abbrev p : D false → ℕ
-p (df n) = suc n
-p (dl n i) = {! zero !}
-
-abbrev q : D false → ℕ
-q (df n) = suc n
-q (dl _ i) = {! zero !}
-
-abbrev r : D false → ℕ
-r (df n) = two
-r (dl two i) = {! zero !}
-
-abbrev s : D2 false → ℕ
-s (df2 n) = suc n
-s (dl2 n _ i) = {! zero !}
-
-abbrev t : D2 false → ℕ
-t (df2 n) = suc n
-t (dl2 n _ i) = {! suc n !}

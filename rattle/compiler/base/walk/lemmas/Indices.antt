@@ -35,39 +35,3 @@ mod _ {T : Type 0} where
       → Waits old node count new
   waits old node pushed waiting count new is rest opens =
       (grind common_steps, grind common_steps, (grind common_steps, grind common_steps))
-
-mod _ {T A : Type 0} (part : T → A) (old new : Schedule T) (waiting : List T) (count : ℕ) where
-  pub enters : (parts : List A)
-      → StartsWith part count waiting parts
-      → Opens old waiting count new
-      → Enters part count new parts
-  enters parts starts opens = (starts.0,
-      λ some. ap part opens.0 ∙ starts.1 0 old.node some ∙ get_or_irrel parts _ _ {n = 0} omega,
-      λ k default inside. ap part (opens.1.1 k default) ∙ starts.1 (k + 1) default inside)
-
-  pub enters_alike : (shared : A)
-      → StartsAlike part count waiting shared
-      → Opens old waiting count new
-      → EntersAlike part count new shared
-  enters_alike shared starts opens = (λ some. ap part opens.0 ∙ starts 0 old.node some,
-      λ k default inside. ap part (opens.1.1 k default) ∙ starts (k + 1) default inside)
-
-mod _ {A B : Type 0} (old new : List (A × B)) where
-  pub zipped : (left : List A) (right : List B)
-      → new ≡ zip left right ++ old
-      → StartsWith (λ it. it.0) (min (length left) (length right)) new left
-        × StartsWith (λ it. it.1) (min (length left) (length right)) new right
-        × IsAfter old (min (length left) (length right)) new
-  zipped left right is = ((omega,
-        λ k default inside.
-          grind (common_steps, length-zip left right, get_or-zip left right k default omega omega)),
-      (omega,
-        λ k default inside.
-          grind (common_steps, length-zip left right, get_or-zip left right k default omega omega)),
-      rw (← length-zip left right) (after old (zip left right) new is))
-
-  pub paired : (children : List A) (context : B)
-      → new ≡ map (λ (child : A). (child, context)) children ++ old
-      → StartsAlike (λ it. it.1) (length children) new context
-  paired children context is k default inside = grind (common_steps,
-      get_or-map_of_lt children default.0 default k (λ (child : A). (child, context)) inside)

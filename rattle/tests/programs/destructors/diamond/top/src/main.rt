@@ -34,38 +34,3 @@ fn touch_one(which: u32, log: Log) {
     }
 }
 
-/// The order's three digits, in base 4, say which are used first.
-fn touch_all(order: u32, log: Log) {
-    touch_one(order, log);
-    touch_one(order / 4, log);
-    touch_one(order / 16, log);
-
-    bottom::touch(log);
-    left::touch(log);
-    right::touch(log);
-    touch(log);
-}
-
-fn is_in_order(order: u32, log: Log) -> bool
-    total_if { 2 < this-call.lock_limit }
-{
-    thread::join(move || touch_all(order, log), || {});
-    log.0.swap(0, Ordering::Relaxed) == 0x3221
-}
-
-fn check(log: Log) -> u8
-    total_if { 2 < this-call.lock_limit }
-{
-    let mut orders: u32 = 64;
-    while orders > 0 {
-        orders -= 1;
-        if !is_in_order(orders, log) {
-            return 1;
-        }
-    }
-    0
-}
-
-fn main() -> u8 {
-    check(Log(Box::leak(Box::new(AtomicU32::new(0)))))
-}

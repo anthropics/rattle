@@ -8,12 +8,3 @@ symbol υa
 
 δa : Type 1
 δa = Type 0
-
-tube : (A : Type 0) (a : A) → [Υ υa] → Path A (hcom 0 1 A [Υ υa ↦ z. a] a) a
-tube = λ A a. λ [Υ υa]. ⟨_⟩ a
-
-system : (A : Type 0) (a : A) → [Υ υa] → Path A [Υ υa ↦ a] a
-system = λ A a. λ [Υ υa]. ⟨_⟩ a
-
-cases : (A : Type 0) (a : A) (i : 𝕀) → [Υ υa ∨ i = 0] → A
-cases = λ A a (i : 𝕀). λ [Υ υa ∨ i = 0]. [Υ υa ↦ a | i = 0 ↦ a]

@@ -27,31 +27,3 @@ data Good (f : ℕ → ℕ) : Type 0 where
   good : Good f
 
 comp : (g f : ℕ → ℕ) → Good g → Good f → Good λ x. g (f x)
-comp g f p q = good
-
-by_search : (f g : ℕ → ℕ) → Good g → Good f → Good λ x. g (f x)
-by_search f g p q = first_of (search comp, assumption)
-
-abbrev add : ℕ → ℕ → ℕ
-add a zero = a
-add a (suc b) = suc (add a b)
-
-add-is : (a b : ℕ) → Path ℕ (add a b) (b + a)
-add-is a zero = omega
-add-is a (suc b) = let h : Path ℕ (add a b) (b + a) = add-is a b in omega
-
-by_omega : (a b : ℕ) → Path ℕ (add (add a b) 0) (b + a)
-by_omega a b = first_of (omega add-is, assumption)
-
-by_simp : (c : Bool) → Path Bool (cond true c false) c
-by_simp c = first_of (simp add-is, omega)
-
-by_assumption : (P : Type 0) (G : ¬ P → Type 0) (p q : ¬ P) → G p → G q
-by_assumption P G p q x = first_of (assumption, search)
-
--- The row goes past the no beside the entry's own blank, though another call in the entry has proved its goal by a last try.
-beside_a_proof : (f : ℕ → ℕ) (a b : ℕ)
-    → ((n : ℕ) → n ≤ 3 → Path ℕ (add (add a b) 0) (b + a) → Path ℕ (f n) n)
-    → Path ℕ a b
-    → Path ℕ b a
-beside_a_proof f a b m h = first_of (simp (m _ omega (omega add-is)), omega)

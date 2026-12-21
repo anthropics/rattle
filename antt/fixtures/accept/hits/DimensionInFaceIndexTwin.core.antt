@@ -8,13 +8,3 @@
 -- with no faces, `Ext (j. Bool) []`. Target `T (h @ 0)`; faces `tt (h @ i)` at
 -- i = 0 (index `h @ 0` under i = 0) and `tt (h @ 0)` at i = 1.
 
-data Bool : Type 0 where
-  true  : Bool
-  false : Bool
-
-data T : (b : Bool) → Type 0 where
-  tt : (b : Bool) → T b
-  p  : (h : Ext (j. Bool) []) → (i : 𝕀) → T (h @ 0) [i = 0 ↦ tt (h @ i) | i = 1 ↦ tt (h @ 0)]
-
-cell : (h : Ext (j. Bool) []) → Path (T (h @ 0)) (tt (h @ 0)) (tt (h @ 0))
-cell = λ h. ⟨i⟩ p h i

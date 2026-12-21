@@ -28,32 +28,3 @@ mod _ (target : ℕ) where
   lane_inputs (Rvalue-variants.MulAdd _ _ a b c) = [ a, b, c ]
   lane_inputs (Rvalue-variants.Cast _ _ a) = [ a, a, a ]
   lane_inputs (Rvalue-variants.TruncatingCast _ _ a) = [ a, a, a ]
-  lane_inputs (Rvalue-variants.SaturatingCast _ _ a) = [ a, a, a ]
-  lane_inputs (Rvalue-variants.RoundingCast _ _ _ a) = [ a, a, a ]
-  lane_inputs (Rvalue-variants.BitCast _ _ a) = [ a, a, a ]
-  lane_inputs (Rvalue-variants.ChooseBits _ a) = [ a, a, a ]
-  lane_inputs _ = [ own, own, own ]
-
-  -- Always three: the first is repeated, or else the target stands in. An intrinsic's are left out.
-  abbrev pub inputs_in : VectorOp → List Operand
-  inputs_in (VectorOp-variants.EachLane rvalue) = lane_inputs rvalue
-  inputs_in (VectorOp-variants.AllOnesIf rvalue) = lane_inputs rvalue
-  inputs_in VectorOp-variants.LaneIndices = [ own, own, own ]
-  inputs_in (VectorOp-variants.Select mask a b) = [ mask_input mask, a, b ]
-  inputs_in (VectorOp-variants.Fold _ a b) = [ a, b, a ]
-  inputs_in (VectorOp-variants.GetLane a b) = [ a, b, a ]
-  inputs_in (VectorOp-variants.SetLane a b c) = [ a, b, c ]
-  inputs_in (VectorOp-variants.Shuffle a b _) = [ a, b, a ]
-  inputs_in (VectorOp-variants.ShuffleBy a b c) = [ a, b, c ]
-  inputs_in (VectorOp-variants.Swizzle _ a b) = [ a, b, a ]
-  inputs_in (VectorOp-variants.ToBools mask) = [ mask_input mask, mask_input mask, mask_input mask ]
-  inputs_in (VectorOp-variants.ToBitmask a) = [ a, a, a ]
-  inputs_in (VectorOp-variants.FromArray a) = [ a, a, a ]
-  inputs_in (VectorOp-variants.ToArray a) = [ a, a, a ]
-  inputs_in (VectorOp-variants.Reinterpret a) = [ a, a, a ]
-  inputs_in (VectorOp-variants.MaskedLoad mask a b) = [ mask_input mask, a, b ]
-  inputs_in (VectorOp-variants.Gather mask a b) = [ mask_input mask, a, b ]
-  inputs_in (VectorOp-variants.MaskedStore mask a b) = [ mask_input mask, a, b ]
-  inputs_in (VectorOp-variants.Scatter mask a b) = [ mask_input mask, a, b ]
-  inputs_in (VectorOp-variants.Sha256Rounds a b) = [ a, b, a ]
-  inputs_in (VectorOp-variants.Sha256Schedule a) = [ a, a, a ]

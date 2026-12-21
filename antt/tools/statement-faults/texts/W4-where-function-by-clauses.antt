@@ -7,11 +7,3 @@
 abbrev first : Pair → ℕ
 first (mk a b) = go zero where
   go : ℕ → ℕ
-  go zero = a
-  go (suc n) = a
-
-right : (a b : ℕ) → Eq ℕ (first (mk a b)) a
-right a b = rfl
-
-wrong : (a b : ℕ) → Eq ℕ (first (mk a b)) b
-wrong a b = rfl

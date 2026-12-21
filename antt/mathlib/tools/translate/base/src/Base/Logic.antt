@@ -25,29 +25,3 @@ unfoldable pub Existsᵖ {u} : (A : Type u) (P : A → Ω) → Ω
 Existsᵖ A P = ⟪ ((x : A) × El (P x)) ⟫
 
 unfoldable pub Andᵖ : (p q : Ω) → Ω
-Andᵖ p q = ⟪ El p × El q ⟫
-
-unfoldable pub Orᵖ : (p q : Ω) → Ω
-Orᵖ p q = ⟪ El p ⊎ El q ⟫
-
--- As in Lean, `→` is `∀`, and `¬ p` unfolds to `p → False`.
-abbrev pub Impᵖ : (p q : Ω) → Ω
-Impᵖ p q = Allᵖ (El p) λ _. q
-
-abbrev pub Notᵖ : (p : Ω) → Ω
-Notᵖ p = Allᵖ (El p) λ _. Falseᵖ
-
-unfoldable pub Iffᵖ : (p q : Ω) → Ω
-Iffᵖ p q = ⟪ (El p ↔ El q) ⟫
-
-unfoldable pub Eqᵖ {u} : (A : Type u) (a b : A) → Ω
-Eqᵖ A a b = ⟪ a ≡ b ⟫
-
-abbrev pub ◌≢ᵖ◌ {u} : {A : Type u} → A → A → Ω
-◌≢ᵖ◌ {A} a b = Notᵖ (Eqᵖ A a b)
-
-unfoldable pub HEqᵖ {u} : {α : Type u} ⦃c : Coded α⦄ (a : α) {β : Type u} ⦃d : Coded β⦄ (b : β) → Ω
-HEqᵖ a b = ⟪ HEq a b ⟫
-
-unfoldable pub Nonemptyᵖ {u} : Type u → Ω
-Nonemptyᵖ α = ⟪ α ⟫

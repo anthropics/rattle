@@ -17,22 +17,3 @@ record U1 : Type 0 where
 abbrev useU : {u : U1} → ℕ → ℕ
 useU k = k
 
-mutual
-  data NodeH : Type 0 where
-    lf : ℕ → NodeH
-  data ChainH : Type 0 where
-    cc : NodeH → ChainH
-    lk : (k : ℕ) (i : 𝕀) → ChainH [ i = 0 ↦ cc (lf k) | i = 1 ↦ cc (lf k) ]
-
-abbrev mutual
-  fa : (g : ℕ → ℕ) → NodeH → ℕ
-  fa g (lf k) = useU (g k)
-  fb : (g : ℕ → ℕ) → ChainH → ℕ
-  fb g (cc x) = fa g x
-  fb g (lk k i) = g k
-
-abbrev t : Eq ℕ (fb (λ x. suc x) (lk zero 0)) (suc zero)
-t = rfl
-
-abbrev t2 : Eq ℕ (fb (λ x. suc x) (cc (lf (suc zero)))) (suc (suc zero))
-t2 = rfl

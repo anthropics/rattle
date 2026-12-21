@@ -14,19 +14,3 @@ sp {I} c = c.gpr I.sp
 abbrev pub read_only : {I : Architecture} → Core I → ℕ → Bool
 read_only c x = elim (c.perm x) [
   | unmapped ↦ false
-  | shared ↦ false
-  | readable ↦ true
-  | writable ↦ false
-  | executable ↦ true
-]
-
--- ---- values in words
-abbrev pub Within : ℕ → ℕ → ℕ → Type 0
-Within a n x = (a ≤ x) × (x < a + n)
-
-mod _ {I : Architecture} where
-  -- as the callee finds it, above what the call pushed
-  abbrev pub word_at : Core I → Where → ℕ
-  word_at c (gpr r) = c.gpr r
-  word_at c (vec x) = c.vec x % 2 ^ 64
-  word_at c (stack k) = load_bytes c.mem 8 (sp c + I.pushed + 8 * k)

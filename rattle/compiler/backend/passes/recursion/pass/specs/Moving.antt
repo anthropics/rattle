@@ -21,25 +21,3 @@ from std.Option use Option
 from std.Path use ◌≡◌
 
 abbrev pub Move : Type 0
-Move = ℕ × Operand
-
-abbrev pub IsRead : (pending : List Move) (local : ℕ) → Type 0
-IsRead pending local = Any (λ it. it.1 ≡ Operand.Copy local) pending
-
-abbrev pub ReadsInstead : (from to : ℕ) (old new : Move) → Type 0
-ReadsInstead from to old new =
-    (new ≡ old) ⊎ ((old.1 ≡ Operand.Copy from) × (new ≡ (old.0, Operand.Copy to)))
-
--- The gatherer is no parameter.
-abbrev pub GathersInVariable : Header → Option Join → Type 0
-GathersInVariable header join = IfSome join λ it. header.parameter_count ≤ it.gatherer
-
-mod _ (header : Header) (join : Option Join) (arguments : List Operand) where
-  abbrev pub passes : Syntax.Function → Origins → List Theory.Move → Bool
-  passes f =
-      pass_from (Syntax.local_types f) f.parameters
-        (λ local. not (is_gatherer (maybe_join join) local)) (map operand_of arguments)
-
-  abbrev pub PassArguments : List Move → Type 0
-  PassArguments moves =
-      (f : Syntax.Function) → Describes header f → passes f Syntax.copy (map move_of moves) ≡ true

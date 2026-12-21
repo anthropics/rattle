@@ -25,29 +25,3 @@ from mathlib.Algebra.Group.Monoid use
 from mathlib.Algebra.Group.Semigroup use Semigroup, Semigroup-to_mul
 from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
 from mathlib.Prelude.Base use
-    Coded, ap, dec, enc, ∃_encodes, ∥∥₁_map, ≡_encodes, ◌*◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≡◌, ⟦◌⟧
-
-mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ where
-  pub map-dvd {μ} :
-      ⦃sgM : Semigroup M⦄ ⦃sgN : Semigroup N⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F M N⦄
-      ⦃mhF : MulHomClass F M N⦄ (f : F) {a b : M}
-      → a ∣ b
-      → ⟦ f ⟧⟨ flF ⟩ a ∣ ⟦ f ⟧⟨ flF ⟩ b
-  unfolding ◌∣ᵖ◌
-  map-dvd ⦃flF⦄ f {a} {b} h =
-      let h' : ∥ ((c : M) × (b ≡ a * c)) ∥₁ = dec h in
-      let r : ∥ ((d : N) × (⟦ f ⟧⟨ flF ⟩ b ≡ ⟦ f ⟧⟨ flF ⟩ a * d)) ∥₁ =
-        ∥∥₁_map h' λ (c, e). (⟦ f ⟧⟨ flF ⟩ c, ap (λ z. ⟦ f ⟧⟨ flF ⟩ z) e ∙ map-mul f a c) in
-      enc r
-
-  pub mod MulHom where
-    pub map-dvd :
-        ⦃sgM : Semigroup M⦄ ⦃sgN : Semigroup N⦄ (f : M →ₙ* N) {a b : M} → a ∣ b → ⟦ f ⟧ a ∣ ⟦ f ⟧ b
-    map-dvd f h = search Up.Hom.map-dvd
-
-  pub mod MonoidHom where
-    pub map-dvd : ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ (f : M →* N) {a b : M} → a ∣ b → ⟦ f ⟧ a ∣ ⟦ f ⟧ b
-    map-dvd f h = Up.Hom.map-dvd f h
-
--- ── rulesets
-pub ruleset gcongr = (map-dvd)

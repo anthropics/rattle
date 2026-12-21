@@ -21,25 +21,3 @@ from mathlib.Prelude.Topology use
     PseudoMetricSpace-to_uniform_space, TopologicalSpace, UniformSpace-to_topological_space
 from mathlib.Topology.Algebra.Module.Equiv.Basic use ContinuousLinearEquiv
 use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
-from mathlib.Topology.FiberBundle.Basic use FiberBundle
-from mathlib.Topology.VectorBundle.Basic use VectorBundle
-mod LinearEquiv where
-  pub from mathlib.LinearAlgebra.Dimension.Finrank.LinearEquiv use finrank-eq
-  pub from mathlib.LinearAlgebra.FiniteDimensional.Defs.LinearEquiv use finite_dimensional
-pub mod VectorBundle where
-  pub from mathlib.Topology.VectorBundle.Basic.VectorBundle use continuous_linear_equiv_at
-
-pub mod VectorBundle where
-  mod _ {ℓ κ μ ν} (R : Type ℓ) ⦃cR : Coded R⦄ {B : Type κ} ⦃cB : Coded B⦄ (F : Type μ)
-      ⦃cF : Coded F⦄ (E : B → Type ν) ⦃cE : (a : B) → Coded (E a)⦄ ⦃fR : NontriviallyNormedField R⦄
-      ⦃tB : TopologicalSpace B⦄ ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃nRF : NormedSpace R F⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      ⦃fbFE : FiberBundle F E⦄ ⦃gE : (x : B) → AddCommGroup (E x)⦄
-      ⦃modRE : (x : B) → Module R (E x)⦄ ⦃vbR : VectorBundle R F E⦄ (b : B) where
-    pub finite_dimensional : ⦃fdRF : FiniteDimensional R F⦄ → FiniteDimensional R (E b)
-    finite_dimensional = LinearEquiv.finite_dimensional (ContinuousLinearEquiv.to_linear_equiv (
-        ContinuousLinearEquiv.symm (continuous_linear_equiv_at R F E b)))
-
-    pub finrank-eq : finrank R (E b) ≡ finrank R F
-    finrank-eq = LinearEquiv.finrank-eq (ContinuousLinearEquiv.to_linear_equiv
-          (continuous_linear_equiv_at R F E b))

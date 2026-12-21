@@ -28,33 +28,3 @@ inv-zero = zero , zero , refl
 
 inv-two : Inv (suc (suc zero))
 inv-two = suc zero , zero , refl
-
--- the shape: a 'with' on a pair, and 'refl' inside the pair pattern; the result is a number
-half : {y : ℕ} → Inv y → ℕ
-half w with w
-... | u , p , refl = u
-
-half-it : half inv-two ≡ suc zero
-half-it = refl
-
--- the same with a goal that depends on y, which 'refl' refines to 'double u'
-again : {y : ℕ} (w : Inv y) → double (half w) ≡ y
-again w with w
-... | u , p , refl = refl
-
--- the matched component's index is not a variable but unfolds, by the same constructor on both
--- sides, down to variables: 'refl' against 'just v ≡ just y' (an equality has one constructor,
--- so no other case is left to refute, and 'just' belongs to a data type without indices)
-data Maybe (A : Set) : Set where
-  nothing : Maybe A
-  just    : A → Maybe A
-
-Pre : ℕ → ℕ → Set
-Pre v y = Σ′ ℕ (λ _ → just v ≡ just y)
-
-unjust : {v y : ℕ} → Pre v y → v ≡ y
-unjust w with w
-... | u , refl = refl
-
-unjust-it : unjust {suc zero} {suc zero} (zero , refl) ≡ refl
-unjust-it = refl

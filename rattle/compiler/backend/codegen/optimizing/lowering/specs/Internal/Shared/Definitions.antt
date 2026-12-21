@@ -9,13 +9,3 @@ from native.List use get_elem?
 from std.List use List
 from std.Option use Option, none as None, some, some as Some
 from std.Path use ◌≡◌
-
-abbrev pub needed_by_last : Option Definition → ℕ
-needed_by_last (Some definition) = suc definition.index
-needed_by_last None = 0
-
-abbrev pub AreDefined : List Usage → (definitions : ℕ) → Type 0
-AreDefined usages definitions =
-    (local : ℕ) (usage : Usage)
-    → get_elem? usages local ≡ some usage
-    → needed_by_last usage.last ≤ definitions

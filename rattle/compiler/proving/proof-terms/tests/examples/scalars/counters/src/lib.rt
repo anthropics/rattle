@@ -19,24 +19,3 @@ pub fn is_sorted(bytes: &[u8]) -> bool {
             return false;
         }
     }
-    true
-}
-
-pub fn last_offset(start: u8, end: u8) -> u8 {
-    let mut last = 0;
-    for i in start..end / 2 {
-        if i == 7 {
-            continue;
-        }
-        last = i - start;
-    }
-    last
-}
-
-pub fn last_negated(end: i8) -> i8 {
-    let mut last = 0;
-    for i in -127..end {
-        last = -i;
-    }
-    last
-}

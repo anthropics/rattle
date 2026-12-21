@@ -10,14 +10,3 @@ from Rattle.to_mid.specs.Internal.Existing use Grows
 from Rattle.to_mid.specs.Internal.Shared.Tables.Scalars use StoresWords
 
 abbrev pub shared-scalar-store_words : goal.shared-scalar-store_words-given {0}
-shared-scalar-store_words = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. record {
-          main :
-              StoresWords now.args.out.old now.out.old now.args.size now.args.room
-                now.args.words.now index-at;
-          exists : Grows now.args.out.old now.out.old;
-        };
-}

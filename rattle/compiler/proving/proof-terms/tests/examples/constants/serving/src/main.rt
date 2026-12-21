@@ -31,36 +31,3 @@ fn constants() {
 
     let is_back = matches!(BACK, Some(it) if it.get() == -3);
     prove! { is_back ≡ true };
-}
-
-fn statics() {
-    let (step, count, is_before) = (STEPS[1].get(), BACKS.len(), ECHO.offset.get() == -4);
-    prove! { (step ≡ 8) × (count ≡ 2) × (is_before ≡ true) };
-}
-
-fn bounds() {
-    let (least, most) = (NonZero::<u64>::MIN.get(), NonZero::<u8>::MAX.get());
-    prove! { (least ≡ 1) × (most ≡ 255) };
-
-    let is_least = NonZero::<i16>::MIN.get() == i16::MIN;
-    prove! { is_least ≡ true };
-}
-
-fn size<T: Blocks>() -> u32
-    ensures { result ≡ T-Blocks.SIZE }
-{
-    T::SIZE.get()
-}
-
-fn main() -> u8
-    ensures { result ≡ 10 }
-{
-    constants();
-    statics();
-    bounds();
-
-    let block = size::<Port>();
-    prove! { block ≡ 16 };
-
-    POOL.size.get() + NonZero::<u8>::MIN.get()
-}

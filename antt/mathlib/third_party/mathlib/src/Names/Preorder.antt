@@ -32,37 +32,3 @@ pub from mathlib.Order.Grade.Preorder use to_grade_bounded_order
 pub from mathlib.Order.Restriction.Preorder use
     DependsOn-frestrict_le, DependsOn-restrict_le, frestrict_le-update_finset,
     frestrict_le-update_finset_of_le, frestrict_le_apply, frestrict_le₂-comp-frestrict_le,
-    frestrict_le₂-comp-frestrict_le₂, frestrict_le₂_apply, pi_congr_left-comp-frestrict_le,
-    pi_congr_left-comp-restrict_le, restrict_le_apply, restrict_le₂-comp-restrict_le,
-    restrict_le₂-comp-restrict_le₂, restrict_le₂_apply, update_finset-frestrict_le
-unfoldable pub from mathlib.Order.Restriction.Preorder use
-    frestrict_le, frestrict_le₂, restrict_le, restrict_le₂
-pub from mathlib.Order.Std.Preorder use OfStdArgs, of_std
-pub from mathlib.Topology.Order.Basic.Preorder use topology
-pub from mathlib.Topology.PreorderRestrict.Preorder use
-    Continuous-frestrict_le, Continuous-frestrict_le₂, Continuous-restrict_le,
-    Continuous-restrict_le₂
-pub mod OfStdArgs where
-  pub from mathlib.Order.Std.Preorder.OfStdArgs use coded, is_preorder, lawful_order_lt, of_defaults
-
--- ── rulesets
-pub ruleset fun_prop =
-    (mathlib.MeasureTheory.MeasurableSpace.PreorderRestrict.Preorder.Measurable-frestrict_le,
-      mathlib.MeasureTheory.MeasurableSpace.PreorderRestrict.Preorder.Measurable-frestrict_le₂,
-      mathlib.MeasureTheory.MeasurableSpace.PreorderRestrict.Preorder.Measurable-restrict_le,
-      mathlib.MeasureTheory.MeasurableSpace.PreorderRestrict.Preorder.Measurable-restrict_le₂,
-      mathlib.Topology.PreorderRestrict.Preorder.Continuous-frestrict_le,
-      mathlib.Topology.PreorderRestrict.Preorder.Continuous-frestrict_le₂,
-      mathlib.Topology.PreorderRestrict.Preorder.Continuous-restrict_le,
-      mathlib.Topology.PreorderRestrict.Preorder.Continuous-restrict_le₂)
-
-pub ruleset simps = (mathlib.Order.Restriction.Preorder.frestrict_le_apply,
-    mathlib.Order.Restriction.Preorder.frestrict_le₂_apply,
-    mathlib.Order.Restriction.Preorder.restrict_le_apply,
-    mathlib.Order.Restriction.Preorder.restrict_le₂_apply,
-    mathlib.Order.Restriction.Preorder.update_finset-frestrict_le)
-
-pub ruleset continuity = (mathlib.Topology.PreorderRestrict.Preorder.Continuous-frestrict_le,
-    mathlib.Topology.PreorderRestrict.Preorder.Continuous-frestrict_le₂,
-    mathlib.Topology.PreorderRestrict.Preorder.Continuous-restrict_le,
-    mathlib.Topology.PreorderRestrict.Preorder.Continuous-restrict_le₂)

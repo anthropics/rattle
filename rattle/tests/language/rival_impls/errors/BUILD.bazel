@@ -8,13 +8,3 @@ load("//tests:defs.bzl", "errors_test")
         name = src.removesuffix(".rt") + "_test",
         size = "small",
         src = src,
-        expected = src.removesuffix(".rt") + ".stderr",
-        deps = [
-            "//library/core",
-            "//library/std",
-            "//tests/language/rival_impls/callable",
-            "//tests/language/rival_impls/lookup",
-        ],
-    )
-    for src in glob(["*.rt"])
-]

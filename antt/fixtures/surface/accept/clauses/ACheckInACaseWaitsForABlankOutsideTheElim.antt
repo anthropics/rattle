@@ -28,33 +28,3 @@ data W : ℕ → ℕ → Type 0 where
 data L : ℕ → ℕ → Type 0 where
   l0 : (g x : ℕ) → L g x
 
--- its implicits are told by the type of its argument alone
-wr : {g b : ℕ} → W g b → (x : ℕ) × L g x
-wr {g} {b} w = (b, l0 g b)
-
-axiom any : {A : Type 0} → A
-
-abbrev F : ℕ → Type 0
-F zero = ℕ
-F (suc n) = ℕ
-
-take : {g n : ℕ} → F n → W g n → ℕ
-take x w = zero
-
-in-a-case : (g a : ℕ) (t : Two) → W g a → (ℕ ⊎ ((a ≡ zero) × ℕ)) → ℕ
-in-a-case g a t w place = ⊎-elim (λ s. zero) (λ p. elim t [ one ↦ take zero (rw p.0 at w) | two ↦ zero ]) place
-
-a-type-found : (g a b : ℕ) (t : Two) → W g a → (ℕ ⊎ ((a ≡ b) × ℕ)) → ℕ
-a-type-found g a b t w place = ⊎-elim (λ s. zero) (λ p. elim t [ one ↦ let (y, row) = wr (rw p.0 at w) in let e : y ≡ b = any in zero | two ↦ zero ]) place
-
-nothing-compared : (g a b : ℕ) (t : Two) → W g a → (ℕ ⊎ ((a ≡ b) × ℕ)) → ℕ
-nothing-compared g a b t w place = ⊎-elim (λ s. zero) (λ p. elim t [ one ↦ let (y, row) = wr (rw p.0 at w) in zero | two ↦ zero ]) place
-
-no-elim : (g a : ℕ) → W g a → (ℕ ⊎ ((a ≡ zero) × ℕ)) → ℕ
-no-elim g a w place = ⊎-elim (λ s. zero) (λ p. take zero (rw p.0 at w)) place
-
-the-implicit-written : (g a : ℕ) (t : Two) → W g a → (ℕ ⊎ ((a ≡ zero) × ℕ)) → ℕ
-the-implicit-written g a t w place = ⊎-elim {B = (a ≡ zero) × ℕ} (λ s. zero) (λ p. elim t [ one ↦ take zero (rw p.0 at w) | two ↦ zero ]) place
-
-the-binder-annotated : (g a : ℕ) (t : Two) → W g a → (ℕ ⊎ ((a ≡ zero) × ℕ)) → ℕ
-the-binder-annotated g a t w place = ⊎-elim (λ s. zero) (λ (p : (a ≡ zero) × ℕ). elim t [ one ↦ take zero (rw p.0 at w) | two ↦ zero ]) place

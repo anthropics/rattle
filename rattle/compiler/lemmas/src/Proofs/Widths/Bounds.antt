@@ -19,23 +19,3 @@ mod _ (a b : ℕ) where
   product_16 = product_bound (2 ^ 16)
 
   pub product_32 : a < 2 ^ 32 → b ≤ 2 ^ 32 → a * b ≤ (2 ^ 32 - 1) * 2 ^ 32
-  product_32 = product_bound (2 ^ 32)
-
-  pub product_64 : a < 2 ^ 64 → b ≤ 2 ^ 64 → a * b ≤ (2 ^ 64 - 1) * 2 ^ 64
-  product_64 = product_bound (2 ^ 64)
-
-mod _ (place : ℕ) where
-  pub power_8 : place ≤ 7 → 2 ^ place ≤ 2 ^ 7
-  power_8 = two-pow-le-two-pow place 7
-
-  pub power_16 : place ≤ 15 → 2 ^ place ≤ 2 ^ 15
-  power_16 = two-pow-le-two-pow place 15
-
-  pub power_32 : place ≤ 31 → 2 ^ place ≤ 2 ^ 31
-  power_32 = two-pow-le-two-pow place 31
-
-  pub power_64 : place ≤ 63 → 2 ^ place ≤ 2 ^ 63
-  power_64 = two-pow-le-two-pow place 63
-
-pub ruleset width_bounds =
-    (product_8, product_16, product_32, product_64, power_8, power_16, power_32, power_64)

@@ -11,16 +11,3 @@ abbrev pub code-hiding-part_source : goal.code-hiding-part_source-given {0}
 code-hiding-part_source = record {
   loop-part = λ now. loops.Counted now.part-iterator-initial now.part-iterator λ part-index. Unit;
 }
-
-abbrev pub code-hiding-quoted_sources : goal.code-hiding-quoted_sources-given {0}
-code-hiding-quoted_sources = record {
-  loop-argument = λ now. Unit;
-  loop-index =
-      λ now. loops.Counted now.index-iterator-initial now.index-iterator λ index-index. Unit;
-}
-
-abbrev pub code-hiding-types_of : goal.code-hiding-types_of-given {0}
-code-hiding-types_of = record {
-  loop-argument = λ now. Unit;
-  loop-ty = λ now. loops.Counted now.ty-iterator-initial now.ty-iterator λ ty-index. Unit;
-}

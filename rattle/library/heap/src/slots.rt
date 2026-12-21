@@ -17,21 +17,3 @@ unsafe impl Owns for Slots {
 }
 
 unsafe impl Sync for Slots {}
-
-static WAITING: Slots = Slots([0 as *mut Block; SLOTS]);
-
-pub fn top(at: usize) -> *mut *mut Block
-    requires { at < 4096 }
-    ensures* { specs.stack specs.abandoned [] result }
-{
-    &raw const WAITING.0[at] as *mut *mut Block
-}
-
-pub fn is_empty(at: usize) -> bool
-    requires { at < 4096 }
-{
-    unsafe {
-        let seen = operations::atomic_load(&raw const WAITING.0[at]);
-        operations::addr(seen) == 0
-    }
-}

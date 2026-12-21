@@ -4,8 +4,3 @@
 //! An impl shows with any type of its crate that its header names.
 
 use declares::{Counts, Wrapped};
-
-fn main() {
-    assert!(Wrapped(implements::Inner).count() == 5);
-    assert!(Counts::<implements::Unit>::count(&Wrapped(None)) == 6);
-}

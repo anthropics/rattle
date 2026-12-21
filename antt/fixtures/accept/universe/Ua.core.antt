@@ -24,29 +24,3 @@ idIsContr = λ A b. record
       let S : 𝕀 → 𝕀 → A
             = λ (k l : 𝕀). hcom 0 1 A [k = 0 ↦ m. W l m | k = 1 ↦ m. b | l = 1 ↦ m. b] b in
       ⟨k⟩ record { 0 = S k 0; 1 = ⟨l⟩ S k l } }
-
-idEquiv : (A : Type 0) → Equiv {0} A A
-idEquiv = λ A. record { 0 = idfun A; 1 = λ b. idIsContr A b }
-
-ua : (A B : Type 0) → Equiv {0} A B → Path (Type 0) A B
-ua = λ A B e. ⟨i⟩ V i A B e
-
-uaId : (A : Type 0) → Path (Type 0) A A
-uaId = λ A. ua A A (idEquiv A)
-
--- an element of the V type over a : A is a vin whose B-component is e's image of a
-vinOf : (A B : Type 0) (e : Equiv {0} A B) (a : A) (i : 𝕀) → V i A B e
-vinOf = λ A B e a (i : 𝕀). vin i A B e a (e.0 a)
-
-vprojBeta : (A B : Type 0) (e : Equiv {0} A B) (a : A) (i : 𝕀)
-          → Path B (vproj i A B e (vinOf A B e a i)) (e.0 a)
-vprojBeta = λ A B e a (i : 𝕀). ⟨_⟩ e.0 a
-
--- η at V: any u is the vin of its r = 0 face and its projection
-etaV : (A B : Type 0) (e : Equiv {0} A B) (i : 𝕀) (u : V i A B e)
-     → Path (V i A B e) u (vin i A B e u (vproj i A B e u))
-etaV = λ A B e (i : 𝕀) u. ⟨_⟩ u
-
--- the line's faces, by path application at the endpoints
-uaFaces : (A B : Type 0) (e : Equiv {0} A B) → Path (Type 0) (ua A B e @ 0) (ua A B e @ 1)
-uaFaces = λ A B e. ⟨k⟩ ua A B e @ k

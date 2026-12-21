@@ -24,28 +24,3 @@ fn take(size: usize) -> Vec<Vec<u8>> {
 fn main() {
     for size in SIZES {
         let first = take(size);
-        drop(first);
-
-        let reused = take(size);
-        thread::join(move || drop(reused), || ());
-
-        let mut freed_elsewhere = take(size);
-        freed_elsewhere.truncate(COUNT / 2);
-        heap::trim();
-
-        let trimmed = take(size);
-        drop(freed_elsewhere);
-        drop(trimmed);
-        heap::trim();
-    }
-
-    // Their pages and segments now serve other sizes.
-    for size in SIZES.iter().rev() {
-        drop(take(*size));
-    }
-
-    // An ended thread's pages come to the next one.
-    let (left, ()) = thread::join(|| take(40000), || ());
-    drop(left);
-    thread::join(|| drop(take(40000)), || ());
-}

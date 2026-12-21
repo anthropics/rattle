@@ -20,24 +20,3 @@ narrow = record x86_64 {
 }
 
 abbrev pub reversed : Target
-reversed = record x86_64 {
-  endianness = big_endian;
-  pointer_align = 2;
-  are_powers = (1, 4, refl, refl);
-  has_fetch = λ _ _. true;
-}
-
--- As for a kernel.
-abbrev pub bare : Target
-bare = record x86_64 {
-  has_system_calls = false;
-  has_mapping = false;
-  has_threads = false;
-  has_thread_locals = false;
-}
-
-abbrev pub usual_limits : CompilationConfig
-usual_limits = record { max_type_depth = 128 }
-
-abbrev pub OnEach : (Target → Type 0) → Type 0
-OnEach Holds = Holds x86_64 × Holds narrow × Holds reversed

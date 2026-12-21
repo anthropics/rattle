@@ -32,37 +32,3 @@ impl Timed for Island {
 }
 
 impl Stop for Harbor {
-    type Next = Island;
-
-    fn next(&self) -> Island {
-        Island {
-            waited: self.waited + 25,
-        }
-    }
-
-    fn waited(&self) -> u32 {
-        self.waited
-    }
-}
-
-impl Stop for Island {
-    type Next = Harbor;
-
-    fn next(&self) -> Harbor {
-        Harbor {
-            waited: self.waited * 2,
-        }
-    }
-
-    fn waited(&self) -> u32 {
-        self.waited
-    }
-}
-
-fn round_trip<S: Stop>(start: &S) -> S::Minutes {
-    start.next().next().waited()
-}
-
-fn main() {
-    println!("{}", round_trip(&Harbor { waited: 6 }));
-}

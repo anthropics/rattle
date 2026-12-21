@@ -7,12 +7,3 @@
 
 from mathlib.Basic.Nontrivial.Defs use Nontrivial
 use mathlib.Basic.Nontrivial.Defs.Subsingleton
-from mathlib.Core.Core use Subsingleton
-from mathlib.Prelude.Base use Coded, Mere, or_elim
-
-pub mod Nontriviality where
-  pub Subsingleton-or-Nontrivial_elim {ℓ κ} :
-      {p : Type κ} ⦃mp : Mere p⦄ {α : Type ℓ} ⦃cα : Coded α⦄ (h₁ : Subsingleton α → p)
-      (h₂ : Nontrivial α → p)
-      → p
-  Subsingleton-or-Nontrivial_elim {α} h₁ h₂ = or_elim (Subsingleton.or-Nontrivial α) h₁ h₂

@@ -18,22 +18,3 @@ plus zero n = n
 plus (suc m) n = suc (plus m n)
 
 -- @generated both
-abbrev pub both : (x : ℕ → ℕ) → (x' : ℕ → ℕ) → (x'' : ℕ) → ℕ
-both f g n = plus (f n) (g n)
-
--- @generated self
-abbrev self-λ₁ : ℕ → ℕ
-self-λ₁ = (elim [ zero ↦ suc zero | suc m ↦ m ])
-
-abbrev pub self : (x : ℕ) → Rec
-self n = record { λ₀ = self-λ₀ ; other = self-other }
-  where
-  self-λ₀ : ℕ → ℕ
-  self-λ₀ = λ x. zero
-  self-other : ℕ
-  self-other = both self-λ₁ self-λ₁ n
-
--- @generated self-it
-abbrev pub self-it : Base⋅.◌≡◌ {A = ℕ} (self zero).other (suc (suc zero))
-self-it = refl
-

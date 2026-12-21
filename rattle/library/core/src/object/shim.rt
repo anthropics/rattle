@@ -16,20 +16,3 @@ pub trait FnOnce<level m, Arguments> {
 
     /// It gets the closure's address in the box, which its caller then frees.
     fn call_once(self, arguments: Arguments) -> Self::Output
-        requires { pre self arguments }
-        ensures { post self arguments result };
-}
-
-impl<level m, Arguments, R, F: ops::FnOnce<m, Arguments, Output = R>> FnOnce<m, Arguments> for F {
-    type Output = R;
-
-    ghost pre = { F-FnOnce.pre };
-    ghost post = { F-FnOnce.post };
-
-    fn call_once(self, arguments: Arguments) -> R
-        total_if { F-FnOnce.call_once-total_if this-call self arguments }
-        panics_only_if { F-FnOnce.call_once-allows this-call self arguments panic }
-    {
-        ops::FnOnce::call_once(self, arguments)
-    }
-}

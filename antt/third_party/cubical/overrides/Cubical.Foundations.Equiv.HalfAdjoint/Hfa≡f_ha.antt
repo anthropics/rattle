@@ -12,16 +12,3 @@ abbrev pub Hfa≡f_ha {ℓ ℓ₁ ℓ₂} :
     (A : Type ℓ)
     → {B : Type ℓ₁} → (e : Iso {ℓ, ℓ₁} A B) → (A' : Type ℓ₂) → (f' : A' → A')
     → (H : (a : A') → ◌≡◌ {ℓ₂} {A = A'} (f' a) a) → (a : A')
-    → ◌≡◌ {ℓ₂} {A = ◌≡◌ {ℓ₂} {A = A'} (f' (f' a)) (f' a)}
-        (H (f' a))
-        (cong {ℓ₂, ℓ₂} {A = A'} {B = λ x. A'} {x = f' a} {y = a} f' (H a))
-Hfa≡f_ha A {B = B} e A' f' H a = ◌∙◌ (r_unit (H (f' a))) (
-    ◌∙◌ (cong (λ s. ◌∙◌ (H (f' a)) s) (sym (r_cancel (H a)))) (
-      ◌∙◌ (assoc (H (f' a)) (H a) (◌⁻¹ (H a))) (
-        ◌∙◌
-          (cong (λ s. ◌∙◌ s (◌⁻¹ (H a)))
-            (homotopy_natural {ℓ₂, ℓ₂} {A = A'} {B = A'} {f = f'} {g = λ v. v} H {x = f' a} {y = a}
-              (H a)))
-          (◌∙◌ (sym (assoc (cong f' (H a)) (H a) (◌⁻¹ (H a)))) (
-            ◌∙◌ (cong (λ s. ◌∙◌ (cong f' (H a)) s) (r_cancel (H a)))
-              (sym (r_unit (cong f' (H a)))))))))

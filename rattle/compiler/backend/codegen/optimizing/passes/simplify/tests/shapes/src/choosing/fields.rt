@@ -30,35 +30,3 @@ fn order(f: &mut Func, dst: Reg, x: Reg, y: Reg) {
 }
 
 fn flag(f: &mut Func, dst: Reg, test: Test) {
-    build::push(f, Inst::Set { test, dst });
-}
-
-/// With `stores`, the join that asks also writes memory.
-pub fn less(f: &mut Func, stores: bool) {
-    let entry = open(f, 3);
-    let (answer, is_less) = (local(f), local(f));
-    let (first, second, third) = (build::label(f), build::label(f), build::label(f));
-    let (asked, last) = (build::label(f), build::label(f));
-    let (a, b) = field(f, 0);
-    branch(f, entry, words(Cond::Ne, a, reg(b)), first, second);
-    build::start(f, first);
-    order(f, answer, a, b);
-    jump(f, first, asked);
-    build::start(f, second);
-    let (c, d) = field(f, 8);
-    order(f, answer, c, d);
-    branch(f, second, words(Cond::Ne, c, reg(d)), asked, third);
-    build::start(f, third);
-    let (e, g) = field(f, 16);
-    flag(f, is_less, words(Cond::Ult, e, reg(g)));
-    jump(f, third, last);
-    build::start(f, asked);
-    flag(f, is_less, words(Cond::Eq, answer, imm(0)));
-    if stores {
-        store(f, Width::W64, at(OUT, 8), reg(a));
-    }
-    jump(f, asked, last);
-    build::start(f, last);
-    store(f, Width::W64, at(OUT, 0), reg(is_less));
-    done(f, last);
-}

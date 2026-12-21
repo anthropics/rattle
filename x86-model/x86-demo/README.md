@@ -6,10 +6,3 @@ The theorem is about the processes of `../x86-user`, in Lean only, not antt. It 
 
     lake build
     .lake/build/bin/compile 1 2 add 7 mul neg > program &&
-      chmod +x program && ./program
-
-On x86-64 Linux this prints -21, as does `../x86-run/.lake/build/bin/x86-run program`, once built, which runs it on the model. `Main.lean` reads the expression in postfix notation and writes the file. It is trusted, as is Lean's compiler.
-
-Expressions have no inputs, so the theorem would also hold of a compiler that works out the value itself. `Expr.code` shows that this one does not.
-
-The program writes one byte at a time, so its output may mix with that of others on a shared pipe.

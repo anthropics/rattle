@@ -33,37 +33,3 @@ pub mod Set where
   pub from mathlib.Data.Set.Operations.Set use mem-image, mem-preimage
   unfoldable pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
   unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, powerset
-
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use coe-to_finset, subset, to_finset
-
--- ### Constructors for `Set.Finite`
-
-pub mod Set where
-  pub mod Finite where
-    -- There are finitely many subsets of a given finite set
-    pub Finite-subsets {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {a : Set α} (h : Finite a)
-        → Finite (set_of λ (b : Set α). b ⊆ᵖ a)
-    unfolding DFunLike.coe Finset.coe_emb Unwrapᵖ ◌∈ᵖ◌
-    Finite-subsets {a} h =
-        subst Finite
-          (rw (Finset.coe-map, Finset.coe-powerset, coe-to_finset h)
-            (ext λ x.
-              (λ m. obtain ((mem-image _ _ x).0 m) λ t ht.
-                  subst (λ y. y ⊆ a) ht.1
-                    ((mem-powerset_iff _ _).0
-                      ((mem-preimage {f = SetLike.coe} {s = Set.powerset a}).0 ht.0)),
-                λ m.
-                  let hs : x ⊆ a = m in
-                  let fin = subset h hs in
-                  (mem-image _ _ x).1 (
-                    ∣ (to_finset fin,
-                      ((mem-preimage {f = SetLike.coe} {s = Set.powerset a}).1
-                        ((mem-powerset_iff _ _).1 (rw (coe-to_finset fin) hs)),
-                      coe-to_finset fin)) ∣₁))))
-          (Finset.Finite-to_set
-            (Finset.map Finset.coe_emb.to_embedding (Finset.powerset (to_finset h))))
-
-    pub powerset {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {s : Set α} (h : Finite s) → Finite (𝒫 s)
-    unfolding Set Finiteᵖ Set.powerset
-    powerset h = grind Finite-subsets

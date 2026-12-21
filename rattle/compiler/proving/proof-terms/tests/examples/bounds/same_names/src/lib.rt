@@ -28,33 +28,3 @@ impl Shape for u8 {
     ghost size = { λ _. 2 };
 
     fn measure(&self) -> u8 {
-        2
-    }
-}
-
-/// `T-Shape` is the bound that is written, and its supertrait is `T-Shape-2`.
-pub fn take<T: Shape>(it: &T) -> u8
-    ensures { result ≡ T-Shape.size it.now }
-{
-    base::Shape::corners(it);
-    it.measure()
-}
-
-pub fn take_byte() -> u8 {
-    take(&1u8)
-}
-
-pub trait Item {
-    type Item: Copy;
-
-    fn item(&self) -> Self::Item;
-}
-
-pub fn item_of<T: Item>(it: &T) -> T::Item {
-    it.item()
-}
-
-pub fn pass<Key>(key: Key) -> Key {
-    let Key = key;
-    (|| Key)()
-}

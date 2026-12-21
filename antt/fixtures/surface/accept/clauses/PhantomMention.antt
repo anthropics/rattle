@@ -27,31 +27,3 @@ data List (A : Type 0) : Type 0 where
 
 abbrev K : Type 0 → ℕ → Type 0
 K A n = A
-
-abbrev f : (x : ℕ) → List (K ℕ x) → ℕ
-f x nil = x
-f x (cons a xs) = a + f (suc x) xs
-
-record R : Type 1 where
-  fld : ℕ → Type 0
-
-abbrev cR : R
-cR = record { fld = λ m. ℕ }
-
-abbrev g : (x : ℕ) → List (cR.fld x) → ℕ
-g x nil = x
-g x (cons a xs) = a + g (suc x) xs
-
-data Box (i : ℕ) : Type 0 where
-  box : K ℕ i → Box i
-
-abbrev h' : (w : ℕ) → Box w → ℕ → ℕ
-h' w (box y) zero = y
-h' w (box y) (suc n) = suc (h' w (box y) n)
-
--- f 0 [1,2] = 1 + (2 + 2) = 5; g likewise 5; h' 0 (box 7) 2 = suc (suc 7) = 9; h' 0 (box 1) 1 = 2   →  21
-abbrev probe : ℕ
-probe = f zero (cons (suc zero) (cons (suc (suc zero)) nil))
-      + g zero (cons (suc zero) (cons (suc (suc zero)) nil))
-      + h' zero (box (suc (suc (suc (suc (suc (suc (suc zero)))))))) (suc (suc zero))
-      + h' zero (box (suc zero)) (suc zero)

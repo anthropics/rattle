@@ -32,37 +32,3 @@ twice true x = refl
 twice false x = refl
 
 pub dull_twice : (p : Flag → Bool) (f : Flags) → dull p (dull p f) ≡ dull p f
-dull_twice p f = λ i. record {
-  cf = twice (p Flag.cf) f.cf i;
-  pf = twice (p Flag.pf) f.pf i;
-  zf = twice (p Flag.zf) f.zf i;
-  sf = twice (p Flag.sf) f.sf i;
-  of = twice (p Flag.of) f.of i;
-}
-
-less : (b v : Bool) (x : Option Bool) → Is v x → Is v (cond b none x)
-less true v x h = tt
-less false v x h = h
-
-pub Known-dull : (p : Flag → Bool) {g : X.Flags} {f : Flags} → Known g f → Known g (dull p f)
-Known-dull p {f} h = record {
-  cf = less (p Flag.cf) _ f.cf h.cf;
-  pf = less (p Flag.pf) _ f.pf h.pf;
-  zf = less (p Flag.zf) _ f.zf h.zf;
-  sf = less (p Flag.sf) _ f.sf h.sf;
-  of = less (p Flag.of) _ f.of h.of;
-}
-
-abbrev pub view : View
-view = record { isa = isa; Known = Known; forget = dull; forget_none = λ f. refl }
-
--- The instruction has bytes.
-pub record Spelled (i : Inst) : Type 0 where
-  pub fit : Fit i
-  pub real : Encodable i
-
-pub record Performs (i : Inst) : Type 1 where
-  pub out : ExecutesRestartably view (state i) (exec i) (instr i)
-
-pub of_runs : (i : Inst) → Executes view (state i) (exec i) (instr i) → Performs i
-of_runs i h = record { out = Executes_restartably h }

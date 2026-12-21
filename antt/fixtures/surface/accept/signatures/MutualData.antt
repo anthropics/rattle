@@ -22,26 +22,3 @@ mutual                             -- one block = one kernel signature with two 
 
 abbrev three : Odd (suc (suc (suc zero)))
 three = osuc (esuc (osuc ezero))
-
-mutual
-  data Tree (A : Type 0) : Type 0 where
-    node : A → Forest A → Tree A
-  data Forest (A : Type 0) : Type 0 where
-    fnil  : Forest A
-    fcons : Tree A → Forest A → Forest A
-
-abbrev grove : Forest ℕ
-grove = fcons (node zero fnil) (fcons (node (suc zero) (fcons (node zero fnil) fnil)) fnil)
-
-data D {ℓ} (A : Type ℓ) : Type ℓ where
-  mk : A → D A
-
-mutual
-  data P {ℓ} (A : Type ℓ) (d : D A) : Type ℓ where
-    pp : Q A d → P A d
-    p0 : P A d
-  data Q {ℓ} (A : Type ℓ) (d : D A) : Type ℓ where
-    qq : P A d → Q A d
-
-abbrev aP : P ℕ (mk zero)
-aP = pp (qq p0)

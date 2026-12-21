@@ -21,26 +21,3 @@ from RattleOwnership.Tokens use Token
 pub from RattleTypes.Stored.Setting {𝓁} use ghost_variable
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  abbrev pub loan : Lifetime → Formula → Assertion
-  loan x₀ x₁ = stored.loan x₀ (kept x₁)
-
-  abbrev pub owed : (age : ℕ) → Lifetime → Formula → Token → Assertion
-  owed age x₀ x₁ x₂ = stored.owed age x₀ (kept x₁) x₂
-
-  abbrev pub parked : (age : ℕ) (α κ : Lifetime) (P F : Formula) → Assertion
-  parked age α κ P F = stored.parked age α κ (kept P) (kept F)
-
-  abbrev pub lender : (age : ℕ) → Lifetime → Formula → Assertion
-  lender age x₀ x₁ = stored.lender age x₀ (kept x₁)
-
-  abbrev pub borrow : Lifetime → Formula → Assertion
-  borrow x₀ x₁ = stored.borrow x₀ (kept x₁)
-
-  abbrev pub invariant : Formula → Assertion
-  invariant x₀ = stored.invariant (kept x₀)
-
-  abbrev pub atomic_invariant : Lifetime → Formula → Assertion
-  atomic_invariant x₀ x₁ = stored.atomic_invariant x₀ (kept x₁)
-
-  abbrev pub law : (A : Type 0) (P Q : A → Formula) → Assertion
-  law A P Q = stored.law A (λ x. kept (P x)) λ x. kept (Q x)

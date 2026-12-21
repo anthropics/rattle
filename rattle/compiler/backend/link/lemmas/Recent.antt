@@ -30,35 +30,3 @@ by_key P symbol _ is_key holds other same =
 
 pub in_range_iff : (found : Option Entry) (index first end : ℕ)
     → IsSomeAnd found (λ entry. entry.index ≡ index)
-    → IsSomeAnd found (λ entry. (first ≤ entry.index) × (entry.index < end))
-      ↔ ((first ≤ index) × (index < end))
-in_range_iff None _ _ _ never = absurd never
-in_range_iff (Some _) _ _ _ same = rw (← same) (λ it. it, λ it. it)
-
-mod _ (layout : Layout) where
-  pub load_address : 0 ≡ address_in layout (Marker LoadAddress)
-  unfolding address_in
-  load_address = refl
-
-  pub found_address : (symbol : Symbol) (entry : Entry)
-      → ((marker : _) → symbol ≢ Marker marker)
-      → Some entry ≡ find layout symbol
-      → entry.site.address ≡ address_in layout symbol
-  unfolding address_in
-  found_address (Marker marker) _ never _ = absurd (never marker refl)
-  found_address _ _ _ found = rw (← found) refl
-
-  pub is_found : (symbol : Symbol)
-      → ((marker : _) → symbol ≢ Marker marker)
-      → HasAddress layout symbol
-      → IsSome (find layout symbol)
-  is_found (Marker marker) never _ = absurd (never marker refl)
-  is_found _ _ found = found
-
-  pub runtime_is_known : (object : Object) (symbol : Symbol)
-      → true ≡ is_from_runtime symbol
-      → IsSome (find layout symbol)
-      → IsKnownIn layout object symbol
-  runtime_is_known _ (Runtime _) _ found = found
-  runtime_is_known _ (Static id) is found = rw (← is) found
-  runtime_is_known _ _ never _ = absurd (cc only never)

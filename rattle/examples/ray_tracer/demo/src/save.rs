@@ -31,35 +31,3 @@ pub fn file(scene: &Scene) -> Vec<u8> {
 
 struct File(Vec<u8>);
 
-impl File {
-    fn word(&mut self, word: u16) {
-        self.0.extend_from_slice(&word.to_le_bytes());
-    }
-
-    fn count(&mut self, count: usize) {
-        self.0.extend_from_slice(&(count as u32).to_le_bytes());
-    }
-
-    fn point(&mut self, point: Point) {
-        for number in [point.x, point.y, point.z] {
-            self.word(number as u16);
-        }
-    }
-
-    fn color(&mut self, it: Color) {
-        self.0.extend_from_slice(&[it.red, it.green, it.blue]);
-    }
-
-    fn thing(&mut self, thing: Thing) {
-        let (kind, first, second) = match thing.shape {
-            Shape::Ball { center, radius: x } => (0, center, Point { x, y: 0, z: 0 }),
-            Shape::Block { low, high } => (1, low, high),
-        };
-        self.color(thing.color);
-        self.0.push(thing.gloss);
-        self.color(thing.glow);
-        self.0.push(kind);
-        self.point(first);
-        self.point(second);
-    }
-}

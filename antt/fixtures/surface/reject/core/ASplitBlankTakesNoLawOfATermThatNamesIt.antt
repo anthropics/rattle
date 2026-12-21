@@ -10,14 +10,3 @@ data ℕ : Type 0 where
 data ⊥ : Type 0 where
 
 data Eq (a : ℕ) : ℕ → Type 0 where
-  rfl : Eq a a
-
-record S : Type 0 where
-  a : ℕ
-  law : Eq zero (suc zero) → ⊥
-
-good : (g : (Eq zero (suc zero) → ⊥) → S) (h : Eq zero (suc zero) → ⊥) → S
-good g h = let s : S = _ in let e : Eq s.a (g h).a = rfl in s
-
-bad : (g : (Eq zero (suc zero) → ⊥) → S) → S
-bad g = let s : S = _ in let e : Eq s.a (g s.law).a = rfl in s

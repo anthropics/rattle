@@ -17,22 +17,3 @@ data T (n : ℕ) (k : K (elim n as (λ _. ℕ) [ zero ↦ zero | one ↦ zero | 
 
 mutual
   data A : Type 0 where
-    a : B → A
-  data B : Type 0 where
-    b0 : B
-    b : (n : ℕ) → K (elim n as (λ _. ℕ) [ zero ↦ zero | one ↦ zero | suc (suc m) ↦ m ]) → A → B
-
-record R (n : ℕ) : Type 0 where
-  first : K (elim n as (λ _. ℕ) [ zero ↦ zero | one ↦ zero | suc (suc m) ↦ m ])
-
-record S : Type 0 where
-  s : ℕ
-
-mk : ℕ → S
-mk n = record { s = n }
-
-mod _ (n : ℕ) where
-  open mk (elim n as (λ _. ℕ) [ zero ↦ zero | one ↦ zero | suc (suc m) ↦ m ]) use s
-
-  t : ℕ
-  t = s

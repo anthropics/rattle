@@ -35,39 +35,3 @@ abbrev g : (v w : ℕ) → R v w → ℕ
 g zero w x = zero
 g (suc u) zero x = zero
 g (suc u) (suc w) r2 = suc (suc (suc zero))
-g (suc zero) (suc w) r = suc zero
-g (suc (suc p)) (suc w) r = suc (g p p r)
-
-abbrev g-at-four : Eq {A = ℕ} (g (suc (suc (suc (suc zero)))) (suc (suc (suc (suc zero)))) r) (suc (suc zero))
-g-at-four = rfl
-
-abbrev h : (v w : ℕ) → R v w → ℕ
-h zero w x = zero
-h (suc zero) w x = zero
-h (suc (suc q)) zero x = zero
-h (suc (suc q)) (suc w) r2 = suc (suc (suc zero))
-h (suc (suc p)) (suc w) r = suc (h p p r)
-
-abbrev h-at-four : Eq {A = ℕ} (h (suc (suc (suc (suc zero)))) (suc (suc (suc (suc zero)))) r) (suc (suc zero))
-h-at-four = rfl
-
-abbrev k : (v w : ℕ) → R v w → ℕ
-k zero w x = zero
-k (suc u) zero x = zero
-k (suc u) (suc w) r2 = suc (suc (suc zero))
-k (suc zero) (suc w) r = suc zero
-k (suc (suc zero)) (suc w) r = suc (k (suc zero) (suc zero) r)
-k (suc (suc (suc p))) (suc w) r = zero
-
-abbrev k-at-two : Eq {A = ℕ} (k (suc (suc zero)) (suc (suc zero)) r) (suc (suc zero))
-k-at-two = rfl
-
-abbrev j : (v w : ℕ) → R v w → ℕ
-j zero w x = zero
-j (suc zero) w x = zero
-j (suc (suc q)) zero x = zero
-j (suc (suc q)) (suc w) r2 = suc (suc (suc zero))
-j (suc (suc q)) (suc (suc p)) r = suc (j q q r)
-
-abbrev j-at-four : Eq {A = ℕ} (j (suc (suc (suc (suc zero)))) (suc (suc (suc (suc zero)))) r) (suc (suc zero))
-j-at-four = rfl

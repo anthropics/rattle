@@ -18,22 +18,3 @@ PartOf w x op Option.none = Unit {0}
 PartOf w x op (Option.some word) =
     Under_scope w (Operand.Reg x) (Operand.Reg word)
     × Wherever w (Holding (Operand.Reg x)) λ area ρ m. ρ x.id ≡ part m.space.floats op (ρ word.id)
-
--- x is the float less both powers
-abbrev pub Lowers : Walk → Reg → Option Reg → Type 0
-Lowers w x Option.none = Unit {0}
-Lowers w x (Option.some upper) =
-    Under_scope w (Operand.Reg x) (Operand.Reg upper)
-    × Wherever w (Holding (Operand.Reg x)) λ area ρ m. ρ x.id ≡ lowered m.space.floats (ρ upper.id)
-
--- the operation adds the parts of the word in `from`, which has no top bit
-abbrev pub JoinsTo : Walk → OnFloats → Option Reg → Type 0
-JoinsTo w x Option.none = Unit {0}
-JoinsTo w x (Option.some from) =
-    (x.op ≡ FloatOp.Add)
-    × (x.f ≡ Float.F64)
-    × Under_scope w (Operand.Reg x.lhs) (Operand.Reg from)
-    × Wherever w (Both (Operand.Reg x.lhs) (Operand.Reg x.rhs)) λ area ρ m.
-      (ρ from.id < 2 ^ 63)
-      × (ρ x.lhs.id ≡ part m.space.floats VectorOp.ZipLow (ρ from.id))
-      × (ρ x.rhs.id ≡ lowered m.space.floats (part m.space.floats VectorOp.ZipHigh (ρ from.id)))

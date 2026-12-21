@@ -12,16 +12,3 @@ from std.Logic use inl, inr
 from std.Path use subst, sym, ◌≡◌
 
 pub valid_start-returns : needs.valid_start-returns-goal
-valid_start-returns it =
-    let bytes = it.args.bytes.now in
-    let len = length it.match-from_utf8.value.now in
-    elim it.match-from_utf8.branch [
-      | inl way ↦
-          let found = rw way.in-Ok.is at it.from_utf8.ensures.value in
-          let is_whole : length bytes ≡ len = cc only (found.1, way.value-is) in
-          subst (IsLongestValid bytes) is_whole
-            (omega, subst IsUtf8 (sym (take-length bytes)) found.0, λ _ above inside _. omega)
-      | inr way ↦
-          let found = rw way.in-Err.is at it.from_utf8.ensures.locates in
-          subst (IsLongestValid bytes) (grind lengths) found.1
-    ]

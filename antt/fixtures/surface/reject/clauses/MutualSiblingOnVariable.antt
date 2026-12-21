@@ -10,15 +10,3 @@ data ℕ : Type 0 where
   suc  : ℕ → ℕ
 
 mutual
-  data Even : ℕ → Type 0 where
-    ezero : Even zero
-    esuc  : {n : ℕ} → Odd n → Even (suc n)
-  data Odd : ℕ → Type 0 where
-    osuc  : {n : ℕ} → Even n → Odd (suc n)
-
-abbrev mutual
-  countE : {n m : ℕ} → Even n → Odd m → ℕ
-  countE ezero    o' = zero
-  countE (esuc o) o' = countO o' ezero
-  countO : {m n : ℕ} → Odd m → Even n → ℕ
-  countO (osuc e) e' = suc (countE e' (osuc e))

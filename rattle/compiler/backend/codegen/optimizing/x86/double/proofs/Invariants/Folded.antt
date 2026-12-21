@@ -16,21 +16,3 @@ folded-impl-Tables-fold_loads = record {
   loop-row = λ now.
       loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
         λ row-at. Sized now.out.old;
-}
-
-abbrev pub folded-may_fold : goal.folded-may_fold-given {0}
-folded-may_fold = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
-}
-
-abbrev pub folded-reader : goal.folded-reader-given {0}
-folded-reader = record {
-  loop-ahead = λ now.
-      loops.Ranged now.ahead-initial (λ at. now.ahead-initial ≤ now.ahead-end → at ≤ now.ahead-end)
-        now.ahead λ ahead-at. Unit;
-}

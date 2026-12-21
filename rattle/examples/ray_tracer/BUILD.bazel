@@ -18,22 +18,3 @@ config_setting(
     visibility = [":__subpackages__"],
 )
 
-alias(
-    name = "width",
-    actual = select({
-        ":is_wide": "//examples/ray_tracer/avx512/width",
-        "//conditions:default": "//examples/ray_tracer/avx2/width",
-    }),
-    tags = ["manual"],
-    visibility = [":__subpackages__"],
-)
-
-alias(
-    name = "machine",
-    actual = select({
-        ":is_wide": "//examples/ray_tracer/avx512/machine",
-        "//conditions:default": "//examples/ray_tracer/avx2/machine",
-    }),
-    tags = ["manual"],
-    visibility = [":__subpackages__"],
-)

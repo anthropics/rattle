@@ -22,26 +22,3 @@ data Vec (A : Type 0) : ℕ → Type 0 where
 data Tree : Type 0 where
   leaf : Tree
   node : Tree → ℕ → Tree → Tree
-
-grows : List ℕ → ℕ
-grows nil = zero
-grows (cons zero t) = grows t
-grows (cons (suc a) t) = grows (cons a (cons (suc a) t))
-
-swaps : Tree → ℕ
-swaps leaf = zero
-swaps (node l zero r) = swaps l
-swaps (node l (suc a) r) = swaps (node r a l)
-
-data At : List ℕ → Type 0 where
-  at : (l : List ℕ) → At l
-
-a-blank : (l : List ℕ) → At l → ℕ
-a-blank nil p = zero
-a-blank (cons zero t) p = a-blank t (at t)
-a-blank (cons (suc a) t) p = a-blank (cons a _) (at (cons a (cons (suc a) t)))
-
-stays : List ℕ → ℕ
-stays nil = zero
-stays (cons zero t) = stays t
-stays (cons (suc a) t) = stays (cons (suc (suc a)) t)

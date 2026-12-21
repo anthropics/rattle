@@ -18,23 +18,3 @@ one+ x = suc x
 abbrev unbox : Box → ℕ
 unbox b = let c : Box = b in c.val
 
-abbrev box : ℕ → Box
-box n = record { val = n }
-
-abbrev add : ℕ → ℕ → ℕ
-add zero n = n
-add (suc m) n = suc (add m n)
-
-abbrev wrap : ℕ → ℕ
-wrap x = let z : ℕ = x in unbox (box z)
-
-abbrev pred : ℕ → ℕ
-pred zero = zero
-pred (suc n) = n
-
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev t : (x : ℕ) → Id ℕ (pred (one+ (add (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))))))))) x))) (wrap (pred (one+ (add (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))))))))) x))))
-t x = refl

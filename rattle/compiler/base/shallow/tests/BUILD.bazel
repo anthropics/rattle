@@ -15,20 +15,3 @@ rattle_library(
         "//compiler/base/stack",
         "//compiler/lemmas/goals:goal_lemmas",
         "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "shallow_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":shallow_tests.tests",
-)
-
-rattle_test(
-    name = "shallow_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":shallow_tests",
-    proved = False,
-)

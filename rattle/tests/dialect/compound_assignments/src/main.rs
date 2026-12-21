@@ -32,36 +32,3 @@ fn place_comes_first() {
     counts[index] += {
         index = 1;
         &5
-    };
-    assert!(counts[0] == 5 && counts[index] == 0);
-}
-
-fn value_changes_pointer() {
-    let (mut first, mut second) = (1, 2);
-    let mut chosen = &mut first;
-    *chosen += {
-        chosen = &mut second;
-        &10
-    };
-    assert!(*chosen == 2 && first == 11);
-}
-
-fn temporary_lasts_for_statement() {
-    let (mut sums, is_dropped) = ([0], &Cell::new(false));
-    let ((), was_early) = (
-        sums[0] += &Noted {
-            value: 1,
-            is_dropped,
-        }
-        .value,
-        is_dropped.get(),
-    );
-    assert!(!was_early && is_dropped.get());
-}
-
-fn main() {
-    value_reads_place();
-    place_comes_first();
-    value_changes_pointer();
-    temporary_lasts_for_statement();
-}

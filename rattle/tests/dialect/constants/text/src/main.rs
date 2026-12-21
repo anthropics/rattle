@@ -29,34 +29,3 @@ fn promoted() -> (&'static [&'static str], &'static Option<&'static str>, &'stat
 fn matched(text: &str) -> u8 {
     match text {
         "" => 1,
-        it if it == "g" => 2,
-        ONE => 3,
-        "long" => 4,
-        _ => 5,
-    }
-}
-
-async fn pause() {}
-
-async fn kept() -> &'static str {
-    let text = "w";
-    pause().await;
-    text
-}
-
-fn is_send<T: Send + 'static>(_value: T) {}
-
-fn main() {
-    is_send(kept());
-    is_send("s");
-    println!("{ONE} {TWO} {PAIR:?} {LIST:?} {FOR_C:?} {LENGTH}");
-    println!("{} {:?}", Sized([0; 2]).0.len(), promoted());
-    println!("{:?}", ["", "g", "a", "long", "lone"].map(matched));
-
-    let place: &mut &str = &mut "m";
-    *place = "n";
-    let captured = move || (*place, "c");
-    println!("{:?} {}", captured(), OWN.with(|it| *it));
-    println!("{} {} {}", "".as_ptr().is_null(), "ab".as_bytes()[1], *"x" == *"x");
-    println!("{:?} {:?} {}", "".as_bytes(), (&"a", &&"b"), "é\0\u{10ffff}".len());
-}

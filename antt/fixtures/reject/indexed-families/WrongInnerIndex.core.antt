@@ -7,12 +7,3 @@
 -- mismatch is found one constructor down, at the field, not at the top.
 
 data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
-
-data Vec (A : Type 0) : ℕ → Type 0 where
-  vnil  : Vec A zero
-  vcons : (m : ℕ) → A → Vec A m → Vec A (suc m)
-
-v : Vec ℕ (suc (suc zero))
-v = vcons (suc zero) zero vnil

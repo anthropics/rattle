@@ -32,36 +32,3 @@ impl<'a> UnknownRef<'a> {
         if unsafe { intrinsics::is_same(table, intrinsics::table_of::<T>()) } {
             Some(unsafe { intrinsics::retype(data) })
         } else {
-            None
-        }
-    }
-}
-
-pub struct UnknownMut<'a> {
-    data: &'a mut (),
-    table: NonNull<()>,
-}
-
-unsafe impl<'a> Owns for UnknownMut<'a> {
-    ghost Value = { Unit {0} };
-    ghost decode = { λ _ _. tt };
-    ghost definition = { specs.any.mut_definition Self-mir lifetime-a };
-}
-
-impl<'a> UnknownMut<'a> {
-    #[inline]
-    pub(super) fn new<T: Spelled>(value: &'a mut T) -> UnknownMut<'a> {
-        let data = unsafe { intrinsics::retype(value) };
-        UnknownMut { data, table: intrinsics::table_of::<T>() }
-    }
-
-    #[inline]
-    pub(super) fn downcast<T: Spelled>(self) -> Option<&'a mut T> {
-        let UnknownMut { data, table } = self;
-        if unsafe { intrinsics::is_same(table, intrinsics::table_of::<T>()) } {
-            Some(unsafe { intrinsics::retype(data) })
-        } else {
-            None
-        }
-    }
-}

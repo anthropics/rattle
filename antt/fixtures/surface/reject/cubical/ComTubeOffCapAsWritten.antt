@@ -12,16 +12,3 @@ Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 abbrev Fib : (A B : Type 0) (f : A → B) (b : B) → Type 0
 Fib A B f b = (a : A) × Path {0} B (f a) b
 
-abbrev Contr : (C : Type 0) → Type 0
-Contr C = (c : C) × ((x : C) → Path {0} C x c)
-
-abbrev Eqv : (A B : Type 0) → Type 0
-Eqv A B = (f : A → B) × ((b : B) → Contr (Fib A B f b))
-
-record ⊤ : Type 0 where
-
-abbrev control : (A : Type 0) (e : Eqv A ⊤) (a : A) → 𝕀 → ⊤
-control A e a k = com 0 1 (i. V i A ⊤ e) a [ k = 0 ↦ j. vin j a (e.0 a) ]
-
-abbrev intoTop : (A : Type 0) (e : Eqv A ⊤) (a a' : A) → 𝕀 → ⊤
-intoTop A e a a' k = com 0 1 (i. V i A ⊤ e) a [ k = 0 ↦ j. vin j a' (e.0 a') ]

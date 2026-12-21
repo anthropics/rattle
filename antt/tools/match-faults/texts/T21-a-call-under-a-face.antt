@@ -8,12 +8,3 @@
 
 abbrev same : (i : 𝕀) → Type 0 [ i = 0 ↦ ℕ | i = 1 ↦ ℕ ]
 same i = ℕ
-
-abbrev at : (ℕ → ℕ) → ℕ
-at g = g zero
-
-abbrev f : P → ℕ
-f (mk a b) = let h : (j : 𝕀) → ℕ [ ] = λ j. hcom 0 1 zero [ j = 0 ↦ _. rw same zero ] in a
-
-ok : Id ℕ (f (mk zero n1)) zero
-ok = refl

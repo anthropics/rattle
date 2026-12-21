@@ -35,39 +35,3 @@ impl<T: Drop> Future for Ready<T> {
     fn finish(pin self) {}
 }
 
-pub struct Pending<T>(PhantomData<T>);
-
-pub fn pending<T>() -> Pending<T> {
-    Pending(PhantomData)
-}
-
-impl<T> Copy for Pending<T> {}
-
-impl<T> Future for Pending<T> {
-    type Output = T;
-
-    fn poll(&pin mut self, _context: &mut Context<'_>) -> Poll<T> {
-        Poll::Pending
-    }
-
-    fn finish(pin self) {}
-}
-
-#[derive(Drop)]
-pub struct PollFn<F>(F);
-
-pub fn poll_fn<T, F: FnMut(&mut Context<'_>) -> Poll<T>>(function: F) -> PollFn<F> {
-    PollFn(function)
-}
-
-impl<F> Unpin for PollFn<F> {}
-
-impl<T, F: FnMut(&mut Context<'_>) -> Poll<T> + Unconditional + Drop> Future for PollFn<F> {
-    type Output = T;
-
-    fn poll(&pin mut self, context: &mut Context<'_>) -> Poll<T> {
-        (self.0)(context)
-    }
-
-    fn finish(pin self) {}
-}

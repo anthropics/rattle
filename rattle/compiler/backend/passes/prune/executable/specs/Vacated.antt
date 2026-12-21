@@ -27,32 +27,3 @@ pub record Vacates (limits : CompilationConfig) (old : List Crate) (main : ℕ) 
     (new : List Crate) : Type 0 where
   pub used : ℕ → Bool
   pub shows :
-      Shows
-        (program_of limits (map code_of old))
-        no_instances main
-        (λ id. used id ≡ true)
-        (λ it. may_select used it ≡ true)
-        used
-  pub has_others : (id : ℕ) → IsIn id others → used id ≡ true
-  pub same_rest : whole new ≡ record (whole old) { statics = (whole new).statics }
-  pub vacates :
-      Theory.Vacates
-        (program_of limits (map code_of old)).declarations
-        used false
-        (whole old).statics
-        (whole new).statics
-  pub first : ℕ
-  pub second : ℕ
-  pub are_two :
-      ¬ (first ≡ second)
-      × (is_hidden (whole old).statics used first ≡ true)
-      × (is_hidden (whole old).statics used second ≡ true)
-
--- It can stand before any other pass, also beside code that has no MIR.
-abbrev pub VacatingBuilds : Type 1
-VacatingBuilds =
-    (more : List Definition) (limits : CompilationConfig) (config : RuntimeConfig)
-    (old new : List Crate) (main : ℕ) (others bytes : List ℕ)
-    → Vacates limits old main others new
-    → BuildsBeside more limits config (map code_of new) main bytes
-    → BuildsBeside more limits config (map code_of old) main bytes

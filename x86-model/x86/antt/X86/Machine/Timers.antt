@@ -14,18 +14,3 @@ use X86.Std.List
 -- The controller after one step of a timer, and what the timer signals.
 unfoldable pub Apic-pulse :
     (a : Apic) (r : Regs) (time : Nat) → TimerKind → Apic × Option ApicSignal
-Apic-pulse a r time TimerKind.apic =
-    (Apic-timerStep a (Regs.timerTime r time), Apic-timerSignal a (Regs.timerTime r time))
-Apic-pulse a r time TimerKind.preemption = (Apic-preemptionStep a time, none)
-
--- One step of a timer of processor `i`.
-unfoldable pub Machine-timerStep :
-    {n : Nat} {Mem : Type 0} (s : Machine n Mem) (i : Fin n) (which : TimerKind) → Machine n Mem
-Machine-timerStep s i which =
-    let c = Table.get s.processors i in
-    let pulse = Apic-pulse c.apic c.regs (Table.get s.platform.time i) which in
-    record s {
-      processors = Table.set s.processors i (record c { apic = pulse.0 });
-      platform =
-          Platform.post s.platform (List.map (λ signal. (i, signal)) (List.ofOption pulse.1));
-    }

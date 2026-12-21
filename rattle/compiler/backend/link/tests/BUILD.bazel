@@ -17,21 +17,3 @@ rattle_library(
         "//compiler/lemmas/goals:goal_lemmas",
         "//compiler/limits",
         "//compiler/pool",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "link_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":link_tests.tests",
-)
-
-rattle_test(
-    name = "link_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":link_tests",
-    proved = False,
-)

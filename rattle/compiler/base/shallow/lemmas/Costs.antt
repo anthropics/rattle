@@ -34,39 +34,3 @@ mod _ (width : ℕ) where
   cost_is_positive (suc _) _ = omega only
 
   cost_grows :
-      (low high fewer more : ℕ) → low ≤ high → fewer ≤ more → cost low fewer ≤ cost high more
-  unfolding cost
-  cost_grows zero zero _ _ _ _ = omega only
-  cost_grows zero (suc _) _ _ _ _ = omega only
-  cost_grows (suc _) zero _ _ never _ = absurd (omega only never)
-  cost_grows (suc low) (suc high) fewer more levels counts =
-      let inner = cost_grows low high width width (omega only levels) (omega only) in
-      omega only (
-        times_grows (suc fewer) (suc more) (cost low width + 1) (cost high width + 1)
-          (omega only counts) (omega only inner))
-
-  pub tail_is_cheaper :
-      (inner level calls : ℕ) → inner < level → cost inner width < cost level calls
-  unfolding cost times
-  tail_is_cheaper _ zero _ never = absurd (omega only never)
-  tail_is_cheaper inner (suc level) _ lower =
-      omega only (cost_grows inner level width width (omega only lower) (omega only))
-
-  pub call_is_cheaper : (inner own left level calls : ℕ)
-      → (inner < level) × (own ≤ level) × (left < calls)
-      → cost inner width + cost own left < cost level calls
-  unfolding cost times
-  call_is_cheaper _ _ _ zero _ never = absurd (omega only never)
-  call_is_cheaper _ _ _ (suc _) zero never = absurd (omega only never)
-  call_is_cheaper inner own left (suc level) (suc calls) lower =
-      omega only (cost_grows inner level width width (omega only lower) (omega only),
-        cost_grows own (suc level) left calls lower.1 (omega only lower))
-
-mod _ {Task Frame : Type 0} (it : Levels Task Frame) where
-  abbrev pub frames_cost : List Frame → ℕ
-  frames_cost [] = 0
-  frames_cost (first ∷ rest) = cost it.width (it.frame first) (it.calls first) + frames_cost rest
-
-  abbrev pub HaveRoom : (room : ℕ) → List Frame → Type 0
-  HaveRoom _ [] = Unit
-  HaveRoom room (first ∷ rest) = (length rest + it.frame first ≤ room) × HaveRoom room rest

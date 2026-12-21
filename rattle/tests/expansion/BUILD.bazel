@@ -10,14 +10,3 @@ load("//tests:defs.bzl", "program_test")
         srcs = [name + ".rs"],
         output = name + ".stdout",
         # They only compare what they print.
-        proved = False,
-        root = name + ".rs",
-        deps = ["//library/std"],
-    )
-    for name in [
-        "crowded_name",
-        "format_order",
-        "late_imports",
-        "macro_writers",
-    ]
-]

@@ -7,11 +7,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-data E : ℕ → Type 0 where
-  pt : (n : ℕ) → ℕ → E n
-  glue : (n : ℕ) (x : E n) (i : 𝕀) → E n
-    [i = 0 ↦ fcoe 0 1 (z. E n) (pt n zero)]
-
-use : E zero
-use = pt zero zero

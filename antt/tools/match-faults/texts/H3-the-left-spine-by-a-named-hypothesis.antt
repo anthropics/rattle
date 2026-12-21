@@ -5,9 +5,3 @@
 -- FAULTS: m3
 -- WATCH: f
 -- TRUE: ok
-
-abbrev f : T → ℕ
-f t = elim t [ lf ↦ zero | nd (l → h) r ↦ suc h ]
-
-ok : Id ℕ (f (nd (nd lf lf) lf)) n2
-ok = refl

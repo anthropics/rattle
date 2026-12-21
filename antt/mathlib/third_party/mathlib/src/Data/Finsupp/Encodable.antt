@@ -19,23 +19,3 @@ from mathlib.Prelude.Base use Coded, El-encodes, Zero, ≡_encodes, 𝟘, ◌≡
 from mathlib.Prelude.Basic use Countable, Decidable, Finsupp-coded, ◌→₀◌
 pub mod Finsupp where
   pub from mathlib.Data.Finsupp.ToDFinsupp.Finsupp use Equiv-DFinsupp
-
-pub mod Finsupp where
-  instance abbrev pub encodable {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃encα : Encodable α⦄
-      ⦃encβ : Encodable β⦄ ⦃zeroβ : Zero β⦄ ⦃inst : (x : β) → Decidable (x ≢ᵖ 𝟘)⦄
-      → Encodable (α →₀ β)
-  encodable {α} {β} =
-      Encodable.of_equiv (Π₀ λ (_ : α). β)
-        (Equiv-DFinsupp ⦃dι = Encodable.decidable_eq_of_encodable α⦄)
-
-  instance pub countable {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃cntα : Countable α⦄
-      ⦃cntβ : Countable β⦄ ⦃zeroβ : Zero β⦄
-      → Countable (α →₀ β)
-  countable {α} {β} = Countable.of_equiv (Π₀ λ (_ : α). β) (
-      Equiv.symm (
-        Equiv-DFinsupp ⦃dι = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄
-          ⦃inst = λ m. Classical.prop_decidable (m ≢ᵖ 𝟘)⦄))
-
-pub from Finsupp use encodable as Finsupp-encodable, countable as Finsupp-countable

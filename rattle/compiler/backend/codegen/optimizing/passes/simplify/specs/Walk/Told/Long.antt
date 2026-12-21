@@ -31,36 +31,3 @@ HalfOf l Option.none = Unit {0}
 HalfOf l (Option.some half) =
     (l.op ≡ LaneOp.Each BinOp.Mul) × Doubles half l.w × (twice_of half ≡ l.w)
 
-abbrev pub NarrowOf : Walk → Width → Operand → Option Narrow → Type 0
-NarrowOf w half a Option.none = Unit {0}
-NarrowOf w half a (Option.some x) =
-    Under_scope w a x.of
-    × ((u : Width)
-        → Doubles half u
-        → Wherever w (Holding a)
-            λ area ρ m. operand ρ a ≡ Long.spread true x.high half (operand ρ x.of))
-
-abbrev pub Extended : Width → ℕ → ℕ → Type 0
-Extended half n r =
-    n < 2 ^ bits (width half) → Doubles half (twice_of half) → Long.long true (width half) n ≡ r
-
--- each lane of twice the width holds the number, extended
-abbrev pub Halved : Walk → Width → Operand → Option ℕ → Type 0
-Halved w half a Option.none = Unit {0}
-Halved w half a (Option.some n) =
-    (n < 2 ^ bits (width half))
-    × (d : ℕ) × (d < 2 ^ bits (width (twice_of half)))
-    × IsWord w a (d * units (twice_of half))
-    × (Doubles half (twice_of half) → Long.long true (width half) n ≡ d)
-
-abbrev pub DefinedBy : Walk → Operand → LaneOp → Width → Option Line → Type 0
-DefinedBy w a op u Option.none = Unit {0}
-DefinedBy w a op u (Option.some l) = Defined w a (Option.some l) × (l.op ≡ op) × (l.w ≡ u)
-
--- a is op of the word and 32
-abbrev pub MovedFrom : Walk → Operand → LaneOp → Option Operand → Type 0
-MovedFrom w a op Option.none = Unit {0}
-MovedFrom w a op (Option.some x) =
-    Under_scope w a x
-    × Wherever w (Holding a)
-        λ area ρ m. operand ρ a ≡ result m.space.floats op Width.W64 (operand ρ x) 32

@@ -17,22 +17,3 @@ abbrev double_comp_path_filler∙-side {ℓ} :
     → {b : A} → {c : A} → {d : A} → (q : ◌≡◌ {ℓ} {A = A} b c) → (r : ◌≡◌ {ℓ} {A = A} c d)
     → (j k : 𝕀) → A
 double_comp_path_filler∙-side {b = b} {c = c} {d = d} q r = λ j k. hcom 0 1 (q k) [
-  | j = 1 ↦ _. q k
-  | k = 0 ↦ _. b
-  | k = 1 ↦ m. double_comp_path_filler∙-R {ℓ} {c = c} {d = d} r j m
-]
-
-abbrev pub double_comp_path_filler∙ {ℓ} :
-    {A : Type ℓ}
-    → {a : A} → {b : A} → {c : A} → {d : A} → (p : ◌≡◌ {ℓ} {A = A} a b) → (q : ◌≡◌ {ℓ} {A = A} b c)
-    → (r : ◌≡◌ {ℓ} {A = A} c d)
-    → PathP {ℓ}
-        (λ i. ◌≡◌ {ℓ} {A = A} (p i) (rev {A = A} (λ k. r k) i))
-        (◌∙◌ {ℓ} {A = A} {x = a} {y = b} {z = d} p (◌∙◌ {ℓ} {A = A} {x = b} {y = c} {z = d} q r))
-        q
-double_comp_path_filler∙ {A = A} {a = a} {b = b} {c = c} {d = d} p q r = λ j i.
-    hcom 0 1 (join (λ m. p m) j i) [
-      | i = 0 ↦ _. p j
-      | i = 1 ↦ k. double_comp_path_filler∙-side {ℓ} {b = b} {c = c} {d = d} q r j k
-      | j = 1 ↦ k. meet (λ m. q m) i k
-    ]

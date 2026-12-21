@@ -17,21 +17,3 @@ from std.Option use some as Some
 from std.Path use ◌≡◌
 
 abbrev pub IsOpenIfLocal : Run → Mir.Operand → Type 0
-IsOpenIfLocal it source = (local : ℕ) → source ≡ Mir.copy local → it.plan.is_open local ≡ true
-
-mod _ (old new : Lowering) (before after : Shared) (place : Reg) (source : Mir.Operand) where
-  abbrev pub ReturnsCopy : Type 1
-  ReturnsCopy =
-      old.result_address ≡ Some place
-      → Steps old new before after
-          λ it _ from _. Returns it (taken_by old.out) from source (loans_in old)
-
-  -- Otherwise the code goes on.
-  abbrev pub MayReturn : Type 1
-  MayReturn =
-      old.result_address ≡ Some place
-      → (new ≡ record old { out = new.out })
-        × Steps old new before after λ it _ from to.
-          IsOpenIfLocal it source
-          → Returns it (taken_by new.out) to source (loans_in old)
-          → Returns it (taken_by old.out) from source (loans_in old)

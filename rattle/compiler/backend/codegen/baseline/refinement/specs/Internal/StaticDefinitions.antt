@@ -29,34 +29,3 @@ with_pointers (it ∷ rest) earlier =
 abbrev pub HasBytes : (is_writable : Bool) (bytes : ℕ → ℕ) → Contents → Type 0
 HasBytes _ bytes (Contents-variants.Variable it) =
     (i : ℕ) → i < size_of (Contents-variants.Variable it) → get_or it.bytes i 0 ≡ bytes i
-HasBytes is_writable bytes (Contents-variants.Constant it) =
-    (is_writable ≡ false)
-    × ((i : ℕ) → i < size_of (Contents-variants.Constant it) → get_or it.bytes i 0 ≡ bytes i)
-HasBytes _ bytes (Contents-variants.Zeroed size _) = (i : ℕ) → i < size → 0 ≡ bytes i
-HasBytes _ _ _ = ⊥
-
-pub record HasWritten (contents : Contents) (is_writable : Bool) (size align : ℕ)
-    (written : Written) : Type 0 where
-  pub has_shape : (size_of contents ≡ size) × (align_of contents ≡ align)
-  pub has_bytes : HasBytes is_writable written.bytes contents
-  pub has_pointers : with_pointers (pointers_of contents) [] ≡ written.references
-
-abbrev pub IsVariable : Contents → Type 0
-IsVariable (Contents-variants.Variable _) = Unit
-IsVariable _ = ⊥
-
-pub record IsStatic (contents : Contents) (item : Static) (shapes : Shapes) (needs : Needs)
-    : Type 0 where
-  pub shape : ShapeId
-  pub written : Written
-  pub has_shape : shapes.shape item.type ≡ some shape
-  pub wrote : WritesConstant shapes (holder_for item needs) item.initial 0 nothing_written written
-  pub if_tables : 0 < needs.slot_count → IsVariable contents
-  pub has_written :
-      HasWritten contents item.writable (shapes.size shape) (shapes.align shape) written
-
-pub record IsDescriptor (contents : Contents) (id : ℕ) : Type 0 where
-  pub word : Data
-  pub is_constant : contents ≡ Contents-variants.Constant word
-  pub has_pointer : word.pointers ≡ [ record { offset = 0; target = Symbol.Thunk id; addend = 0 } ]
-  pub has_size : size_of contents ≡ 8

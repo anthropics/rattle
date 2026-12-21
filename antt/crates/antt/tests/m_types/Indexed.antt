@@ -31,36 +31,3 @@ mod _ {A : Type 0} where
   ∼_symm s t d =
       Like.corec {C = λ i. i.1 ∼ i.0}
         (λ i e. (sym (Like.out (i.1, i.0) e).0, (Like.out (i.1, i.0) e).1)) (t, s) d
-
-  ∼_of_eq : (s t : Stream A) → s ≡ t → s ∼ t
-  ∼_of_eq s t = Like.corec {C = λ i. i.0 ≡ i.1} (λ i e. (ap head e, λ _. ap tail e)) (s, t)
-
-  ∼_head : (s t : Stream A) → s ∼ t → head (tail s) ≡ head (tail t)
-  ∼_head s t d = (Like.out (tail s, tail t) ((Like.out (s, t) d).1 tt)).0
-
-  -- some element has Q
-  abbrev Later : (Q : A → Type 0) (s : Stream A) → Q (head s) ⊎ Unit {0} → Type 0
-  Later Q s (inl _) = ⊥
-  Later Q s (inr _) = Unit
-
-  abbrev Eventually : (A → Type 0) → Stream A → Type 0
-  Eventually Q = W (λ s. Q (head s) ⊎ Unit {0}) (Later Q) (λ s _ _. tail s)
-
-  steps : (Q : A → Type 0) (s : Stream A) → Eventually Q s → ℕ
-  steps Q _ (sup s (inl q) k) = 0
-  steps Q _ (sup s (inr _) k) = suc (steps Q (tail s) (k tt))
-
-  -- a system that stops at once rebuilds the stream
-  abbrev once : Stream A → F A (λ _. Unit {0}) (Stream A ⊎ Stream A)
-  once s = (head s, λ _. inr (tail s))
-
-  once_id : (s : Stream A) → s ≡ apo A (λ _. Unit {0}) once s
-  once_id = apo_unique A (λ _. Unit {0}) once (λ s. s) (λ s. refl)
-
--- an invariant of streams is a proposition
-always_prop : (s : Stream ℕ) → IsProp (Indexed.M (λ t. head t ≡ 0) (λ _ _. Unit {0}) (λ t _ _. tail t) s)
-always_prop = Indexed.M-prop _ _ _ (λ t. ℕ_set (head t) 0)
-
--- the level of the index does not count
-tower : Type 0 → Type 0
-tower = Indexed.M {I = Type 0} (λ A. A) (λ _ _. Unit {0}) (λ A _ _. A × A)

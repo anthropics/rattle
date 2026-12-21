@@ -12,16 +12,3 @@ _CORE = ["//library/core:core_files"]
         compiler = "//bazel:rattle",
         data = data + ["//tests/prover:steps.sh"],
         program = name + ".sh",
-    )
-    for name, size, data in [
-        ("bounds", "medium", _CORE),
-        ("builds", "medium", []),
-        ("cuts", "large", []),
-        ("damaged", "medium", []),
-        ("inputs", "medium", []),
-        ("layers", "medium", []),
-        ("shared", "medium", _CORE),
-        ("stale", "medium", []),
-        ("trial", "medium", []),
-    ]
-]

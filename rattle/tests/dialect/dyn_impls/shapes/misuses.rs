@@ -19,24 +19,3 @@ impl dyn A {
 
 fn clashes(it: &(dyn A + 'static)) -> u8 {
     it.f()
-}
-
-fn with_marker(it: &(dyn A + Send + 'static)) {
-    it.shared()
-}
-
-fn of_subtrait(it: &(dyn Wider + 'static)) {
-    it.shared()
-}
-
-fn only_shared(it: &(dyn A + 'static)) {
-    it.unique()
-}
-
-fn borrows<'a>(it: &(dyn A + 'a)) {
-    it.shared()
-}
-
-fn private() -> u32 {
-    <dyn shapes::Shape>::fewest()
-}

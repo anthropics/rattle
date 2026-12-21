@@ -22,26 +22,3 @@ fn borrows(f: &mut Func, read: Addr) {
     let (flag, more, taken, seen) = (local(f), local(f), local(f), local(f));
     load(f, Width::W64, flag, at(CELL, 0));
     set(f, taken, imm(1));
-    set(f, seen, imm(0));
-    branch(f, entry, words(Cond::Ult, flag, imm(100)), free, join);
-    build::start(f, free);
-    bin(f, BinOp::Add, more, reg(flag), imm(1));
-    store(f, Width::W64, at(CELL, 0), reg(more));
-    load(f, Width::W64, seen, read);
-    store(f, Width::W64, at(CELL, 0), reg(flag));
-    set(f, taken, imm(0));
-    jump(f, free, join);
-    build::start(f, join);
-    branch(f, join, words(Cond::Ult, taken, imm(1)), held, trap);
-    build::start(f, held);
-    give(f, held, reg(seen));
-    build::start(f, trap);
-    build::end(f, trap, Term::Stuck);
-}
-
-pub fn cases(r: &mut Run) {
-    borrows(&mut r.f, at(CELL, 8));
-    assert!(stores(r.simplified(false), Width::W64) == 0);
-    borrows(&mut r.f, at(OTHER, 0));
-    assert!(stores(r.simplified(false), Width::W64) == 2);
-}

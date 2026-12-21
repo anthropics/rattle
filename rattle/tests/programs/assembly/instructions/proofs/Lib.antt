@@ -32,36 +32,3 @@ vectors-asm-by_hand _ _ _ = record {
   left = tt;
   is_valid = (omega, tt);
   is_allowed = refl;
-  is_only = λ _ _ _ allowed. (allowed, refl);
-  computes = begin omega λ _ _. (refl, refl, tt);
-}
-
-abbrev clear : List ℕ
-clear = [ 0, 0, 0, 0, 0, 0, 0, 0 ]
-
-are_clear : (old : ℕ → ℕ) (i : ℕ) → i < 8 → stored size8 0 8 0 old i ≡ get_or clear i 0
-unfolding lane stored
-are_clear _ (suc (suc (suc (suc (suc (suc (suc (suc _)))))))) _never = absurd omega
-are_clear _ _ _ = refl
-
-are_bytes : (i : ℕ) → i < 8 → get_or clear i 0 < 256
-are_bytes (suc (suc (suc (suc (suc (suc (suc (suc _)))))))) _never = absurd omega
-are_bytes _ _ = omega
-
-pub memory-asm-by_hand {𝓁} : assembly.memory {𝓁}
-unfolding joined lane stored
-memory-asm-by_hand _ _ _ _ = record {
-  result = 0x6f79_3fe6_7d11_cf2a;
-  left = (clear, tt);
-  is_valid = (omega, ((refl, are_bytes), tt));
-  is_allowed = (refl, refl);
-  is_only = λ _ _ _ allowed. (allowed.0, λ i. (allowed.1 i, tt));
-  computes = begin omega λ _ known.
-      let passes = known.passes in
-      within 0 0 omega (within 0 3 omega (within 0 1 omega (within 0 7 omega (
-      within 0 1 omega (within 0 1 omega (within 0 0 omega (within 0 0 omega (
-      within 0 4 omega (within 0 4 omega (within 0 0 omega (within 0 0 omega (
-      within 0 6 omega (within 0 6 omega (within 0 0 omega (within 0 0 omega (
-      within 0 0 omega (within 0 2 omega (within 0 2 omega (within 0 5 omega (
-      within 0 0 omega (refl, refl, (are_clear _, tt))))))))))))))))))))));
-}

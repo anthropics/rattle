@@ -10,15 +10,3 @@
 -- DependentIndexTelescopeTwin.core.antt, uses the family honestly and eliminates over both indices.
 data ℕ : Type 0 where
   zero : ℕ
-  suc  : ℕ → ℕ
-
-data Fin : ℕ → Type 0 where
-  fzero : (n : ℕ) → Fin (suc n)
-  fsuc  : (n : ℕ) → Fin n → Fin (suc n)
-
-data At : (n : ℕ) → Fin n → Type 0 where
-  atZero : (n : ℕ) → At (suc n) (fzero n)
-  atSuc  : (n : ℕ) → (i : Fin n) → At n i → At (suc n) (fsuc n i)
-
-bad : At (suc (suc zero)) (fsuc (suc zero) (fzero zero))
-bad = atZero (suc zero)

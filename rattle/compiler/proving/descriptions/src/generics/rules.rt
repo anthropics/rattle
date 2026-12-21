@@ -17,21 +17,3 @@ impl<'a> Generics<'a> {
 }
 
 /// The variable that gives each method's rule by its index.
-pub fn rules_of(bound: &str) -> String {
-    format!("{bound}-rules")
-}
-
-/// Binds that variable, and a name for each rule, such as `F-FnOnce-call_once-rule`.
-pub(super) fn taking_rules(bound: &str, of: TraitRef<'_>, mut body: Term) -> Term {
-    let rules = rules_of(bound);
-    for (index, method) in of.methods().iter().enumerate() {
-        if !is_generic_method(method.item()) {
-            body = Term::let_in(
-                &format!("{bound}-{}-rule", method.item().name()),
-                variable(&rules).apply(Term::Number(index as u64)),
-                body,
-            );
-        }
-    }
-    Term::lambda(&rules, body)
-}

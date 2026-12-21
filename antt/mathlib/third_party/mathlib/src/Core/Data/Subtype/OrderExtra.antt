@@ -5,9 +5,3 @@
 
 from mathlib.Core.Data.Ord.Basic use Ord, Ord-compare
 from mathlib.Prelude.Base use Subtype, Ω
-
-pub mod Subtype where
-  instance abbrev pub has_ord {ℓ} : {α : Type ℓ} ⦃ordα : Ord α⦄ {P : α → Ω} → Ord (Subtype P)
-  has_ord = record { compare = λ a b. Ord-compare a.0 b.0 }
-
-pub from Subtype use has_ord as Subtype-has_ord

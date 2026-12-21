@@ -17,21 +17,3 @@ keep_twice ghosts = record {
 }
 
 abbrev pub small {𝓁} : small-given {𝓁}
-small = record { keep_twice-ghosts = record { limit = 4 } }
-
-abbrev pub at_most {𝓁} : at_most-given {𝓁}
-at_most = record { keep-ghosts = λ args. record { limit = args.value + 1 } }
-
-abbrev pub count-keep_count-ghosts {𝓁} : (g : _) → count-keep_count-ghosts-given {𝓁} g
-count-keep_count-ghosts _ args = record { wanted = length args.items.now }
-
-abbrev pub in_a_closure-closure-1-Fn-call {𝓁} :
-    (generics : _)
-    → in_a_closure-closure-1-Fn-call-given {𝓁} generics
-in_a_closure-closure-1-Fn-call generics = record { keep-ghosts = λ _. generics.outer-ghosts.lower }
-
-abbrev pub after_a_join {𝓁} : after_a_join-given {𝓁}
-after_a_join = record {
-  Brand-Key = λ args. record { key = args.value; is-large = tt };
-  keep-ghosts = λ args. record { limit = args.value + 1 };
-}

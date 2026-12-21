@@ -17,21 +17,3 @@ plus (suc n) m = suc (plus n m)
 data Px : ℕ → Type 0 where
   px : (n : ℕ) → Px n
 
-abbrev T : ℕ → Type 0
-T zero = ℕ
-T (suc n) = ℕ × ℕ
-
-mutual
-  data Tree : Type 0 where
-    node : Forest → Tree
-  data Forest : Type 0 where
-    nil : Forest
-    cons : Tree → Forest → Forest
-
-abbrev mutual
-  size : Tree → {n : ℕ} → T n → Px n → ℕ
-  size (node f) g p = suc (sizes f (zero , zero) (px (suc zero)))
-
-  sizes : Forest → {n : ℕ} → T n → Px n → ℕ
-  sizes nil g p = ?
-  sizes (cons t f) g p = plus (size t (zero , zero) (px (suc zero))) (sizes f g p)

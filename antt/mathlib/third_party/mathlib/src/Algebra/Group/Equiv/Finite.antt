@@ -24,28 +24,3 @@ from mathlib.Prelude.Basic use
     DecidableEq, EquivLike-to_fun_like, Fintype, Fintype-decidable_pi_fintype, decidable_of_iff
 
 pub mod Fintype {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-  pub decidable_eq_mul_equiv_fintype-coe_inj :
-      ⦃mulα : Mul α⦄ ⦃mulβ : Mul β⦄ (a b : α ≃* β) → ⟦ a ⟧ ≐ ⟦ b ⟧ ↔ a ≐ b
-  unfolding DFunLike.coe
-  decidable_eq_mul_equiv_fintype-coe_inj a b = iff_by (eqv
-        (Injective.eq_iff (EquivLike.to_fun_like {α = α} {β = β}).coe_injective' {a = a} {b = b}))
-
-  instance abbrev pub decidable_eq_mul_equiv_fintype :
-      ⦃dβ : DecidableEq β⦄ ⦃ftα : Fintype α⦄ ⦃mulα : Mul α⦄ ⦃mulβ : Mul β⦄ → DecidableEq (α ≃* β)
-  decidable_eq_mul_equiv_fintype a b =
-      decidable_of_iff (⟦ a ⟧ ≡ᵖ ⟦ b ⟧) (decidable_eq_mul_equiv_fintype-coe_inj a b)
-
-  pub decidable_eq_add_equiv_fintype-coe_inj :
-      ⦃addα : Add α⦄ ⦃addβ : Add β⦄ (a b : α ≃+ β) → ⟦ a ⟧ ≐ ⟦ b ⟧ ↔ a ≐ b
-  unfolding DFunLike.coe
-  decidable_eq_add_equiv_fintype-coe_inj a b = iff_by (eqv
-        (Injective.eq_iff (EquivLike.to_fun_like {α = α} {β = β}).coe_injective' {a = a} {b = b}))
-
-  instance abbrev pub decidable_eq_add_equiv_fintype :
-      ⦃dβ : DecidableEq β⦄ ⦃ftα : Fintype α⦄ ⦃addα : Add α⦄ ⦃addβ : Add β⦄ → DecidableEq (α ≃+ β)
-  decidable_eq_add_equiv_fintype a b =
-      decidable_of_iff (⟦ a ⟧ ≡ᵖ ⟦ b ⟧) (decidable_eq_add_equiv_fintype-coe_inj a b)
-
-pub from Fintype use
-    decidable_eq_mul_equiv_fintype as Fintype-decidable_eq_mul_equiv_fintype,
-    decidable_eq_add_equiv_fintype as Fintype-decidable_eq_add_equiv_fintype

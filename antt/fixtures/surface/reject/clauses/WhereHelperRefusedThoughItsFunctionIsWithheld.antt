@@ -16,20 +16,3 @@ Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 abbrev Fib : (A B : Type 0) (f : A → B) (b : B) → Type 0
 Fib A B f b = (a : A) × Path B (f a) b
 
-abbrev Contr : (C : Type 0) → Type 0
-Contr C = (c : C) × ((x : C) → Path C x c)
-
-abbrev Eqv : (A B : Type 0) → Type 0
-Eqv A B = (f : A → B) × ((b : B) → Contr (Fib A B f b))
-
-abbrev ign : ((A B : Type 0) (e : Eqv A B) (i : 𝕀) → A → B → V i A B e) → Bool → Bool
-ign p b = b
-
-abbrev const : {A : Type 0} → Bool → A → Bool
-const b a = b
-
-abbrev f : Bool → Bool
-f b = const (g b) _
-  where
-  g : Bool → Bool
-  g x = ign (λ A B e i a b. vin i a b) x

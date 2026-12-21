@@ -15,20 +15,3 @@ abbrev pub bound : Operand
 bound = Operand.Reg (record { id = 1 })
 
 abbrev pub count_by : ℕ → Inst
-count_by n = Inst.Bin BinOp.Add Size.S64 counter (Operand.Reg counter) (Operand.Imm n)
-
-abbrev pub while : Cond → Operand → End
-while c limit = branch (Test.Int c Width.W64 (Operand.Reg counter) limit) 1 2
-
-abbrev pub counting : (by : ℕ) → Cond → (limit : Operand) → Code
-counting by c limit = ([ plain (count_by by) ], while c limit)
-
-abbrev pub with_loop : Code → (after : End) → Graph
-with_loop loop after = record {
-  blocks = [ ([], jump 1), loop, ([], after) ];
-  params = [ 0, 1 ];
-  area = 0;
-}
-
-abbrev pub without_loop : (after : End) → Graph
-without_loop = with_loop ([], jump 2)

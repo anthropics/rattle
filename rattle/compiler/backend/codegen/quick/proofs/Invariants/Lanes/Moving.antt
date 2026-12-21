@@ -33,38 +33,3 @@ lanes-moving-shuffle = record {
               (right_for lane a b b task) lane.size now.index;
         exists : StaysListed now.args.l.old now.l.old;
         flows : KeepsFlow now.args.l.old.b now.l.old.b;
-      };
-}
-
-abbrev pub lanes-moving-each_sign : goal.lanes-moving-each_sign-given {1}
-lanes-moving-each_sign = record {
-  loop-done = λ now.
-      loops.Ranged now.done-initial (λ at. now.done-initial ≤ now.done-end → at ≤ now.done-end)
-        now.done
-        λ done-at. record {
-          meaning : Lowers now.args.l.old now.l.old (
-              IsReadable now.args.l.old now.args.source
-              → KeepsLists now.args.l.old now.l.old
-                × IsWord now.l.old now.number
-                × HasSigns now.args.l.old now.args.source now.l.old now.number done-at);
-          exists : StaysListedWith now.args.l.old now.l.old now.number;
-          flows : KeepsFlow now.args.l.old.b now.l.old.b;
-        };
-}
-
-abbrev pub lanes-moving-swizzle : goal.lanes-moving-swizzle-given {1}
-lanes-moving-swizzle = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. record {
-          meaning :
-              let a = now.table in
-              let b = now.args.indices in
-              let task = Task.Swizzles now.args.block in
-              Gathers now.l-initial.old now.l.old a b b (fair_for a.lane a b b task)
-                (right_for a.lane a b b task) now.args.made.lane.size index-at;
-          exists : StaysListed now.l-initial.old now.l.old;
-          flows : KeepsFlow now.args.l.old.b now.l.old.b;
-        };
-}

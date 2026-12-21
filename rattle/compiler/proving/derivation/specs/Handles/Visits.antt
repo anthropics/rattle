@@ -21,26 +21,3 @@ body_around rest = body_in rest.source.now
 pub record CanVisit (now : Arms) (rest : Rest) : Type 0 where
   pub arms : AreArms (body_around rest) now
   pub leads : Leads (body_around rest) (length now.targets) rest.point.field-0 rest.end.field-0
-  pub arm : HasArm (body_around rest) rest.arm
-  pub before_macro : HasArm (body_around rest) rest.before_macro
-
--- `old` is from the start of the body around the statement.
-pub record Waits (it : Waiting) (old : Arms) (task : Rest) (now : Arms) (inner : Rest)
-    : Type 0 where
-  pub is_in_task : it.rest.source.now ≡ task.source.now
-  pub is_around : inner.source.now ≡ it.rest.source.now
-  pub targets : length now.targets ≡ length old.targets + targets_added it.statement.now
-  pub point : HasPoint (body_around it.rest) it.rest.point
-  pub has : StatementIn (body_around it.rest) it.statement.now
-  pub enters : CanEnter (body_around it.rest) (length old.targets) it.statement.now
-  pub leads : Leads (body_around it.rest) (length old.targets) it.next.field-0 it.rest.end.field-0
-  pub arm : HasArm (body_around it.rest) it.rest.arm
-  pub before_macro : HasArm (body_around it.rest) it.rest.before_macro
-  pub index : it.index ≤ 4294967295
-
-abbrev pub visiting : Contract {0} Arms Rest Waiting Arm
-visiting = record {
-  Pre = CanVisit;
-  Post = λ old rest new arm. StayArms (body_around rest) old new × HasArm (body_around rest) arm;
-  Awaits = Waits;
-}

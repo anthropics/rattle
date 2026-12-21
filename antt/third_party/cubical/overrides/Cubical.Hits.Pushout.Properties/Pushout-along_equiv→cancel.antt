@@ -17,22 +17,3 @@ abbrev pub Pushout-along_equiv→cancel {ℓ ℓ'} :
     (C : Type ℓ)
     → {B : Type ℓ'} → {A : Type ℓ} → (e : ◌≃◌ {ℓ, ℓ} A C) → (f' : A → B)
     → Retract {ℓ ⊔ ℓ', ℓ'} {A = Pushout {ℓ, ℓ, ℓ'} {A = A} {B = C} {C = B} e.0 f'} {B = B}
-        (Pushout-along_equiv→ {ℓ, ℓ'} {C = C} {B = B} {A = A} e f')
-        inr
-Pushout-along_equiv→cancel C {B = B} {A = A} =
-    equiv_J {ℓ, ℓ ⊔ ℓ'} {A = A} {B = C}
-      (λ A' e.
-        (f' : A' → B)
-        → Retract {ℓ ⊔ ℓ', ℓ'} {A = Pushout {ℓ, ℓ, ℓ'} {A = A'} {B = C} {C = B} e.0 f'} {B = B}
-            (Pushout-along_equiv→ {ℓ, ℓ'} {C = C} {B = B} {A = A'} e f') inr)
-      (λ y. (elim [
-        | inl x' ↦ λ i. rev {A = Pushout _ _} (λ k. push x' k) i
-        | inr x' ↦ λ x''.
-            inr (Pushout-along_equiv→ {ℓ, ℓ'} {C = C} {B = B} {A = C} (id_equiv {ℓ} C) y (inr x'))
-        | push a i ↦ λ j. hcom 0 1 (join_n {A = Pushout _ _} (λ k. push a k) j i) [
-          | j = 0 ↦ m. inr (y (hcom 1 0 a [ i = 0 ↦ _. a | i = 1 ↦ _. a | m = 0 ↦ _. a ]))
-          | j = 1 ↦ _. push a i
-          | i = 0 ↦ _. rev {A = Pushout _ _} (λ k. push a k) j
-          | i = 1 ↦ _. inr (y a)
-        ]
-      ]))

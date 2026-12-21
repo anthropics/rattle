@@ -8,12 +8,3 @@ from native.List use get_elem?
 from std.List use List
 from std.Option use some
 from std.Path use ◌≡◌
-
-abbrev pub IsAt : {A : Type 0} → List A → (index : ℕ) → A → Type 0
-IsAt list index x = get_elem? list index ≡ some x
-
-abbrev pub All {ℓ} : {A : Type 0} → List A → (A → Type ℓ) → Type ℓ
-All {A} list P = (index : ℕ) (x : A) → IsAt list index x → P x
-
-abbrev pub Any {ℓ} : {A : Type 0} → List A → (A → Type ℓ) → Type ℓ
-Any {A} list P = (index : ℕ) × (x : A) × IsAt list index x × P x

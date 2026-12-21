@@ -22,26 +22,3 @@ pub fn spin_loop() {
 pub const fn cold_path() {}
 
 #[inline]
-pub fn select_unpredictable<T: Drop>(condition: bool, if_true: T, if_false: T) -> T
-    ensures { result ≡ cond condition if_true if_false }
-{
-    if condition { if_true } else { if_false }
-}
-
-#[inline]
-pub const unsafe fn unreachable_unchecked() -> !
-    requires { ⊥ }
-    ensures { ⊥ }
-{
-    // The compiler writes MIR's `unreachable` after any value of this type.
-    unsafe { intrinsics::load(0 as *const !) };
-}
-
-#[inline]
-pub const unsafe fn assert_unchecked(condition: bool)
-    requires { condition ≡ true }
-{
-    if !condition {
-        unsafe { unreachable_unchecked() };
-    }
-}

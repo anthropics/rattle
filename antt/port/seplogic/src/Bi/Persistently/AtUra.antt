@@ -25,29 +25,3 @@ abbrev SPropᵘ {κ} : Type (ℓ ⊔ (κ + 1))
 SPropᵘ = Assertion M ◌·◌
 
 from seplogic.Bi.Basic.Entailment {op = ◌·◌} use Entails as ◌⊢ᵘ◌
-
-infix 26 ◌⊢ᵘ◌
-from seplogic.Bi.Basic.AtOp ◌·◌ use BiEntails as ◌⊣⊢ᵘ◌
-
-infix 26 ◌⊣⊢ᵘ◌
-abbrev uc : M → M
-uc a = ucore 𝓤 a
-
-pub persistently-pure {κ} :
-    {φ : Type κ} {φprop : IsProp φ} → persistently 𝓡ᵘ (pure ◌·◌ φ φprop) ⊣⊢ᵘ pure ◌·◌ φ φprop
-persistently-pure {φ} {φprop} =
-    (record { apply = λ a k. (persistently_elim 𝓡ᵘ {P = pure ◌·◌ φ φprop}).apply a k },
-      record { apply = λ a hφ. (uc a, ucore-mem-core 𝓤 a, hφ) })
-
-pub persistently-emp : persistently 𝓡ᵘ (emp ◌·◌) ⊣⊢ᵘ emp ◌·◌
-persistently-emp = persistently-pure {φ = Unit} {φprop = Unit-prop}
-
-pub persistently_intro_ucore {κ} :
-    (P : SPropᵘ {κ}) {a : M} → P.holds (uc a) → (persistently 𝓡ᵘ P).holds a
-persistently_intro_ucore P {a} hP = (uc a, ucore-mem-core 𝓤 a, hP)
-
-pub persistently-own-core : (r : M) → own 𝓟ᵘ (uc r) ⊢ᵘ persistently 𝓡ᵘ (own 𝓟ᵘ (uc r))
-persistently-own-core r = record {
-  apply = λ a hr. (uc a, ucore-mem-core 𝓤 a,
-      le_trans 𝓟ᵘ (le_of_eq ◌·◌ (sym (ucore-ucore 𝓤 r))) (ucore_mono 𝓤 hr));
-}

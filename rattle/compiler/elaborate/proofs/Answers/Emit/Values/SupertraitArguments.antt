@@ -17,22 +17,3 @@ pub emit-values-supertrait_arguments-instantiate-requires :
 emit-values-supertrait_arguments-instantiate-requires known =
     let position-loop = known.loop-position.invariant in
     let position-holds = position-loop.holds in
-    let position-starts = position-loop.starts in
-    let position-stays = position-loop.stays in
-    let extended = bridge.appended known.extend_from_slice.ensures.value in
-    let resized = bridge.resized known.resize.ensures.value in
-    (grind, grind usual, grind (usual, elements), grind, grind (usual, common_steps))
-
-pub emit-values-supertrait_arguments-loop-position-preserved :
-    emit-values-supertrait_arguments-loop-position-preserved-goal
-emit-values-supertrait_arguments-loop-position-preserved known =
-    let position-loop = known.loop-position.invariant in
-    let position-holds = position-loop.holds in
-    let position-starts = position-loop.starts in
-    let position-stays = position-loop.stays in
-    loops.ranged_at (known.loop-position.position + 1) (first_of (grind_qf, grind usual)) (record {
-      starts = omega;
-      stays = grind_qf;
-      holds = first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements));
-    })

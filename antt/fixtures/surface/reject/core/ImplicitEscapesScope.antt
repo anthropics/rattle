@@ -10,14 +10,3 @@
 -- its value cannot see (§5.3 "Failed constraints"). `fine` is the honest twin: there the body's
 -- type `P zero` mentions nothing bound later.
 data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev atZero {ℓ} : {A : Type ℓ} → ((i : 𝕀) → A) → A
-atZero p = p 0
-
-abbrev fine : (P : ℕ → Type 0) → ((n : ℕ) → P n) → P zero
-fine P h = atZero (λ i. h zero)
-
-abbrev scoped : (P : 𝕀 → Type 0) → ((i : 𝕀) → P i) → P 0
-scoped P h = atZero (λ i. h i)

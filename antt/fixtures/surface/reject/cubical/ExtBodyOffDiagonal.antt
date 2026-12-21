@@ -6,10 +6,3 @@
 -- §2). `p i` agrees with `a` on the edge i = 0 but not on the diagonal, where it is `p j` for an
 -- arbitrary path p: the kernel's BoundaryMismatch, located at the body.
 abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-abbrev good : (A : Type 0) (a : A) (p : Path {0} A a a) → (i j : 𝕀) → A [ i = 0 ↦ a | j = 0 ↦ p i ]
-good A a p = λ i j. p i
-
-abbrev bad : (A : Type 0) (a : A) (p : Path {0} A a a) → (i j : 𝕀) → A [ i = 0 ↦ a | i = j ↦ a ]
-bad A a p = λ i j. p i

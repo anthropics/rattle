@@ -14,18 +14,3 @@ record Pair (A B : Set) : Set where
     fst : A
     snd : B
 
-data One : Set where
-  one : One
-
-f : ℕ → ℕ
-f n = go (zero , one)
-  where
-  go : (@0 p : Pair ℕ One) → ℕ
-  go (a , one) = n
-
--- whole: no mark, and taken apart
-f′ : ℕ → ℕ
-f′ n = go (zero , one)
-  where
-  go : (p : Pair ℕ One) → ℕ
-  go (a , one) = n

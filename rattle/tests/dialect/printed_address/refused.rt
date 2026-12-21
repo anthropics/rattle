@@ -6,11 +6,3 @@
 #![dialect(Rust)]
 
 fn address<T: ?Sized>(value: &T) -> String {
-    format!("{:p}", value)
-}
-
-// This is fine.
-
-fn sized_address<T>(value: &T) -> String {
-    format!("{:p}", value)
-}

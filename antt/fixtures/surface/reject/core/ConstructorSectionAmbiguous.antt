@@ -11,16 +11,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 data List (A : Type 0) : Type 0 where
-  [] : List A
-  ◌∷◌ : A → List A → List A
-infixr 5 ◌∷◌
-
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  ◌∷◌ : {n : ℕ} → A → Vec A n → Vec A (suc n)
-
-abbrev ok : List ℕ → List ℕ
-ok = (zero ∷◌)
-
-abbrev amb : List ℕ
-amb = let h = (zero ∷◌) in h []

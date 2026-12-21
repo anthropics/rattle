@@ -11,16 +11,3 @@ fn closure() {
 }
 
 #[lang = "deref"]
-trait Deref {
-    type Target;
-
-    fn deref(&self) -> &Self::Target;
-}
-
-fn read<P: Deref<Target = u8>>(pointer: &P) -> u8 {
-    **pointer
-}
-
-fn write<P: Deref<Target = u8>>(pointer: &mut P) {
-    **pointer = 1;
-}

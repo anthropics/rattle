@@ -29,33 +29,3 @@ data Fin : ℕ → Type 0 where
 mod _ (g : ℕ → ℕ) (mk : (k : ℕ) → Vec ℕ k) where
   abbrev outer : {m : ℕ} → ℕ → Vec ℕ m → ℕ
   outer zero acc = zero
-  outer {m = m} (suc n) acc = outer n (mk (g m))
-
-  abbrev beside-another : {r c : ℕ} → ℕ → Vec ℕ r → Vec ℕ c → ℕ
-  beside-another {c = zero} y u v = zero
-  beside-another {c = suc n} zero u v = zero
-  beside-another {r = r} {c = suc n} (suc y) u v = beside-another y (mk (suc r)) (mk (g n))
-
-  abbrev grows : {n : ℕ} → Vec ℕ n → ℕ
-  grows {n = zero} v = zero
-  grows {n = suc n} v = grows (mk (suc (suc n)))
-
-mod _ (r : 𝕀) (mk : (k : ℕ) → Vec ℕ k) where
-  abbrev under-a-face : {d : ℕ} → Vec ℕ d → ℕ
-  under-a-face {d = zero} v = zero
-  under-a-face {d = suc k} v = hcom 0 0 zero [ r = 0 ↦ j. let u = under-a-face (mk k) in zero ]
-
-next : ℕ → ℕ
-next n = n
-
-abbrev shut : {m : ℕ} → ℕ → Vec ℕ m → ((k : ℕ) → Vec ℕ k) → ℕ
-shut zero acc mk = zero
-shut {m = m} (suc n) acc mk = shut n (mk (next m)) mk
-
-abbrev unforced : {n : ℕ} → Le n n → ℕ
-unforced {n = zero} p = zero
-unforced {n = suc n} p = unforced _
-
-abbrev a-slip : {n : ℕ} → Le n n
-a-slip {n = suc n} = s≤s a-slip
-a-slip {n = zero} = nil

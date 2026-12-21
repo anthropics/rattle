@@ -23,28 +23,3 @@ instances-impl-Specializer-a-instance-returns-clause-keeps known = λ program he
     let follows = (known.write_instance.ensures.writes.at program held lent).1 in
     (knows_more held follows, follows.owes)
 
-pub instances-impl-Specializer-a-instance-returns-clause-gives :
-    goal.instances-impl-Specializer-a-instance-returns-clause-gives-goal
-instances-impl-Specializer-a-instance-returns-clause-gives known =
-    λ program term callee held lent has has_term calls.
-      let (_, _, code) = known.write_instance.ensures.writes.at program held lent in
-      let stands =
-        stands_by_term known.args.instance.«record» term callee held has_term
-          (was_recorded known.args.self.old.b.terms term calls).1 in
-      if_some known.write_instance.result code λ it is. is_version it (is callee stands has)
-
-pub instances-impl-Specializer-a-instance-returns-clause-meant :
-    goal.instances-impl-Specializer-a-instance-returns-clause-meant-goal
-instances-impl-Specializer-a-instance-returns-clause-meant known = λ program held lent has inside.
-    let (_, _, code) = known.write_instance.ensures.writes.at program held lent in
-    let (callee, stands) = stands_for_some known.args.instance.«record» held inside in
-    if_some known.write_instance.result code λ it is. has_meaning it (is callee stands has)
-
-pub instances-impl-Specializer-a-instance-returns-clause-lends :
-    goal.instances-impl-Specializer-a-instance-returns-clause-lends-goal
-instances-impl-Specializer-a-instance-returns-clause-lends known = search bounds
-
-pub instances-impl-Specializer-a-instance-returns-clause-valid :
-    goal.instances-impl-Specializer-a-instance-returns-clause-valid-goal
-instances-impl-Specializer-a-instance-returns-clause-valid known =
-    known.write_instance.ensures.valid

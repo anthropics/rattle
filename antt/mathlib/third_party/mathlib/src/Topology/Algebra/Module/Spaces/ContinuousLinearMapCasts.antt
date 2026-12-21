@@ -28,32 +28,3 @@ from mathlib.Prelude.Topology use
     Filter, TopologicalSpace, UniformSpace, UniformSpace-to_topological_space, ◌→SL⟨◌⟩◌
 from mathlib.Topology.Algebra.Module.Spaces.UniformConvergenceClm use UniformConvergenceClm
 from mathlib.Topology.UniformSpace.UniformConvergenceTopology use
-    UniformOnFun, UniformOnFun-unwrap-cast, ◌→ᵤ⟨◌⟩◌
-
--- ### Topology of bounded convergence
-
-pub mod TopologicalSpace where
-  abbrev pub via_uniform_on_fun {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃fα₁ : NormedField α₁⦄ {α₂ : Type κ} {α₃ : Type μ}
-      ⦃gα₂ : AddCommGroup α₂⦄ ⦃modα₁α₂ : Module α₁ α₂⦄ ⦃tα₂ : TopologicalSpace α₂⦄
-      (x : TopologicalSpace (α₂ →ᵤ⟨ set_of (λ S. Bornology.IsVonNBoundedᵖ α₁ S) ⟩ α₃))
-      → TopologicalSpace (α₂ → α₃)
-  via_uniform_on_fun x = record {
-    IsOpen = λ a. x.IsOpen (⇑ λ a'. ⇓ a (⇓ a'));
-    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
-    is_open_inter' = unfold Set UniformOnFun in x.is_open_inter';
-    is_open_s_union' = unfold Set UniformOnFun in x.is_open_s_union';
-  }
-
-pub mod ContinuousLinearMap where
-  unfoldable abbrev pub uniform_space-cast {ℓ κ μ ν} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃fα₁ : NormedField α₁⦄ ⦃fα₂ : NormedField α₂⦄
-      {α₃ : Type μ} {α₄ : Type ν} ⦃gα₃ : AddCommGroup α₃⦄ ⦃modα₁α₃ : Module α₁ α₃⦄
-      ⦃gα₄ : AddCommGroup α₄⦄ ⦃modα₂α₄ : Module α₂ α₄⦄ ⦃tα₃ : TopologicalSpace α₃⦄
-      ⦃uα₄ : UniformSpace α₄⦄ {a : α₁ →+* α₂}
-      (x : Filter (
-        UniformConvergenceClm a {E = α₃} α₄ (set_of λ S. Bornology.IsVonNBoundedᵖ α₁ S)
-        × UniformConvergenceClm a {E = α₃} α₄ (set_of λ S. Bornology.IsVonNBoundedᵖ α₁ S)))
-      → Filter ((α₃ →SL⟨ a ⟩ α₄) × (α₃ →SL⟨ a ⟩ α₄))
-  unfolding UniformConvergenceClm
-  uniform_space-cast x = x

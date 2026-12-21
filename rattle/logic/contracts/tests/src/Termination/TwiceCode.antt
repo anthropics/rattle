@@ -10,14 +10,3 @@ from std.List use [], ◌∷◌
 
 -- 0 = F, 1 = F: Drop, 2 = F: Fn
 abbrev pub twice_body : Function
-twice_body =
-    generic_fn (over 3 []) [ generic 0 ] (int u8) [ non_null, int u8, unit ]
-      λ f slot result ignored.
-        with_storage slot (generic 0) (
-          store (at slot (generic 0)) (copy f)
-          ⨾ call result (method (known 2) 2 0 []) [ copy slot ]
-          ⨾ call result (method (known 2) 2 0 []) [ copy slot ]
-          ⨾ call ignored (method (known 1) 0 0 []) [ copy slot ]
-          ⨾ return (copy result)
-          ⨾ skip)
-        ⨾ skip

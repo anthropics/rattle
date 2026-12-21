@@ -7,12 +7,3 @@
 -- `suc zero` — reported in the subtype obligation's own words (docs/elaborator/s5 §5.8,
 -- `unify::About`).
 data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-infix 5 ◌⊠◌
-abbrev ◌⊠◌ : (i : 𝕀) → (ℕ [ i = 0 ↦ zero ]) → ℕ
-◌⊠◌ = λ i n. n
-abbrev K : ℕ → (c : ℕ) → Id {0} ℕ c (suc zero) → ℕ
-K x c e = x
-abbrev sw : (i : 𝕀) → ℕ
-sw = λ i. let c : ℕ = _ in K (i ⊠ c) c refl

@@ -35,39 +35,3 @@ pub fn optimize(
             None => functions.push(function.clone()),
         }
     }
-    while let Some(id) = mentioned.pop() {
-        if let Some(it) = changed.remove(&id.to_bits()) {
-            functions.push(defined(it, &mut mentioned));
-        }
-    }
-    Bodies::new(functions, own.declarations().to_vec(), own.roots().to_vec())
-}
-
-/// How many functions the passes refuse.
-pub fn count_refused(
-    crate_id: ItemId,
-    own: &Bodies,
-    library: &Library<'_>,
-    budget: Budget,
-    pool: &Pool,
-) -> u32 {
-    let rewritten = rewrite(crate_id, own, library.lend(), library.lend(), budget, pool);
-    let mut count = 0u32;
-    for it in rewritten.missed() {
-        if it.1 == Missed::Refused {
-            count = count.saturating_add(1);
-        }
-    }
-    count
-}
-
-fn defined(changed: &Named<PackedFunction>, mentioned: &mut Vec<ItemId>) -> Defined {
-    let function = Defined {
-        id: changed.id(),
-        name: changed.name().clone(),
-        header: None,
-        source: Some(Source::new(changed.item().clone(), Hint::UNMARKED)),
-    };
-    function.add_mentioned(Visible::All, mentioned);
-    function
-}

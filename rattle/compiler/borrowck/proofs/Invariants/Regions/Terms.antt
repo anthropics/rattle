@@ -10,14 +10,3 @@ from Rattle.borrowck.specs.Internal.Terms.Machine use Leads, outcome
 abbrev pub regions-terms-impl-Relations-run : goal.regions-terms-impl-Relations-run-given {0}
 regions-terms-impl-Relations-run = record {
   steps = λ now.
-      Leads now.scope.now (outcome now.args.self.old.tables now.args.task) now.self.old.tables
-        now.step;
-}
-
-abbrev pub regions-terms-impl-Relations-run_inner :
-    goal.regions-terms-impl-Relations-run_inner-given {0}
-regions-terms-impl-Relations-run_inner = record {
-  steps = λ now.
-      Leads now.scope.now (outcome now.args.self.old.tables now.args.task.now) now.self.old.tables
-        now.step;
-}

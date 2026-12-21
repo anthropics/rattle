@@ -22,26 +22,3 @@ data T : Type 0 where
 left : S¹ → (i : 𝕀) → ℕ
 left base i = zero
 left (loop j) i = ?
-
-body : S¹ → (i : 𝕀) → ℕ
-body base = λ i. zero
-body (loop j) = ?
-
-under : S¹ → (i : 𝕀) → ℕ
-under base = λ i. ?
-under (loop j) = λ i. suc ?
-
-after : S¹ → (n : ℕ) → (i : 𝕀) → ℕ
-after base = λ n i. zero
-after (loop j) = ?
-
-rec : T → (i : 𝕀) → ℕ
-rec (pt n) = λ i. n
-rec (nd t) = rec t
-rec (seg n j) = ?
-
-two : S¹ → S¹ → (i : 𝕀) → ℕ
-two base base = λ i. zero
-two base (loop k) = ?
-two (loop j) base = λ i. zero
-two (loop j) (loop k) = ?

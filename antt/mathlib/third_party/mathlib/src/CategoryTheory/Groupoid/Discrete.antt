@@ -15,20 +15,3 @@ from mathlib.Prelude.Category use
 
 pub mod Discrete where
   pub mod Hom where
-    pub from mathlib.CategoryTheory.Discrete.Basic.Discrete.Hom use eq, mk
-
-pub mod Discrete where
-  instance abbrev pub groupoid {ℓ} : {C : Type ℓ} ⦃cC : Coded C⦄ → Groupoid {ℓ, ℓ} (Discrete C)
-  groupoid {C} = record {
-    to_category = discrete_category C;
-    inv = λ _ _ h. ⇑ (Hom.mk (in_eq (sym (Hom.eq (⇓ h)))));
-    inv_comp' = unfold CategoryStruct-comp in λ _ _ _. in_refl;
-    comp_inv' = unfold CategoryStruct-comp in λ _ _ _. in_refl;
-  }
-
-pub from Discrete use groupoid as Discrete-groupoid
-
-instance pub is_groupoid_of_is_discrete {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃disC : CategoryTheory.IsDiscrete 𝒞⦄
-    → IsGroupoid 𝒞
-is_groupoid_of_is_discrete = IsGroupoid.mk λ _ _. is_iso_of_is_discrete

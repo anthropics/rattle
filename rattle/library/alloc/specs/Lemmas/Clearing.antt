@@ -14,19 +14,3 @@ pub record Clears {ℓ} {A : Type 0} (dropped : A → Type ℓ) (whole left : Li
 
 mod _ {ℓ} {A : Type 0} {dropped : A → Type ℓ} where
   all_of_cons : (first : A) (rest : List A) → dropped first → All rest dropped → All (first ∷ rest) dropped
-  all_of_cons _ _ is_dropped _ zero _ at = subst dropped (grind only at) is_dropped
-  all_of_cons _ _ _ all (suc index) x at = all index x at
-
-  mod _ {whole left : List A} (so_far : Clears dropped whole left) (first : A) (rest : List A)
-      (is : left ≡ first ∷ rest) where
-    split : Clears dropped whole (first ∷ rest)
-    split = subst (Clears dropped whole) is so_far
-
-    pub find_next : (index : ℕ) × HasAt whole index first
-    find_next = split.within 0 first refl
-
-    pub clears_next : dropped first → Clears dropped whole rest
-    clears_next is_dropped = record {
-      within = λ index. split.within (suc index);
-      others = λ all. split.others (all_of_cons first rest is_dropped all);
-    }

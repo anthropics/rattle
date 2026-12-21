@@ -21,26 +21,3 @@ five n = suc (suc (suc (suc (suc n))))
 
 abbrev K : {X : Type 0} → X → Type 0 → Type 0
 K x B = B
-
-pub record A : Type 1 where
-  pub p : ℕ → Type 0
-  pub q : ℕ → Type 0
-
-data E (n : ℕ) : Type 0 where
-  mk : E n
-
-abbrev B : ℕ → ℕ → (a : A) → ℕ → Type 0
-B zero k a b = a.p k
-B (suc n) k a b = B n (dbl k) a b × B n (suc (dbl k)) a b
-
-abbrev T : (a : A) → ℕ → Type 0
-T a b = (x : a.q zero) → K x (E b)
-
-record S (a : A) (X : Type 0) : Type 0 where
-  s : ℕ
-
-abbrev «use» : {a : A} {b : ℕ} → T a b → S a (B (five (five (five (five zero)))) zero a b) → ℕ
-«use» t s = zero
-
-abbrev test : (a : A) (b : ℕ) → T a b → S a (B (five (five (five (five zero)))) zero a b) → ℕ
-test a b t s = «use» t s

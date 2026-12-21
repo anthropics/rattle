@@ -10,15 +10,3 @@ record One : Type 0 where
 record Two : Type 0 where
   one : One
 
-record W : Type 0 where
-  b : Bool
-  two : Two
-
-data Tag : Bool → Type 0 where
-  tag : (b : Bool) → Tag b
-
-abbrev call : (y : Bool) (w : W) (m : Bool) → Tag w.b → (Tag m → Tag y) → Tag m → Tag y
-call y w m t f = f
-
-waits : (x y : Bool) → Tag y
-waits x y = call y _ _ (tag x) (λ h. search) (tag y)

@@ -23,28 +23,3 @@ zzsq x p = x
 
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev plus : ℕ → ℕ → ℕ
-plus zero m = m
-plus (suc n) m = suc (plus n m)
-
-abbrev G : ℕ → Type 0
-G zero = ℕ → ℕ
-G (suc n) = ℕ
-
-data P3 : Type 0 where
-  mk3 : (n : ℕ) → G n → ℕ → P3
-
-abbrev yy : P3 → ℕ
-yy (mk3 zero g w) = zero
-yy (mk3 (suc n) y w) = y
-
-abbrev ww : P3 → ℕ
-ww (mk3 n y w) = w
-
-abbrev f : (p : P3) → Id ℕ (plus (yy p) (yy p)) (ww p) → ℕ → ℕ
-f (mk3 zero g w) e zero = zero
-f (mk3 zero g w) e (suc j) = zero
-f (mk3 (suc a) y w) refl zero = zero
-f (mk3 (suc a) y w) refl (suc j) = let zz00 : ZZ0 = unfold zzdd in zz0c in let zzm : ZZ0 = _ in zzsq {b = zzm} (suc (f (mk3 (zzidw zzm zero) (λ x. x) zero) refl j)) zzrf

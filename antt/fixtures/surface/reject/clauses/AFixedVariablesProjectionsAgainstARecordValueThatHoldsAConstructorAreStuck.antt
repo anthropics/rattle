@@ -6,11 +6,3 @@
 -- twin: accept/clauses/AnIndexEquationsSideIsReadUpToConversionTwin.antt; its `own-pair`; broken: `p` is bound outside the function
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-data M : ℕ × ℕ → Type 0 where
-  mk : (a m : ℕ) → M (a , suc m)
-
-mod _ (p : ℕ × ℕ) where
-  f : M (p.0 , p.1) → ℕ
-  f (mk a m) = a

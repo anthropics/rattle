@@ -27,31 +27,3 @@ pub mod Nat where
   pub from mathlib.Algebra.Arithmetic.Nat use succ-lt-succ
   pub from mathlib.Algebra.Arithmetic.NatDvd use dvd-add_iff_right
   pub from mathlib.Data.Nat.Factorial.Basic.Nat use dvd-factorial, factorial-pos
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use
-      Prime, Primeᵖ, min_fac, min_fac-Prime, min_fac-dvd, min_fac-pos
-
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use not-dvd-one
-
-pub mod Nat where
-  -- Euclid's theorem on the **infinitude of primes**.
-  -- Here given in the form: for every `n`, there exists a prime number `p ≥ n`.
-  pub exists_infinite_primes : (n : ℕ) → ∃ λ (p : ℕ). n ≤ p × Prime p
-  exists_infinite_primes n = ∣ (min_fac (n ! + 1), (np, pp)) ∣₁
-    where
-      f1 : n ! + 1 ≢ 1
-      f1 = ne_of_gt (succ-lt-succ (factorial-pos n))
-
-      pp : Prime (min_fac (n ! + 1))
-      pp = min_fac-Prime f1
-
-      np : n ≤ min_fac (n ! + 1)
-      np = le_of_not-ge λ h.
-          Prime.not-dvd-one pp (
-            (dvd-add_iff_right (dvd-factorial (min_fac-pos (n ! + 1)) h)).1 (min_fac-dvd (n ! + 1)))
-
-  -- A version of `exists_infinite_primes` using the `BddAbove` predicate.
-  pub not-BddAbove-set_of_pred-Prime : ¬ BddAbove (set_of λ (p : ℕ). Primeᵖ p)
-  unfolding Set ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-  not-BddAbove-set_of_pred-Prime =
-      not-BddAbove_iff.1 λ n. obtain (exists_infinite_primes (suc n)) λ p hp. ∣ (p, (hp.1, hp.0)) ∣₁

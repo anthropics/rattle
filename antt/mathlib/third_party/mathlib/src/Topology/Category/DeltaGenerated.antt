@@ -31,35 +31,3 @@ pub mod TopCat where
 abbrev pub DeltaGenerated {ℓ} : Type (ℓ + 1)
 DeltaGenerated = GeneratedByTopCat λ (n : ℕ). Fin n → ℝ
 
-pub mod DeltaGenerated where
-  abbrev pub coded {ℓ} : Coded (DeltaGenerated {ℓ})
-  coded = GeneratedByTopCat.coded {X = λ n. Fin n → ℝ}
-
-pub mod TopCat where
-  -- The faithful (but not full) functor taking each topological space to its delta-generated
-  -- coreflection.
-  abbrev pub to_delta_generated {ℓ} :
-      ⌜ TopCat {ℓ} ⌝ ⥤ FullSubcategoryᶜ ⌜ TopCat {ℓ} ⌝ (generated_by λ (n : ℕ). Fin n → ℝ)
-  to_delta_generated = to_generated_by_top_cat {X = λ n. Fin n → ℝ}
-
-pub mod DeltaGenerated where
-  -- Constructor for objects of the category `DeltaGenerated`
-  abbrev pub of {ℓ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃dgX : DeltaGeneratedSpace X⦄
-      → DeltaGenerated {ℓ}
-  of X ⦃dgX⦄ = GeneratedByTopCat.of X ⦃gbXY = dgX⦄
-
-  -- The forgetful functor `DeltaGenerated ⥤ TopCat`
-  abbrev pub delta_generated_to_top {ℓ} :
-      FullSubcategoryᶜ ⌜ TopCat {ℓ} ⌝ (TopCat.generated_by λ (n : ℕ). Fin n → ℝ) ⥤ ⌜ TopCat {ℓ} ⌝
-  delta_generated_to_top = GeneratedByTopCat.to_top_cat {X = λ n. Fin n → ℝ}
-
-  -- `delta_generated_to_top` is fully faithful.
-  abbrev pub fully_faithful_delta_generated_to_top {ℓ} :
-      Functor.FullyFaithful (delta_generated_to_top {ℓ})
-  fully_faithful_delta_generated_to_top =
-      GeneratedByTopCat.fully_faithful_to_top_cat λ (n : ℕ). Fin n → ℝ
-
-  -- The adjunction between the forgetful functor `DeltaGenerated ⥤ TopCat` and its coreflector.
-  abbrev pub coreflector_adjunction {ℓ} : delta_generated_to_top {ℓ} ⊣ TopCat.to_delta_generated
-  coreflector_adjunction = GeneratedByTopCat.adj

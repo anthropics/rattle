@@ -9,14 +9,3 @@ rattle_logic(
     name = "logic",
     libraries = {
         "//logic/semantics/language/tests": "RattleLanguageTests",
-        "//logic/semantics/machine/tests": "RattleMachineTests",
-        "//logic/contracts/tests": "RattleContractsTests",
-    },
-)
-
-rattle_library(
-    name = "allocator",
-    logic = ":logic",
-    threads = 4,
-    deps = ["//library/std"],
-)

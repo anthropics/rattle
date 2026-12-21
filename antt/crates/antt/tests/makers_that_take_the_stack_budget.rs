@@ -35,39 +35,3 @@ fn each_maker_gives_the_defaults_on_the_budget_that_it_is_handed() {
             record_info: false,
             implicits_shown: false,
             no_advice: false,
-            for_a_report: false,
-            folds: None,
-            heads: None,
-            parts_of_the_goal: Vec::new(),
-            whole_types: None,
-            types_within: None,
-            computed_types: false,
-            normal_form_of: None,
-            limits,
-            allow_holes: false,
-            interfaces: Default::default(),
-            natives: Default::default(),
-            cache: None,
-            cache_below: Vec::new(),
-            passes: Vec::new(),
-            carry: None,
-            item_encoder: Default::default(),
-            axioms: Default::default(),
-            session_wanted: true,
-            by_statement: true,
-            // (a function, which is shown by its address)
-            keeps_records: CheckOptions::under(limits).keeps_records,
-            keeps_files: CheckOptions::under(limits).keeps_files,
-            shows_goals: CheckOptions::under(limits).shows_goals,
-            lists_tactics: CheckOptions::under(limits).lists_tactics,
-            progress: None,
-            places: None,
-            kernel: None,
-        };
-        assert!([true, false].map(|it| (options_written_out.keeps_records)("M", it)) == [true; 2]);
-        assert_eq!(
-            shown(CheckOptions::under(limits)),
-            shown(options_written_out)
-        );
-    });
-}

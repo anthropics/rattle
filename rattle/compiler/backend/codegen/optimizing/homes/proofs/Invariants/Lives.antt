@@ -18,22 +18,3 @@ lives-find = record {
           (length now.rows.old ≡ length now.args.rows.old)
           × (length now.seen ≡ length now.flow.now.starts);
 }
-
-abbrev pub lives-graph_of : goal.lives-graph_of-given {0}
-lives-graph_of = record {
-  loop-jump = λ now.
-      loops.Counted now.jump-iterator-initial now.jump-iterator
-        λ jump-index. AreEdges now.first now.edges (length now.flow.now.starts);
-}
-
-abbrev pub lives-ranges : goal.lives-ranges-given {0}
-lives-ranges = record {
-  loop-read = λ now. loops.Counted now.read-iterator-initial now.read-iterator λ read-index.
-      (length now.seen.old ≡ length now.starts.now) × AreBelow now.pending (length now.starts.now);
-  loop-pending = λ now.
-      (length now.seen.old ≡ length now.starts.now) × AreBelow now.pending (length now.starts.now);
-  loop-number = λ now.
-      (length now.seen.old ≡ length now.starts.now)
-      × AreBelow now.pending (length now.starts.now)
-      × (now.number ≤ length now.graph.now.edges);
-}

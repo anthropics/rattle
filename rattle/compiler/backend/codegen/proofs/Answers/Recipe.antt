@@ -14,18 +14,3 @@ recipe-define_impl-returns known =
       record {
         written = known.in_ok-recipe.field-0;
         writes = λ declarations.
-            (rw known.in_ok-recipe.is at known.impl_recipe-recipe.ensures.value).writes declarations
-              known.args.id;
-        names =
-            rw (known.as_slice.ensures.value, known.as_slice-2.ensures.value,
-                known.add_methods.ensures.value.is_new, known.new-methods.ensures.value,
-                known.clone.ensures.value)
-              at (rw known.in_ok-check.is at known.check.ensures.value);
-        is_defined = is_defined;
-      }
-
-pub recipe-check_names_using-returns-then-len-eq0 :
-    goal.recipe-check_names_using-returns-then-len-eq0-goal
-recipe-check_names_using-returns-then-len-eq0 known = (known.args.all.now,
-    rw known.in_ok-check_names.is at known.check_names.ensures.value,
-    record { each = λ _ listed. inl listed })

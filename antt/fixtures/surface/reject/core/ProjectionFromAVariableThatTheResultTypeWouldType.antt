@@ -24,28 +24,3 @@ after t K = K t
 
 -- its argument's type is a function type as declared, and only the RESULT type says what `Res` is
 abbrev returns {ℓ κ} : {R : Type κ} {Res : Type ℓ} → (Res → R → R) → Ask R (Res → R → R)
-returns t = after t
-
-abbrev Pr : Type 1
-Pr = Type 0
-
-abbrev claim : Type 0 → Pr → Pr
-claim P X = P × X
-
-abbrev Clause : Type 0 → Type 1
-Clause Res = Ask Pr (Res → Pr → Pr)
-
-abbrev typed : ℕ → Clause (ℕ × ℕ)
-typed s = returns (λ (r : ℕ × ℕ). claim (r.0 ≡ s))
-
-abbrev pattern : ℕ → Clause (ℕ × ℕ)
-pattern s = returns (λ (now, _). claim (now ≡ s))
-
-abbrev by-the-result : ℕ → Clause (ℕ × ℕ)
-by-the-result s = returns (λ r. claim (r.0 ≡ s))
-
-abbrev ignore {ℓ} : {X : Type ℓ} → X → ℕ
-ignore x = zero
-
-abbrev t : ℕ → ℕ
-t s = ignore (returns {R = Pr} (λ r. claim (r.0 ≡ s)))

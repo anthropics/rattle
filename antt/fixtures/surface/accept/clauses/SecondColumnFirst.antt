@@ -7,12 +7,3 @@
 -- argument's hypothesis with the first argument varied (matches §11.8's pair of examples).
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev f : ℕ → ℕ → ℕ
-f x zero = x
-f zero (suc n) = n
-f (suc m) (suc n) = f m n
-
-abbrev v : ℕ
-v = f (suc (suc (suc zero))) (suc zero)

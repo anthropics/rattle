@@ -21,26 +21,3 @@ terms-fields-looking-start_shape-returns known =
     let ty = known.args.ty in
     let number = known.push-number.result in
     rw (ended_at known.args.shapes known.end-shapes)
-      let other = λ (term : ℕ) (differs : ¬ (term ≡ ty)).
-          ap (λ all. get_elem? all term) known.put.ensures.items
-          ∙ at_other known.borrow-grow.new ty term (Some number) differs in
-        record {
-          blank = known.blank.result;
-          is_blank = (known.blank.ensures.empty.0, known.blank.ensures.empty.1,
-              known.blank.ensures.unknown.0, known.blank.ensures.unknown.1);
-          starts_first = known.blank.ensures.first;
-          numbers = rw (← known.grow.ensures.value) known.put.ensures.items;
-          is_last = (known.push-number.ensures.index, known.push-number.ensures.items);
-          is_numbered =
-              rw known.put.ensures.items
-                (at_set known.borrow-grow.new ty (Some number) known.put.ensures.in_range);
-          others = λ term _ differs.
-              (λ now.
-                  elim (old_or_grown old.numbers _ term None
-                    (rw known.grow.ensures.value at (sym (other term differs) ∙ now))) [
-                      | inl never ↦ absurd (cc only never)
-                      | inr was ↦ was
-                    ],
-                λ was.
-                  other term differs ∙ still_at term (before_more _ known.grow.ensures.value) was);
-        }

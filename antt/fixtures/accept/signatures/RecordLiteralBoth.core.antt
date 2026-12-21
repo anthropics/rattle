@@ -9,13 +9,3 @@ data ℕ : Type 0 where
 
 record P1 : Type 0 where
   fst : ℕ
-  snd : ℕ
-
-a : P1
-a = record {fst = zero; snd = suc zero}
-
-b : {fst : ℕ; snd : ℕ}
-b = record {fst = a.fst; snd = a.snd}
-
-c : P1
-c = record {fst = b.fst; snd = b.snd}

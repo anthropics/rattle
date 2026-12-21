@@ -29,34 +29,3 @@ impl Unopened {
         );
         cx.function_in(id, function, &mut scratch, &mut generic)?;
 
-        let openings = openings_in(&cx, function, &scratch.erasure)?;
-        let (_, outermost) = Numbering::outermost(
-            &generic.functions()[0].1.get(),
-            terms_before(&scratch.erasure, own),
-        );
-        Ok(Unopened {
-            generic,
-            openings,
-            outermost,
-        })
-    }
-
-    pub fn outermost(&self) -> &Numbering {
-        &self.outermost
-    }
-
-    /// `None` if the body doesn't open that type, or the numbering is another body's.
-    pub fn enter(
-        &self,
-        outside: &Numbering,
-        hidden: TermIndex,
-    ) -> Option<(&Opening, Scope, Numbering)> {
-        let opening = opening_of(&self.openings, GenericArg::Known(hidden))?;
-        let generic = self.generic.functions()[0].1.get();
-        if !outside.covers(&generic) {
-            return None;
-        }
-        let (scope, inside) = outside.enter(&generic, opening);
-        Some((opening, scope, inside))
-    }
-}

@@ -7,12 +7,3 @@ data N : Type 0 where
   s : N → N
 
 data Vec (A : Type 0) : N → Type 0 where
-  nil : Vec A z
-  cons : {n : N} → A → Vec A n → Vec A (s n)
-
-record Sized (A : Type 0) : Type 0 where
-  len : N
-  items : Vec A len
-
-shorten : {A : Type 0} → Sized A → Sized A
-shorten v = record v { len = z }

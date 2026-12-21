@@ -9,13 +9,3 @@ use std::fmt;
 fn generic_target(error: &(dyn Error + 'static)) -> bool {
     error.is::<Box<fmt::Error>>()
 }
-
-fn parameter<T: Error + 'static>(error: &(dyn Error + 'static)) -> bool {
-    error.is::<T>()
-}
-
-fn borrowed<'a>(error: &'a (dyn Error + 'a)) -> bool {
-    error.is::<fmt::Error>()
-}
-
-fn main() {}

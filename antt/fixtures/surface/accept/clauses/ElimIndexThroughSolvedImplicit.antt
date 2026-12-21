@@ -13,18 +13,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil  : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-
-abbrev idv : {n : ℕ} → Vec ℕ n → Vec ℕ n
-idv xs = xs
-
-abbrev len : {n : ℕ} → Vec ℕ n → ℕ
-len xs = elim (idv xs) as (λ _ _. ℕ) [ nil ↦ zero | cons x (ys → h) ↦ suc h ]
-
-abbrev len' : {n : ℕ} → Vec ℕ n → ℕ
-len' xs = let ys : Vec ℕ _ = idv xs in elim ys as (λ _ _. ℕ) [ nil ↦ zero | cons x (zs → h) ↦ suc h ]
-
-abbrev three : ℕ
-three = len (cons (suc zero) (cons zero (cons zero nil)))

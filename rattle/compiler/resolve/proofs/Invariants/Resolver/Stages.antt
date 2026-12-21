@@ -11,15 +11,3 @@ from Rattle.resolve.crate.given {𝓁} use
 from Rattle.resolve.specs.Presence use Advances, KeepsItems
 
 abbrev pub resolver-stages-impl-Resolver-s-note_impls :
-    resolver-stages-impl-Resolver-s-note_impls-given {0}
-resolver-stages-impl-Resolver-s-note_impls = record {
-  loop-entry = λ now. Advances now.self-initial.old now.self.old;
-}
-
-abbrev pub resolver-stages-impl-Resolver-s-report_endless :
-    resolver-stages-impl-Resolver-s-report_endless-given {0}
-resolver-stages-impl-Resolver-s-report_endless = record {
-  loop-entry = λ now.
-      loops.Counted now.entry-iterator-initial now.entry-iterator
-        λ entry-index. KeepsItems now.self-initial.old now.self.old;
-}

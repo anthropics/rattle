@@ -14,19 +14,3 @@ data Px : ℕ → Type 0 where
   px : (n : ℕ) → Px n
 
 abbrev down : (n : ℕ) → Px (suc n) → Px n
-down n p = px n
-
-abbrev f : {n : ℕ} → Px n → {m : ℕ} → {k : ℕ} → Px m → Px k → ℕ
-f {n = zero} p {m = b} = λ q r. b
-f {n = suc a} p {m = b} = λ q r. suc (f {n = a} (down a p) {k = a} q (px a))
-
-f-computes : Id ℕ (f (px (suc (suc zero))) (px (suc zero)) (px zero)) (suc (suc (suc zero)))
-f-computes = refl
-
--- (the argument that is named shares its name with the one that the function recurses on)
-abbrev g : {n : ℕ} → Px n → {m : ℕ} → {n : ℕ} → Px m → Px n → ℕ
-g {n = zero} p {m = b} = λ q r. b
-g {n = suc a} p {m = b} = λ q r. suc (g {n = a} (down a p) {n = a} q (px a))
-
-g-computes : Id ℕ (g (px (suc (suc zero))) (px (suc zero)) (px zero)) (suc (suc (suc zero)))
-g-computes = refl

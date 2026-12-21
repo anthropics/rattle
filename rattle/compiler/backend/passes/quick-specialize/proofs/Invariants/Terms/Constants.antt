@@ -10,14 +10,3 @@ from native.List use get_elem?, length
 from std.Path use ◌≡◌
 
 abbrev pub terms-constants-find : goal.terms-constants-find-given {0}
-terms-constants-find = record {
-  forwarding = λ now.
-      (now.wanted.witness < length now.terms.now.nodes)
-      × IsForwarded now.terms.now now.args.first now.wanted;
-}
-
-abbrev pub terms-constants-nth : goal.terms-constants-nth-given {0}
-terms-constants-nth = record {
-  loop-constants =
-      λ now. get_elem? now.args.constants now.args.index ≡ get_elem? now.constants now.left;
-}

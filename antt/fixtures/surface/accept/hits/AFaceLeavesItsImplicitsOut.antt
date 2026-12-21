@@ -35,39 +35,3 @@ data Bag (A : Type 0) : ℕ → Type 0 where
   hub : {n : ℕ} → (List A → Bag A n) → Bag A n
   spoke : {n : ℕ} (f : List A → Bag A n) (x : A) → Path (Bag A n) (hub f) (f (x ∷ []))
 
-swap_ends : {A : Type 0} {n : ℕ} (x y z : A) (r s : Bag A n)
-  → Path (Bag A (suc (suc n))) (cons x (cons y r)) (cons z (cons x s))
-swap_ends x y z r s = swap x r y s z
-
-spoke_ends : {A : Type 0} {n : ℕ} (f : List A → Bag A n) (x : A) → Path (Bag A n) (hub f) (f (x ∷ []))
-spoke_ends f x = spoke f x
-
--- the second index's type names the first
-data D : (n : ℕ) → Fin n → Type 0 where
-  up : {n : ℕ} {k : Fin n} → D n k → D (suc n) (fs k)
-  end : {n : ℕ} → D (suc n) fz
-  to_end : {n : ℕ} (a : D (suc n) fz) → Path (D (suc (suc n)) (fs fz)) (up a) (up end)
-
--- a form that unfolds, beside a recursive field
-shut : Type 0
-shut = ℕ
-
-data U : Type 0 where
-  at : shut → U
-  to : (u : U) (n : ℕ) → Path U (at (unfold shut in suc n)) u
-
-mutual
-  data E : ℕ → Type 0 where
-    e : {n : ℕ} → O n → E (suc n)
-
-  data O : ℕ → Type 0 where
-    o : {n : ℕ} → E n → O n
-    back : {n : ℕ} (x : O n) (y : E (suc n)) → Path (O (suc n)) (o (e x)) (o y)
-
--- a λ that waits for a later argument is moved under the recursive field before it is filled
-data W : Type 0 where
-  at : {n : ℕ} → (Fin n → ℕ) → Fin n → W
-  to : (a : ℕ) (w : W) (b : ℕ) (k : Fin a) → Path W (at (λ j. elim j as (λ _ _. ℕ) [ fz ↦ b | fs _ ↦ a ]) k) w
-
-moved_end : (a : ℕ) (w : W) (b : ℕ) (k : Fin a) → Path W (at (λ j. elim j as (λ _ _. ℕ) [ fz ↦ b | fs _ ↦ a ]) k) w
-moved_end a w b k = to a w b k

@@ -24,29 +24,3 @@ Analyzed a f = Flowing f a.graph × Tree a.dom a.graph × Nest a.loops a.graph �
 abbrev pub Seen : Analyses → Type 0
 Seen a = (f : Func) × Analyzed a f
 
--- only the claims changed
-abbrev pub ClaimsOnly : Analyses → Analyses → Type 0
-ClaimsOnly a a' =
-    (a'.graph ≡ a.graph) × (a'.dom ≡ a.dom) × (a'.loops ≡ a.loops) × (a'.live ≡ a.live)
-
--- where a phi register is moved, and to which register
-abbrev pub phi_of : Roles → ℕ → Option (ℕ × ℕ)
-phi_of roles r = elim (get_or roles.of r Role.Value) [
-  | Role.Value ↦ none
-  | Role.Phi block result nth ↦ some (block.id, result.id)
-]
-
--- the blocks in the order of the walk
-abbrev pub order_by : Dom → ℕ → List ℕ
-order_by d n = map (λ l. l.id) (take n d.preorder)
-
-abbrev pub order_of : Analyses → List ℕ
-order_of a = order_by a.dom a.graph.norder
-
--- the tree of dominators: the entry has no parent
-abbrev pub parent_by : Dom → ℕ → Option ℕ
-parent_by d zero = none
-parent_by d (suc b) = some (get_or d.idom (suc b) (record { id = 0 })).id
-
-abbrev pub parent_of : Analyses → ℕ → Option ℕ
-parent_of a = parent_by a.dom

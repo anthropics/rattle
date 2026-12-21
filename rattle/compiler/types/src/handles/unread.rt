@@ -24,28 +24,3 @@ impl<'a> TraitRef<'a> {
 
 /// Whether the type is reached from the trait's witness through such a bound.
 fn leaves_self(own: TraitRef<'_>, mut ty: TypeRef<'_>) -> bool {
-    let mut route = Vec::new();
-    while let ShapeRef::Part(index, outer) | ShapeRef::Apply(index, outer) = ty.shape() {
-        route.push(index);
-        ty = outer;
-    }
-
-    // The trait's last parameter is its witness.
-    let count = own.item().generics().parameters().len();
-    if !matches!(ty.head(), Head::Parameter(index) if (index as usize).saturating_add(1) == count) {
-        return false;
-    }
-
-    let mut of = own;
-    while let Some(index) = route.pop() {
-        match of.parts().get(index as usize).copied() {
-            Some(PartRef::Witness(bound)) if bound.subject.head() == Head::Parameter(0) => {
-                of = bound.of
-            }
-            Some(PartRef::Family(family)) => of = family.as_trait(),
-            Some(PartRef::Type(_)) => return false,
-            _ => return true,
-        }
-    }
-    false
-}

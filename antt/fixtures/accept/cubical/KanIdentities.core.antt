@@ -7,11 +7,3 @@
 -- a true face hcom is its tube at s. Both are pinned as normal forms at a type VARIABLE, where
 -- nothing else could make them compute.
 
-onTheDiagonal : (A : Type 0) (i : 𝕀) (a : A) → A
-onTheDiagonal = λ A (i : 𝕀) a. hcom i i A [ i = 0 ↦ j. a ] (coe i i (j. A) a)
-
-onATrueFace : (A : Type 0) (a b : A) (p : Path A a b) → A
-onATrueFace = λ A a b p. hcom 0 1 A [ 0 = 0 ↦ j. p @ j ] a
-
-trueFaceIsTheTube : (A : Type 0) (a b : A) (p : Path A a b) → Path A (onATrueFace A a b p) b
-trueFaceIsTheTube = λ A a b p. ⟨i⟩ b

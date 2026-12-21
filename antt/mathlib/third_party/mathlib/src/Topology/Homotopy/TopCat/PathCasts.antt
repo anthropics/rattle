@@ -28,33 +28,3 @@ from mathlib.Topology.UnitInterval use unit_interval
 pub mod TopCat where
   pub from mathlib.Topology.Category.TopCat.Basic.TopCat use Hom, category, of
   pub from mathlib.Topology.Category.TopCat.Monoidal.TopCat use I
-
-pub mod TopCat where
-  unfoldable abbrev pub path_equiv_symm_apply_hom-hom_apply-cast {ℓ} :
-      {a : TopCat {ℓ}} (x : ↥₁ (of ⟨ ULift {ℓ, 0} (↥ unit_interval) ⟩) →ᶜ ↥₁ (of ⟨ ↥₁ a ⟩))
-      → ULift {ℓ, 0} (↥ unit_interval) →ᶜ ↥₁ a
-  unfolding Set TopCat-carrier
-  path_equiv_symm_apply_hom-hom_apply-cast x = x
-
-pub mod DFunLike where
-  abbrev pub via_top_cat_interval {ℓ} :
-      (x : FunLike (↥₁ (TopCat.I {ℓ}) ≃ₜ ↥ unit_interval) (↥₁ (TopCat.I {ℓ})) (↥ unit_interval))
-      → DFunLike
-          (↥₁ (TopCat.I {ℓ}) ≃ₜ ↥ unit_interval)
-          (ULift {ℓ, 0} (↥ unit_interval))
-          λ _. ↥ unit_interval
-  via_top_cat_interval x = record {
-    coe' = λ a a'. x.coe' a (⇑ a');
-    coe_injective' = unfold TopCat-carrier in x.coe_injective';
-  }
-
-pub mod TopCat where
-  pub mod Hom where
-    unfoldable abbrev pub cast {ℓ} : {a : TopCat {ℓ}} (x : ↥₁ (I {ℓ}) →ᶜ ↥₁ a)
-        → ↥₁ (of ⟨ ULift {ℓ, 0} (↥ unit_interval) ⟩) →ᶜ ↥₁ (of ⟨ ↥₁ a ⟩)
-    unfolding Set TopCat-carrier
-    cast x = x
-
-    abbrev pub via_set_unit_interval {ℓ} : {a : TopCat {ℓ}} (x : (category.Hom I a).carrier)
-        → Hom (of ⟨ ULift (↥ unit_interval) ⟩) (TopCat.of ⟨ ↥₁ a ⟩)
-    via_set_unit_interval x = record { hom' = cast x.hom' }

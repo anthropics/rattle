@@ -19,23 +19,3 @@ from mathlib.Algebra.Ring.Defs use distrib_of_semiring, mul_zero_class_of_semiri
 from mathlib.CategoryTheory.Center.Basic use CatCenter
 from mathlib.CategoryTheory.Preadditive.FunctorCategory use functor_category_preadditive
 from mathlib.Prelude.Base use Coded, refl, 𝟘, -◌, ◌+◌, ◌-◌, ◌≡◌
-from mathlib.Prelude.Category use
-    Category, End-add_comm_group, Functor-category, Functor-coded, HasZeroMorphisms-zero,
-    Preadditive, Preadditive-hom_group, Preadditive-preadditive_has_zero_morphisms,
-    Preadditive-semiring_end
-pub mod CatCenter where
-  pub from mathlib.CategoryTheory.Center.Basic.CatCenter use app
-
-pub mod CatCenter where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
-    pub app-zero : (X : C) → app ⦃𝒞 = 𝒞⦄ 𝟘 X ≡ 𝟘
-    app-zero X = refl
-
-    pub app-add : (z₁ z₂ : CatCenter 𝒞) (X : C) → app (z₁ + z₂) X ≡ app z₁ X + app z₂ X
-    app-add z₁ z₂ X = refl
-
-    pub app-sub : (z₁ z₂ : CatCenter 𝒞) (X : C) → app (z₁ - z₂) X ≡ app z₁ X - app z₂ X
-    app-sub z₁ z₂ X = refl
-
-    pub app-neg : (z : CatCenter 𝒞) (X : C) → app (- z) X ≡ - app z X
-    app-neg z X = refl

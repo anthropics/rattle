@@ -12,17 +12,3 @@ use crate::item::Header;
 use encoding::Encode;
 
 /// It is a trait so that a proof can name the meaning, and needn't unfold it.
-pub(super) trait Reader {
-    ghost meaning: { List ℕ → List ℕ → Option Header };
-
-    fn read(path: &[u8], rest: &[u8]) -> Option<Item>
-        ensures { result ≡ meaning path.now rest.now };
-}
-
-impl Reader for Item {
-    ghost meaning = { read_named format_of_Header };
-
-    fn read(path: &[u8], rest: &[u8]) -> Option<Item> {
-        Item::from_unnamed_bytes(path, rest)
-    }
-}

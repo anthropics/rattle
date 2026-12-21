@@ -27,32 +27,3 @@ pub(super) fn note_needed_bounds(
                 for &(item, owner) in &owners {
                     if owner == closure {
                         summaries.insert_outliving(item, longer);
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// Those that each call picks come after the closure's own.
-#[never_panics]
-fn outliving_calls(
-    solved: &SolvedItem<'_>,
-    closure: ItemId,
-    needed: &[(u32, Lifetime)],
-) -> Vec<u32> {
-    let mut found = Vec::new();
-    let Some(item) = solved.item.items().iter().find(|it| it.id() == closure) else {
-        return found;
-    };
-
-    let own = item.generics().lifetimes().len();
-    for &(longer, shorter) in needed {
-        if (longer as usize) < own
-            && matches!(shorter, Lifetime::Declared(index) if index as usize >= own)
-        {
-            found.push(longer);
-        }
-    }
-    found
-}

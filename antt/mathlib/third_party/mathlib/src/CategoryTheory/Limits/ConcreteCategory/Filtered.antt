@@ -21,25 +21,3 @@ from mathlib.Prelude.Category use
 
 mod Types where
   pub mod FilteredColimit where
-    pub from mathlib.CategoryTheory.Limits.Types.Filtered.Types.FilteredColimit use
-        IsColimit-eq_iff'
-
-pub mod IsColimit where
-  pub eq_iff' {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {J : Type ℓ₁} ⦃cJ : Coded J⦄ {C : Type ℓ₂} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ₁, ℓ₃} J⦄
-      ⦃𝒞 : Category {ℓ₂, ℓ₄} C⦄ {FC : C → C → Type ℓ₅} ⦃cFC : (a a' : C) → Coded (FC a a')⦄
-      {CC : C → Type ℓ₆} ⦃cCC : (a : C) → Coded (CC a)⦄
-      ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
-      ⦃pcosJC : PreservesColimitsOfShape 𝒥 forget⟨ conCFC ⟩⦄ ⦃foeJ : IsFilteredOrEmpty 𝒥⦄
-      {F : 𝒥 ⥤ 𝒞} {t : Cocone F} (ht : IsColimit t) {i : J} (x y : ToType 𝒞 FC CC (F.obj i))
-      → ⟦ hom⟨ conCFC ⟩ ((⇓ t.ι).app i) ⟧⟨ flFC (F.obj i) (((Functor.const 𝒥 𝒞).obj t.pt).obj i) ⟩ x
-          ≡ ⟦ hom⟨ conCFC ⟩ ((⇓ t.ι).app i) ⟧⟨ flFC
-                (F.obj i)
-                (((Functor.const 𝒥 𝒞).obj t.pt).obj i) ⟩
-              y
-        ↔ ∃₂ λ (j : J) (f : i ⟶⟨ 𝒥 ⟩ j).
-          ⟦ hom⟨ conCFC ⟩ (F $₁ f) ⟧⟨ flFC (F.obj i) (F.obj j) ⟩ x
-          ≡ ⟦ hom⟨ conCFC ⟩ (F $₁ f) ⟧⟨ flFC (F.obj i) (F.obj j) ⟩ y
-  eq_iff' ⦃conCFC⦄ ht x y =
-      unfold DFunLike.coe in
-      Types.FilteredColimit.IsColimit-eq_iff' (is_colimit_of_preserves forget⟨ conCFC ⟩ ht) x y

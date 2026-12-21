@@ -15,19 +15,3 @@ W A = (A → Type 0) → Type 0
 infixl 1 ◌>>=◌ ◌>>◌
 abbrev ◌>>=◌ : {A B : Type 0} → W A → (A → W B) → W B
 m >>= f = λ k. m (λ a. f a k)
-
-abbrev ◌>>◌ : {A B : Type 0} → W A → W B → W B
-m >> n = m >>= (λ _. n)
-
-abbrev claim : Type 0 → W ℕ
-claim P = λ _. P
-
-abbrev after : (ℕ → W ℕ) → W ℕ
-after f = f zero
-
-mod _ (dst : W ℕ) (Same : ℕ → ℕ → Type 0) where
-  abbrev right : W ℕ
-  right = do after λ n. do claim (Same n (← dst))
-
-  abbrev wrong : W ℕ
-  wrong = do after λ n. claim (Same n (← dst))

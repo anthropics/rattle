@@ -27,31 +27,3 @@ structure Interface where
   Notice : Type
   /-- What the world does unasked. -/
   Act : Type
-  /-- The acts that the model covers. Nothing is claimed after any other. -/
-  modelled : Act → Bool
-  /-- How a run ends. -/
-  Status : Type
-  /-- What a thread may load in place of its program. -/
-  Program : Type
-  /-- What the specification leaves to the kernel. -/
-  Choice : Type
-  Answer : Choice → Type
-  allows : (c : Choice) → Answer c → Bool
-
-/-- What RDTSC and RDTSCP read, and what RDRAND and RDSEED draw from. -/
-inductive SampleSource | tsc | random
-
-abbrev SampleSource.Value : SampleSource → Type
-  | .tsc => U64
-  | .random => Option U64
-
-/-- One entry of a trace. Threads are numbered from zero, across processes. -/
-inductive Event (I : Interface)
-  | request (thread : Nat) (q : I.Request)
-  | notice (thread : Nat) (what : I.Notice)
-  | reply (thread : Nat) (q : I.Request) (a : I.Reply q)
-  /-- The answer to an instruction. -/
-  | sample (thread : Nat) (x : SampleSource) (v : x.Value)
-  | act (a : I.Act)
-
-end X86.User

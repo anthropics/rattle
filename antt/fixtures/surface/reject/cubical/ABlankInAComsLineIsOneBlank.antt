@@ -6,11 +6,3 @@
 -- twin: accept/cubical/ABlankInAComsLineIsOneBlankTwin.antt; its `f`; broken: the line's argument is left blank
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev W : ℕ → Type 0
-W zero = ℕ
-W (suc n) = ℕ
-
-abbrev f : (i : 𝕀) → ℕ
-f i = com 0 1 (z. W _) zero [ i = 0 ↦ j. zero ]

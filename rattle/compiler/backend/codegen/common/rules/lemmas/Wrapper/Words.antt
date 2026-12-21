@@ -24,29 +24,3 @@ is_counted (on_stack other ∷ _) index (inl same) =
 is_counted (on_stack _ ∷ rest) index (inr later) = omega only (is_counted rest index later)
 is_counted (in_register _ ∷ _) _ (inl never) = absurd (cc only never)
 is_counted (in_register _ ∷ rest) index (inr later) = is_counted rest index later
-is_counted (in_xmm _ ∷ _) _ (inl never) = absurd (cc only never)
-is_counted (in_xmm _ ∷ rest) index (inr later) = is_counted rest index later
-
-pub is_not_list : (place : Place) → can_save place ≡ true → is_register R10 place ≡ false
-is_not_list (in_register R10) never = absurd (false≢true never)
-is_not_list (in_register _) _ = refl
-is_not_list _ _ = refl
-
--- Registers that closing the frame leaves alone.
-pub still_returns : (place : Place) (rsp rbp last : ℕ) (s : Core)
-    → can_return place ≡ true
-    → word_at (set_register Rsp last (set_register Rbp rbp (set_register Rsp rsp s))) place
-      ≡ word_at s place
-still_returns (in_register Rsp) _ _ _ _ never = absurd (false≢true never)
-still_returns (in_register Rbp) _ _ _ _ never = absurd (false≢true never)
-still_returns (in_register _) _ _ _ _ _ = refl
-still_returns (in_xmm _) _ _ _ _ _ = refl
-still_returns (on_stack _) _ _ _ _ never = absurd (false≢true never)
-
-pub all_return : (places : List Place) (s t : Core)
-    → all can_return places ≡ true
-    → ((place : Place) → can_return place ≡ true → word_at t place ≡ word_at s place)
-    → map (word_at t) places ≡ map (word_at s) places
-all_return [] _ _ _ _ = refl
-all_return (first ∷ rest) s t can same =
-    λ i. same first (grind_qf only can) i ∷ all_return rest s t (grind_qf only can) same i

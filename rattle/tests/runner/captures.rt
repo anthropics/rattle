@@ -20,25 +20,3 @@ impl Meter {
 
 pub fn by_method(meter: &Meter) -> u8 { meter.limit() }
 
-mod real {
-    pub type Count = u8;
-
-    pub fn now() -> u8 { 1 }
-}
-
-use real::*;
-
-#[cfg(test)]
-fn now() -> u8 { 2 }
-
-pub fn by_glob() -> u8 { now() }
-
-#[cfg(test)]
-type Count = u64;
-
-pub struct ByLayout(Count);
-
-#[cfg(test)]
-fn abort() {}
-
-pub fn by_prelude() { abort(); }

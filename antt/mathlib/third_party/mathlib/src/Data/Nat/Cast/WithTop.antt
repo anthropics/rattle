@@ -17,21 +17,3 @@ from mathlib.Order.Defs.PartialOrder use Preorder-to_lt
 use mathlib.Order.RelClasses.WellFoundedLt
 from mathlib.Order.TypeTags use WithTop, ↑⊤◌, ↑⊥◌
 from mathlib.Order.WithBot use WithTop-preorder, WithTop-well_founded_lt
-from mathlib.Prelude.Base use El-mere, refl, ℕ, ◌≡◌
-pub mod Nat where
-  pub from mathlib.Core.Wf.Nat use lt_wf_rel
-
-pub mod WithTop where
-  instance abbrev pub well_founded_relation : WellFoundedRelation (WithTop ℕ)
-  well_founded_relation =
-      let instance i = Nat.lt_wf_rel in
-      let instance j = WellFoundedRelation.wf {α = ℕ} in WellFoundedLt.to_well_founded_relation
-
-pub from WithTop use well_founded_relation as WithTop-well_founded_relation
-
-pub mod Nat where
-  pub cast-WithTop : (n : ℕ) → ℕ↑ n ≡ ↑⊤ n
-  cast-WithTop n = refl
-
-  pub cast-WithBot : (n : ℕ) → ℕ↑ n ≡ ↑⊥ n
-  cast-WithBot n = refl

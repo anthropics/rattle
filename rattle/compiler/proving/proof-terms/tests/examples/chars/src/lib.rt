@@ -28,33 +28,3 @@ pub fn code(key: &Key) -> u32
 
 #[total]
 pub fn from_byte(byte: u8) -> char
-    ensures { result ≡ byte }
-{
-    byte as char
-}
-
-pub fn next_mark(letter: char) -> Option<char> {
-    match letter {
-        'a' | 'e' => Some(MARKS[0]),
-        '0'..='9' => Some(LAST.letter),
-        ' ' => Some(b'_' as char),
-        _ => None,
-    }
-}
-
-pub fn replace(key: &mut Key, letters: &[char]) -> char {
-    let old = key.letter;
-    key.letter = match letters.get(0) {
-        Some(first) => both(*first).1,
-        None => '?',
-    };
-    old
-}
-
-fn both<T: Copy + Sync>(it: T) -> (T, T) {
-    (it, it)
-}
-
-pub fn same(letter: char) -> char {
-    letter as char
-}

@@ -12,16 +12,3 @@ fn types() -> u8 {
 }
 
 fn patterns(value: Option<u8>) -> u8 {
-    match value {
-        Some(byte) => byte,
-    }
-}
-
-fn borrows() -> &'static u8 {
-    let local = 1;
-    &local
-}
-
-fn linear<T>(_value: T) {}
-
-static LOWERING: u8 = types();

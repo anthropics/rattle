@@ -11,15 +11,3 @@ from Rattle.proof_terms.crate.given {𝓁} use
 
 abbrev pub handles-table-impl-Table-a-all : handles-table-impl-Table-a-all-given {0}
 handles-table-impl-Table-a-all = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub handles-table-impl-Table-a-children : handles-table-impl-Table-a-children-given {0}
-handles-table-impl-Table-a-children = record { loop-index = λ now. Unit }
-
-abbrev pub handles-table-impl-Ty-a-each : handles-table-impl-Ty-a-each-given {0}
-handles-table-impl-Ty-a-each = record {
-  loop-ty = λ now. loops.Counted now.ty-iterator-initial now.ty-iterator λ ty-index. Unit;
-}

@@ -15,20 +15,3 @@ from std.Path use ap, ap₂, sym, ◌∙◌, ◌≡◌
 
 pub passes-common-extend-items-preserved : goal.passes-common-extend-items-preserved-goal
 passes-common-extend-items-preserved generics known =
-    let items-loop = known.items.invariant in
-    let items-holds = items-loop.holds in
-    loops.ranged_at (known.items.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let more = known.args.more.now in
-          let next : known.items.index + 1 ≡ suc known.items.index = omega in
-          ap₂ (λ a b. a ++ drop b more) known.push.ensures.items next
-          ∙ append_assoc known.items.table [ known.item.result ] _
-          ∙ ap (λ it. known.items.table ++ it)
-              (sym (drop_one more known.items.index _ known.item.ensures.value))
-          ∙ items-holds;
-    })
-
-pub passes-common-extend-returns : goal.passes-common-extend-returns-goal
-passes-common-extend-returns generics known = grind (usual, common_steps)

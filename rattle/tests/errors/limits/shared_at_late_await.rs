@@ -18,23 +18,3 @@ macro_rules! threefold { ($($step:tt)*) => { $($step)* $($step)* $($step)* }; }
 macro_rules! ninefold { ($($step:tt)*) => { threefold! { threefold! { $($step)* } } }; }
 
 macro_rules! busy {
-    ($name:ident, |$range:ident| $last:block) => {
-        async fn $name() {
-            ninefold! { ninefold! { let _note = String::new(); } }
-            let mut $range = (Cursor(null()), Cursor(null()));
-            spend($range.0, $range.1);
-            ninefold! { ninefold! { tick().await; } }
-            $range = (Cursor(null()), Cursor(null()));
-            $last
-        }
-    };
-}
-
-busy!(waits_first, |range| {
-    tick().await;
-    spend(range.0, range.1);
-});
-
-fn main() {
-    on_any_thread(waits_first());
-}

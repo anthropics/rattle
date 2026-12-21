@@ -29,34 +29,3 @@ END
 
 cat > "$work/app.rt" << 'END'
 use lib::{Give, Large};
-
-impl Give for Own { #[total] fn give(&self) -> u8 { 7 } }
-impl Large for Own {}
-pub struct Own;
-
-fn through<T: Give>(it: &T) -> u8 { it.again() }
-#[total] fn known(it: &Own) -> u8 { true.again(); it.again() }
-
-fn main() -> u8 {
-    let own = Own;
-    own.touch();
-    let status = through(&&true) & through(&own) & known(&own);
-    let Own = own;
-    status
-}
-END
-
-echo 'pub from native.List use lengths as default_tactic' > "$work/Lib.antt"
-proofs=(--antt "Lib.antt=$work/Lib.antt")
-app=(--interface "$work/lib.interface" --codegen-interface "$work/lib.codegen-interface" "$work/app.rt")
-
-step logic lib "${logic[@]}"
-step interface lib "$work/lib.rt"
-step codegen-interface lib "$work/lib.rt"
-proving_step contracts lib "$work/lib.rt"
-proving_step theorem app --contracts "$work/lib.contracts" "${proofs[@]}" "${app[@]}"
-
-for sliced in "" --sliced; do
-  proving_step theorem lib $sliced --contracts "$work/lib.contracts" "${proofs[@]}" "$work/lib.rt"
-  proving_step verdict app "$work"/{lib,app}.theorem
-done

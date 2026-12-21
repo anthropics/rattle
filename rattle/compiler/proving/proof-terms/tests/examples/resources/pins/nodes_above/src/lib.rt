@@ -11,16 +11,3 @@ pub struct All {
     pin site: Campsite,
 }
 
-pub fn set_up_all(all: &pin mut All) {
-    all.stake.hammer();
-    all.tent.pitch();
-    nodes::set_up(&pin mut all.site)
-}
-
-pub struct Outer {
-    pin site: Campsite,
-}
-
-pub fn set_up_outer(outer: &pin mut Outer) {
-    nodes::set_up(&pin mut outer.site)
-}

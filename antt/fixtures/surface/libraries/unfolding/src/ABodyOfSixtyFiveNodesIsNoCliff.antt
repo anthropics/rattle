@@ -15,19 +15,3 @@ pub data T : Type 0 where
 
 pub record F : Type 0 where
   pub ap : ℕ → T → ℕ
-
-abbrev app : F → ℕ → ℕ
-app k x = k.ap x (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (un leaf))))))))))))))))))))))))))))))
-
-abbrev wrap : F → ℕ → ℕ
-wrap k x = let z : ℕ = x in app k z
-
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev inst : F
-inst = record { ap = λ n _. n }
-
-abbrev t : Id ℕ (app inst (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))))))))))) (wrap inst (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero)))))))))))))))))))))))
-t = refl

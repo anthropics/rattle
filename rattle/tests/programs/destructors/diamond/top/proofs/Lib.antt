@@ -14,19 +14,3 @@ is_in_order = record {
   join-ends = λ _ has_a_level. (has_a_level, tt, tt);
   join-allowed = λ _. elim [ inl cause ↦ cause.1 | inr cause ↦ cause ];
 }
-
-pub check {𝓁} : needs.check-needs {𝓁}
-check = record {
-  loop-orders-init = λ _. tt;
-  overflow_sub-orders = λ known. omega only known.loop-orders-test.is;
-  is_in_order-ends = λ _ has_a_level. has_a_level;
-  is_in_order-allowed = λ _ never. never;
-  loop-orders-preserved = λ _. tt;
-  loop-orders-smaller = λ known. omega only (known.loop-orders-test.is, known.orders.is);
-}
-
-pub main {𝓁} : needs.main-needs {𝓁}
-main = record {
-  check-ends = λ known _. omega only known.lock_limit;
-  check-allowed = λ _ never. never;
-}

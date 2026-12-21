@@ -19,24 +19,3 @@ data-rules-futures-along-loop-part-preserved known =
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
     loops.counted_step part-loop part-steps grind_qf
-
-pub data-rules-futures-asked_by-loop-ty-preserved :
-    goal.data-rules-futures-asked_by-loop-ty-preserved-goal
-data-rules-futures-asked_by-loop-ty-preserved known =
-    let ty-loop = known.loop-ty.invariant in
-    let ty-steps : known.loop-ty.ty-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step ty-loop ty-steps grind_qf
-
-pub data-rules-futures-future_needs-loop-position-preserved :
-    goal.data-rules-futures-future_needs-loop-position-preserved-goal
-data-rules-futures-future_needs-loop-position-preserved known =
-    let position-loop = known.loop-position.invariant in
-    let position-steps : known.loop-position.position-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step position-loop position-steps grind_qf
-
-pub data-rules-futures-position_of-along-requires :
-    goal.data-rules-futures-position_of-along-requires-goal
-data-rules-futures-position_of-along-requires known = grind (usual, elements)

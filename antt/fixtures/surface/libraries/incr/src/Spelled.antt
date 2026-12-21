@@ -11,15 +11,3 @@ from incr.Base use ℕ, zero, one, Path
 use incr.Twins
 from incr.Twins use L, R, l0, r0, ls as s, rs as s
 
-abbrev pick : L
-pick = s l0
-
-abbrev pick-is-ls : Path L pick (Twins.ls l0)
-pick-is-ls = λ i. Twins.ls l0
-
-abbrev sel : R → ℕ
-sel r0 = zero
-sel (s r) = one
-
-abbrev sel-r0 : Path ℕ (sel r0) zero
-sel-r0 = λ i. zero

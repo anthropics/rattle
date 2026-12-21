@@ -27,31 +27,3 @@ from mathlib.Prelude.Algebra use
     SubtractionMonoid-to_sub_neg_zero_monoid, distrib_of_semiring, mul-lt-mul_iff_right₀,
     mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, nontrivial_of_char_zero, ℤ↑, #◌
 from mathlib.Prelude.Base use Coded, ℤ, ℤ_coded, 𝟘, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌∈◌, ◌≡◌
-from mathlib.Prelude.Basic use
-    DistribLattice-to_lattice, Finset-set_like, Lattice-to_semilattice_inf, LinearOrder,
-    PartialOrder-to_preorder, Preorder-to_lt, SemilatticeInf-to_partial_order, Set-has_membership,
-    SetLike-has_membership, distrib_lattice_of_linear_order
-from mathlib.Solve.Int use int_arith
-from mathlib.Solve.Omega use nat_arith
-mod Finset where
-  pub from mathlib.Data.Finset.Insert.Finset use mem-singleton
-  pub from mathlib.Order.Interval.Finset.Basic.Finset use Icc_self
-  pub from mathlib.Order.Interval.Finset.Defs.Finset use Icc, mem-Icc
-
-pub mod IsStrictOrderedRing {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : LinearOrder R⦄
-    ⦃sorR : IsStrictOrderedRing R⦄ {r : R} (hr : 𝟘 < r) {k m : ℤ} where
-  -- Let `k : ℤ`. If its multiple of `r > 𝟘` in a strict ordered ring lies strictly between
-  -- multiples `r * (m - 𝟙)` and `r * (n + 𝟙)`, then m ≤ k ≤ n.
-  pub Int-mem-Icc_of_mul-mem-Ioo :
-      {n : ℤ} (h : r * ℤ↑ k ∈ Set.Ioo (r * ℤ↑ (m - # 1)) (r * ℤ↑ (n + # 1))) → k ∈ Finset.Icc m n
-  Int-mem-Icc_of_mul-mem-Ioo {n} h =
-      let p = Set.mem-Ioo.0 h in
-      let a : m - # 1 < k = (Int.cast-lt ⦃h = NeZero.one⦄).0 ((mul-lt-mul_iff_right₀ hr).0 p.0) in
-      let b : k < n + # 1 = (Int.cast-lt ⦃h = NeZero.one⦄).0 ((mul-lt-mul_iff_right₀ hr).0 p.1) in
-      Finset.mem-Icc.1 (omega (a, b, nat_arith, int_arith), omega (a, b, nat_arith, int_arith))
-
-  -- Let `k : ℤ`. If its multiple of `r > 𝟘` in a strict ordered ring lies strictly between
-  -- the preceding and succeeding multiples `r * (m - 𝟙)` and `r * (m + 𝟙)`, then `k ≡ m`.
-  pub Int-eq_of_mul-mem-Ioo : (h : r * ℤ↑ k ∈ Set.Ioo (r * ℤ↑ (m - # 1)) (r * ℤ↑ (m + # 1))) → k ≡ m
-  Int-eq_of_mul-mem-Ioo h =
-      Finset.mem-singleton.0 (rw (Finset.Icc_self m) at (Int-mem-Icc_of_mul-mem-Ioo h))

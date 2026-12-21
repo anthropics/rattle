@@ -29,34 +29,3 @@ drain zero = true
 drain (suc n) = drain n
 
 abbrev four : ℕ
-four = suc (suc (suc (suc zero)))
-
-abbrev twenty : ℕ
-twenty = plus four (plus four (plus four (plus four four)))
-
--- about a million steps of `drain`, and as many again of `pow`
-abbrev slow : ℕ → Bool
-slow k = drain (pow k)
-
-abbrev hv {ℓ} : {A : Type ℓ} → A → A
-hv a = elim (slow twenty) [ true ↦ a | false ↦ a ]
-
-mutual
-  data T : Type 0 where
-    lf : ℕ → T
-    nd : F → T
-  data F : Type 0 where
-    fn : F
-    fc : T → F → F
-
-abbrev mutual
-  fF : F → ℕ → ℕ
-  fF fn y = go (suc zero)
-    where
-    go : ℕ → ℕ
-    go zero = hv y
-    go (suc j) = hv (suc j)
-  fF (fc t g) y = fT t y
-  fT : T → ℕ → ℕ
-  fT (lf k) y = k
-  fT (nd g) y = fF g y

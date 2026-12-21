@@ -21,25 +21,3 @@ n3 = suc n2
 
 abbrev dbl : ℕ → ℕ
 dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-mutual
-  data K : ℕ → Type 0 where
-    k : (j : ℕ) → M j → K (dbl j)
-
-  data M : ℕ → Type 0 where
-    m : (j : ℕ) → M j
-    mk : (j : ℕ) → K j → M (dbl j)
-
-abbrev fk : {n : ℕ} → K n → ℕ
-fk x = elim x as (λ _ _. ℕ) [ k j y ↦ j ]
-
-abbrev fm : {n : ℕ} → M n → ℕ
-fm (m j) = j
-fm (mk j y) = suc j
-
-fk-k : Id ℕ (fk (k n2 (m n2))) n2
-fk-k = refl
-
-fm-mk : Id ℕ (fm (mk (dbl n1) (k n1 (m n1)))) n3
-fm-mk = refl

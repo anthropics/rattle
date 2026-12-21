@@ -11,15 +11,3 @@ data ℕ : Type 0 where
 
 data Bool : Type 0 where
   true false : Bool
-
-abbrev app2 : {F : ℕ → Type 0} → F zero → ((n : ℕ) → F n) → ℕ
-app2 t f = zero
-
-abbrev allTrue : (n : ℕ) → Bool
-allTrue n = true
-
-abbrev bad : ℕ
-bad = bad-h
-  where
-  bad-h : ℕ
-  bad-h = app2 zero allTrue

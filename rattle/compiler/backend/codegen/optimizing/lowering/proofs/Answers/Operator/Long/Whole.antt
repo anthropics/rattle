@@ -12,17 +12,3 @@ from std.Path use refl
 pub operator-long-whole-from_float-returns : goal.operator-long-whole-from_float-returns-goal
 unfolding from_float
 operator-long-whole-from_float-returns known = grind
-
-pub operator-long-whole-whole_part-returns : goal.operator-long-whole-whole_part-returns-goal
-unfolding whole_part
-operator-long-whole-whole_part-returns known =
-    bridge.but known.top.result (simp known.top.is (grind steps 8000000, refl))
-
-pub operator-long-whole-with_sign-returns-then-not-signed :
-    goal.operator-long-whole-with_sign-returns-then-not-signed-goal
-unfolding with_sign
-operator-long-whole-with_sign-returns-then-not-signed known = grind
-
-pub operator-long-whole-with_sign-returns : goal.operator-long-whole-with_sign-returns-goal
-unfolding with_sign
-operator-long-whole-with_sign-returns known = grind

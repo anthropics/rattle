@@ -21,25 +21,3 @@ from std.Option use some
 from std.Path use ◌≡◌
 
 abbrev pub Are : Signatures → Run → List Reg → Type 0
-Are s ats regs = wheres s ats ≡ map (λ r. gpr r.n) regs
-
-abbrev pub Stepping : Signatures → Signature → Type 0
-Stepping s sig = (p : Act) × ((places_by s sig).step ≡ some p) × Suits p (places_by s sig)
-
--- the row of g's step stands for the call of g
-abbrev pub Lined : Signatures → Code → Code → FnId → Type 0
-Lined s c c' g =
-    (p : Act) × ((places_at s g.id).step ≡ some p)
-    × Suits p (places_at s g.id)
-    × PushesAll (row p) c c'
-
-abbrev pub InLine : Signatures → Code → Code → FnId → Bool → Type 0
-InLine s c c' g wrote = (Passes wrote → Lined s c c' g) × (wrote ≡ false → c' ≡ c)
-
--- one load stands for the line x and the call y
-abbrev pub Aimed : Signatures → Code → Code → LowInst → LowInst → Type 0
-Aimed s c c' x y =
-    (g : FnId) × (w : Width) × (m : Mem) × (y ≡ Inst.Call g)
-    × Aims x m
-    × Loads w (places_at s g.id)
-    × Pushes c c' (Item.Inst (load_from w m))

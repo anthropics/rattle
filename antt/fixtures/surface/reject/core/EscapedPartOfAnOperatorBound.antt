@@ -10,14 +10,3 @@ data B : Type 0 where
 
 abbrev then : B
 then = tt
-
-infix 0 if◌then◌else◌
-abbrev if◌then◌else◌ : B → B → B → B
-if tt then a else b = a
-if ff then a else b = b
-
-abbrev fine : B
-fine = if tt «then» (then) else (then)
-
-abbrev bad : B → B
-bad = λ «then». «then»

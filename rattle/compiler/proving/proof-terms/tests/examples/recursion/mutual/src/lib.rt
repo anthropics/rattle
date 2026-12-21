@@ -9,14 +9,3 @@ pub fn ping(again: bool) -> bool {
 
 pub fn pong(again: bool) -> bool {
     if again { ping(false) } else { false }
-}
-
-#[total]
-pub fn left(again: bool) -> bool {
-    if again { right(false) } else { true }
-}
-
-#[total]
-pub fn right(again: bool) -> bool {
-    if again { left(false) } else { false }
-}

@@ -32,36 +32,3 @@ abbrev w : S¹ → P → Q → ℕ
 w base = elim [ pt n ↦ elim [ qa ↦ n | qb ↦ suc n ] | qt ↦ elim [ qa ↦ zero | qb ↦ zero ] ]
 w (loop i) = elim [ pt n ↦ elim [ qa ↦ ?two | qb ↦ suc n ] | qt ↦ elim [ qa ↦ zero | qb ↦ zero ] ]
 
-abbrev w' : S¹ → P → Q → ℕ
-w' base (pt n) qa = n
-w' base (pt n) qb = suc n
-w' base qt qa = zero
-w' base qt qb = zero
-w' (loop i) (pt n) qa = ?twoByClauses
-w' (loop i) (pt n) qb = suc n
-w' (loop i) qt qa = zero
-w' (loop i) qt qb = zero
-
-abbrev y : S¹ → P → ℕ → ℕ
-y base = elim [ pt n ↦ λ m. suc m | qt ↦ λ m. m ]
-y (loop i) = elim [ pt n ↦ λ m. ?under | qt ↦ λ m. m ]
-
-abbrev y' : S¹ → P → ℕ → ℕ
-y' base (pt n) m = suc m
-y' base qt m = m
-y' (loop i) (pt n) m = ?underByClauses
-y' (loop i) qt m = m
-
-abbrev x : S¹ → S¹ → ℕ
-x base = elim [ base ↦ zero | loop j ↦ zero ]
-x (loop i) = elim [ base ↦ ?point | loop j ↦ ?square ]
-
-abbrev x' : S¹ → S¹ → ℕ
-x' base base = zero
-x' base (loop j) = zero
-x' (loop i) base = ?pointByClauses
-x' (loop i) (loop j) = ?squareByClauses
-
-abbrev h : S¹ → P → ℕ
-h base = λ p. elim p [ pt n ↦ zero | qt ↦ zero ]
-h (loop i) = λ p. elim p [ pt n ↦ ?local | qt ↦ zero ]

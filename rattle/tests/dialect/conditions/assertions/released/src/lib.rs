@@ -16,20 +16,3 @@ pub fn mode() -> &'static str {
     "debug"
 }
 
-#[cfg(not(debug_assertions))]
-pub fn mode() -> &'static str {
-    "release"
-}
-
-#[macro_export]
-macro_rules! counted {
-    () => {{
-        let mut calls = 0;
-        debug_assert!({ calls += 1; true });
-        calls
-    }};
-}
-
-pub fn counted_there() -> u32 {
-    counted!()
-}

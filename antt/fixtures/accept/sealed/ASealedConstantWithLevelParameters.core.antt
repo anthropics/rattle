@@ -7,12 +7,3 @@
 symbol υid
 
 δid {α} : (A : Type α) → A → A
-δid = λ A x. x
-
-sealed id {α} : Sub ((A : Type α) → A → A) [Υ υid ↦ δid {α}]
-
-row : [Υ υid] → (A : Type 0) → A → (id {1}) (Type 0) A
-row = λ [Υ υid]. λ A a. (id {0}) A a
-
-stuck : (A : Type 0) → A → A
-stuck = λ A a. (id {0}) A a

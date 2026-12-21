@@ -32,37 +32,3 @@ from mathlib.Prelude.Base use
 from mathlib.Prelude.Basic use
     Nat-preorder, PartialOrder, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
     Subtype-partial_order
-
-pub mod Nonneg {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ ⦃oα : PartialOrder α⦄
-    ⦃orα : IsOrderedRing α⦄ ⦃sα' : FloorSemiring α⦄ where
-  pub floor_semiring-floor_of_neg : (a : Nonneg α) → a < 𝟘 → ⌊ a.0 ⌋₊ ≐ 0
-  unfolding Nat.floor ◌<ᵖ◌
-  floor_semiring-floor_of_neg a ha = in_eq (FloorSemiring.floor_of_neg {a = a.0} ha)
-
-  pub floor_semiring-gc-floor : (a : Nonneg α) (n : ℕ) (h : 𝟘 ≤ a) → n ≤ ⌊ a.0 ⌋₊ ↔ ℕ↑ n ≤ a
-  unfolding Nat.floor ◌≤ᵖ◌
-  floor_semiring-gc-floor a n ha =
-      FloorSemiring.gc-floor {a = a.0} ((Subtype.coe-le-coe {x = 𝟘} {y = a}).1 ha)
-
-  pub floor_semiring-gc-ceil : GaloisConnection (λ (a : Nonneg α). ⌈ a.0 ⌉₊) ℕ↑
-  unfolding Nat.ceil ◌≤ᵖ◌
-  floor_semiring-gc-ceil = GaloisConnection.fold λ a. GaloisConnection.unfold sα'.gc_ceil' a.0
-
-  instance abbrev pub floor_semiring : FloorSemiring (Nonneg α)
-  floor_semiring = record {
-    floor = λ a. ⌊ a.0 ⌋₊;
-    ceil = λ a. ⌈ a.0 ⌉₊;
-    floor_of_neg' = floor_semiring-floor_of_neg;
-    gc_floor' = floor_semiring-gc-floor;
-    gc_ceil' = floor_semiring-gc-ceil;
-  }
-
-  pub Nat-floor-coe : (a : Nonneg α) → ⌊ a.0 ⌋₊ ≡ ⌊ a ⌋₊
-  unfolding Nat.floor
-  Nat-floor-coe a = refl
-
-  pub Nat-ceil-coe : (a : Nonneg α) → ⌈ a.0 ⌉₊ ≡ ⌈ a ⌉₊
-  unfolding Nat.ceil
-  Nat-ceil-coe a = refl
-
-pub from Nonneg use floor_semiring as Nonneg-floor_semiring

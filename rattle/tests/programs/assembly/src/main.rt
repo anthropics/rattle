@@ -15,19 +15,3 @@ asm fn add_scaled(to: &mut [u32], from: &[u32], scale: u32)
         to[index] = to[index].wrapping_add(scale.wrapping_mul(from[index]));
         index += 1;
     }
-}
-
-/// Eight elements go through a vector, and three through the loop after it.
-#[total]
-fn sums() -> [u32; 11]
-    ensures { specs.at result 10 ≡ 25 }
-{
-    let mut to = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-    add_scaled(&mut to, &[5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5], 3);
-    to
-}
-
-#[unconfined]
-fn main() {
-    println!("{:?}", sums());
-}

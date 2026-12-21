@@ -29,33 +29,3 @@ improve-thread-plan-impl-Search-find_exit = record {
 abbrev pub improve-thread-plan-impl-Search-hoist :
     goal.improve-thread-plan-impl-Search-hoist-given {0}
 improve-thread-plan-impl-Search-hoist = record {
-  loop-walk = λ now.
-      IsAtWork now.b.now now.self.old now.walk.old × (now.offset ≤ length now.self.old.plan.ops);
-}
-
-abbrev pub improve-thread-plan-impl-Search-make :
-    goal.improve-thread-plan-impl-Search-make-given {0}
-improve-thread-plan-impl-Search-make = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. CanSearch now.b.now now.self.old;
-}
-
-abbrev pub improve-thread-plan-impl-Search-may_hoist :
-    goal.improve-thread-plan-impl-Search-may_hoist-given {0}
-improve-thread-plan-impl-Search-may_hoist = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. Unit;
-}
-
-abbrev pub improve-thread-plan-impl-Search-survey :
-    goal.improve-thread-plan-impl-Search-survey-given {0}
-improve-thread-plan-impl-Search-survey = record {
-  loop-position = λ now.
-      (length now.self.old.are_tested ≡ length now.b.now.variables)
-      × (now.position ≤ length now.b.now.ops)
-      × AreInside now.b.now now.dead_ends.old;
-}

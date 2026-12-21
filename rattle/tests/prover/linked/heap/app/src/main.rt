@@ -18,22 +18,3 @@ fn on_a_thread() -> u8 {
 /// The closure names the declared function's ghost parameter.
 #[unsafe(defines(declares::next))]
 fn next(value: u8) -> u8 {
-    let step = |from: u8|
-        requires { from < limit × limit ≤ 100 }
-        ensures { result ≤ limit }
-    {
-        from + 1
-    };
-    step(value)
-}
-
-#[unsafe(defines(declares::wrap))]
-fn wrap(value: u8) -> Box<u8> {
-    Box::new(value)
-}
-
-fn main() -> u8
-    ensures { result ≡ 6 }
-{
-    calls::both()
-}

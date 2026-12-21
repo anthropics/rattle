@@ -16,20 +16,3 @@ fn replace() -> io::Result<u8>
     let mut file = File::create("new")?;
     let written = file.write(&[120])?;
     if written == 0 {
-        File::remove("new")?;
-        return Ok(1);
-    }
-    let _closed = file.close()?;
-    File::rename("new", "out")?;
-    Ok(0)
-}
-
-#[never_panics]
-fn main() -> u8
-    always io { specs.Kept specs.AllExpected io.log }
-{
-    match replace() {
-        Ok(status) => status,
-        Err(_) => 1,
-    }
-}

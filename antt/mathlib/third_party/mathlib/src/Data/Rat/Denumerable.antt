@@ -11,16 +11,3 @@ from mathlib.Algebra.Arithmetic.Rat use ℚ
 from mathlib.Algebra.CharZero.Infinite use CharZero-infinite
 from mathlib.Algebra.Ring.Rat use Rat-char_zero, Rat-comm_ring
 from mathlib.Base.Codes use El-coded, Σ_coded, ℕ_coded
-from mathlib.Base.Rat use ℚ_coded
-from mathlib.Basic.Denumerable use Denumerable
-use mathlib.Basic.Denumerable.Denumerable
-from mathlib.Data.Rat.Encodable use Rat-encodable
-from mathlib.Prelude.Algebra use
-    AddGroupWithOne-to_add_monoid_with_one, CommRing-to_ring, Ring-to_add_group_with_one
-
-pub mod Rat where
-  -- **Denumerability of the Rational Numbers**
-  instance abbrev pub denumerable : Denumerable ℚ
-  denumerable = Denumerable.of_encodable_of_infinite ℚ
-
-pub from Rat use denumerable as Rat-denumerable

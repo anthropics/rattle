@@ -11,16 +11,3 @@
 trait NoDefault<Which> {
     fn holds() {}
 }
-impl<T> NoDefault<()> for T {}
-impl<T: Default> NoDefault<u8> for T {}
-
-#[test]
-fn none_of_them_has_a_default() {
-    <antt_terms::StackBudget as NoDefault<_>>::holds();
-    <antt_terms::store::Limits as NoDefault<_>>::holds();
-    <antt_terms::Globals as NoDefault<_>>::holds();
-    <antt_elab::session::CheckOptions as NoDefault<_>>::holds();
-    <antt_text::Session as NoDefault<_>>::holds();
-    <antt_elab::token::Guests<'static> as NoDefault<_>>::holds();
-    <antt_elab::session::entry::testing::RecordingSession as NoDefault<_>>::holds();
-}

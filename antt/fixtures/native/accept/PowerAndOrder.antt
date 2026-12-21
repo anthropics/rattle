@@ -24,28 +24,3 @@ a-shift = refl
 abbrev zero-to-zero : Id ℕ (0 ^ 0) 1
 zero-to-zero = refl
 
-abbrev zero-to-any : Id ℕ (0 ^ 123456789012345678901234567890) 0
-zero-to-any = refl
-
-abbrev one-to-any : Id ℕ (1 ^ 123456789012345678901234567890) 1
-one-to-any = refl
-
-abbrev grouped : Id ℕ (2 * 3 ^ 2 + 2 ^ 2 ^ 3 - 1) 273
-grouped = refl
-
--- the body's two clauses, at a variable
-abbrev to-zero : (n : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ n ^ 0 | i = 1 ↦ 1 ]
-to-zero n = pow.zero n
-
-abbrev to-suc : (n m : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ n ^ suc m | i = 1 ↦ n ^ m * n ]
-to-suc n m = pow.suc n m
-
--- the order's constructors meet numerals as they meet constructor terms
-abbrev two-le-three : 2 ≤ 3
-two-le-three = suc-le-suc (suc-le-suc zero-le)
-
-abbrev two-lt-three : 2 < 2 + 1
-two-lt-three = suc-le-suc (suc-le-suc (suc-le-suc zero-le))
-
-abbrev below : {n m : ℕ} → suc n ≤ suc m → n ≤ m
-below (suc-le-suc h) = h

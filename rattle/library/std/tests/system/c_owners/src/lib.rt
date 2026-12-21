@@ -25,29 +25,3 @@ pub fn accepts_a_last_zero(bytes: Vec<u8>) -> bool
 }
 
 pub fn refuses_an_earlier_zero(bytes: Vec<u8>) -> usize
-    requires { bytes ≡ [ 0, 7, 0 ] }
-    ensures { result ≡ 3 }
-{
-    match CString::from_vec_with_nul(bytes) {
-        Ok(_) => 0,
-        Err(error) => error.as_bytes().len(),
-    }
-}
-
-pub fn through_a_borrowed_cow(text: &CStr) -> CString
-    ensures { result ≡ text.now }
-{
-    CowCStr::from(text).into_owned()
-}
-
-pub fn through_a_lent_owner(text: &CString) -> CString
-    ensures { result ≡ text.now }
-{
-    CString::from(CowCStr::from(text))
-}
-
-pub fn through_an_owned_cow(text: CString) -> CString
-    ensures { result ≡ text }
-{
-    CString::from(CowCStr::from(text))
-}

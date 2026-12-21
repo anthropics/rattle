@@ -35,39 +35,3 @@ fn written() -> u8
     let mut queue = three();
     let Some(last) = queue.back_mut() else {
         return 0
-    };
-    *last = 9;
-    queue.rotate_right(1);
-    queue.make_contiguous()[0]
-}
-
-fn removed() -> u8
-    ensures { result ≡ 1 }
-{
-    let mut queue = three();
-    queue.swap_remove_front(1);
-    queue.swap_remove_back(1);
-    let Some(left) = queue.get(0) else { return 0 };
-    *left
-}
-
-fn linked() -> u8
-    ensures { result ≡ 30 }
-{
-    let mut list = LinkedList::new();
-    list.push_back(10u8);
-    list.push_back(20);
-    let Some(first) = list.front_mut() else {
-        return 0
-    };
-    *first = 30;
-    list.pop_back();
-    let Some(last) = list.back() else { return 0 };
-    *last
-}
-
-fn main() -> u8
-    ensures { result ≡ 42 }
-{
-    turned() + written() + removed() + linked()
-}

@@ -19,23 +19,3 @@ data Vec (B : Set) : ℕ → Set where
   cons : {n : ℕ} → A → B → Vec B n → Vec B (suc n)
 
 record Pair : Set where
-  constructor mkPair
-  field
-    fst : A
-    snd : A
-
--- no constructors: a copy of it shows nothing of what it copies
-data Empty : Set where
-
-length : List → ℕ
-length []       = zero
-length (x ∷ xs) = suc (length xs)
-
-swap : Pair → Pair
-swap (mkPair a b) = mkPair b a
-
-first : Pair → A
-first p = Pair.fst p
-
-heads : {n : ℕ} {B : Set} → Vec B (suc n) → Pair
-heads (cons a b v) = mkPair a a

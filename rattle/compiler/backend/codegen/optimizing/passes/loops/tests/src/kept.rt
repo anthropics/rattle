@@ -25,29 +25,3 @@ pub fn run(pass: &mut Pass) {
     let wraps = [block(
         &[add(Size::S32, COUNTER, COUNTER, 1)],
         test(Cond::Ne, reg(BOUND)),
-    )];
-    pass.keeps(
-        "a 32-bit counter may never meet a 64-bit bound",
-        &wraps,
-        FLAG,
-    );
-    let resets = [block(
-        &[copy(COUNTER, FLAG), up],
-        test(Cond::Ult, reg(BOUND)),
-    )];
-    pass.keeps("the counter starts again in each turn", &resets, FLAG);
-    let skips = [
-        block(&[], on_flag(2, 3)),
-        block(&[up], jump(3)),
-        block(
-            &[],
-            branch(Cond::Ult, Width::W64, reg(COUNTER), reg(BOUND), 1, 4),
-        ),
-    ];
-    pass.keeps("one arm does not count", &skips, FLAG);
-
-    let counts = [block(&[up], test(Cond::Ult, reg(BOUND)))];
-    pass.keeps("the counter is read after the loop", &counts, COUNTER);
-    let stores = [block(&[up, store(FLAG)], test(Cond::Ult, reg(BOUND)))];
-    pass.keeps("the loop stores", &stores, FLAG);
-}

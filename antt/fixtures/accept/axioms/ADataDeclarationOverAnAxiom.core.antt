@@ -10,15 +10,3 @@ data ℕ : Type 0 where
 
 axiom T : Type 0
 
-axiom t : T
-
-data Box : Type 0 where
-  box' : T → Box
-
-held : Box
-held = box' t
-
-axiom n : ℕ
-
-stuck : Path ℕ (elim ℕ {0} (λ _. ℕ) zero (λ _ ih. ih) n) (elim ℕ {0} (λ _. ℕ) zero (λ _ ih. ih) n)
-stuck = ⟨_⟩ elim ℕ {0} (λ _. ℕ) zero (λ _ ih. ih) n

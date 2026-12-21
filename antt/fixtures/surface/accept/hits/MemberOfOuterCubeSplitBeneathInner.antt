@@ -33,38 +33,3 @@ ES (merid a i) = Bool
 abbrev t1 : (x : S¹) → (y : S¹) → E x → ℕ
 t1 base base true = zero
 t1 base base false = suc zero
-t1 base (loop j) true = zero
-t1 base (loop j) false = suc zero
-t1 (loop i) base true = zero
-t1 (loop i) base false = suc zero
-t1 (loop i) (loop j) true = zero
-t1 (loop i) (loop j) false = suc zero
-
--- with a later free argument as well
-abbrev t2 : (x : S¹) → (y : S¹) → (m : ℕ) → E x → ℕ
-t2 base base m true = m
-t2 base base m false = suc m
-t2 base (loop j) m true = m
-t2 base (loop j) m false = suc m
-t2 (loop i) base m true = m
-t2 (loop i) base m false = suc m
-t2 (loop i) (loop j) m true = m
-t2 (loop i) (loop j) m false = suc m
-
--- the outer sort with a field
-abbrev t3 : (s : Susp Bool) → (y : S¹) → ES s → ℕ
-t3 north base true = zero
-t3 north base false = suc zero
-t3 north (loop j) true = zero
-t3 north (loop j) false = suc zero
-t3 south base true = zero
-t3 south base false = suc zero
-t3 south (loop j) true = zero
-t3 south (loop j) false = suc zero
-t3 (merid a i) base true = zero
-t3 (merid a i) base false = suc zero
-t3 (merid a i) (loop j) true = zero
-t3 (merid a i) (loop j) false = suc zero
-
-abbrev probe : (i j : 𝕀) → ℕ
-probe i j = t2 (loop i) (loop j) (t3 (merid true i) (loop j) true) false

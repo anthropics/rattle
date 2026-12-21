@@ -33,37 +33,3 @@ steps-aim_of-returns known = elim known.after-match-line.branch [
           grind_qf only
             (way.in-Move.is, way.in-Gpr.is, way.if-n-eq0-in-Gpr.is, way.in-Gpr-src.is) in
         rw (way.value-is, is, way.at.ensures.value)
-          (Aims.copies (way.is_base.ensures.value (rw way.if-is_base.is tt)))
-    | inr (inl way_2) ↦
-        let is : known.args.line.now ≡ Inst.Move (Loc.Gpr rax) (Loc.Gpr way.in-Gpr-src.reg) =
-          grind_qf only
-            (way.in-Move.is, way.in-Gpr.is, way.if-n-eq0-in-Gpr.is, way.in-Gpr-src.is) in
-        rw (way.value-is, is, way.at.ensures.value)
-          (Aims.copies (way.is_base.ensures.value (rw way.if-is_base.is tt)))
-    | inr (inr (inl way_2)) ↦
-        let is : known.args.line.now ≡ Inst.Move (Loc.Gpr rax) (Loc.Gpr way.in-Gpr-src.reg) =
-          grind_qf only
-            (way.in-Move.is, way.in-Gpr.is, way.if-n-eq0-in-Gpr.is, way.in-Gpr-src.is) in
-        rw (way.value-is, is, way.at.ensures.value)
-          (Aims.copies (way.is_base.ensures.value (rw way.if-is_base.is tt)))
-    | inr (inr (inr (inl way_2))) ↦
-        let is : known.args.line.now ≡ Inst.Move (Loc.Gpr rax) (Loc.Gpr way.in-Gpr-src.reg) =
-          grind_qf only
-            (way.in-Move.is, way.in-Gpr.is, way.if-n-eq0-in-Gpr.is, way.in-Gpr-src.is) in
-        rw (way.value-is, is, way.at.ensures.value)
-          (Aims.copies (way.is_base.ensures.value (rw way.if-is_base.is tt)))
-    | inr (inr (inr (inr way_2))) ↦
-        let is : known.args.line.now ≡ Inst.Move (Loc.Gpr rax) (Loc.Gpr way.in-Gpr-src.reg) =
-          grind_qf only
-            (way.in-Move.is, way.in-Gpr.is, way.if-n-eq0-in-Gpr.is, way.in-Gpr-src.is) in
-        rw (way.value-is, is, way.at.ensures.value)
-          (Aims.copies (way.is_base.ensures.value (rw way.if-is_base.is tt)))
-  ]
-  | inr (inr way) ↦ elim way.not-in-Move.branch [
-    | inl way_2 ↦ grind_qf
-    | inr (inl way_2) ↦ grind_qf
-    | inr (inr (inl way_2)) ↦ grind_qf
-    | inr (inr (inr (inl way_2))) ↦ grind_qf
-    | inr (inr (inr (inr way_2))) ↦ grind_qf
-  ]
-]

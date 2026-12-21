@@ -18,23 +18,3 @@ pub(crate) fn is_rare_work(store: &Store<'_>, it: Instruction) -> bool
             .clone()
             .next()
     {
-        return is_rare(&operation);
-    }
-    false
-}
-
-#[never_panics]
-fn is_rare(operation: &VectorOp<'_>) -> bool {
-    match operation {
-        VectorOp::EachLane(lane) | VectorOp::AllOnesIf(lane) => matches!(
-            lane,
-            Rvalue::Intrinsic(..) | Rvalue::Unary(_, Ty::Bool, _) | Rvalue::Binary(_, Ty::Bool, _, _)
-        ),
-        VectorOp::Select(mask, _, _) => !matches!(mask, Mask::TopBits(_)),
-        VectorOp::ShuffleBy(..)
-        | VectorOp::ToBools(_)
-        | VectorOp::Sha256Rounds(..)
-        | VectorOp::Sha256Schedule(_) => true,
-        _ => false,
-    }
-}

@@ -30,35 +30,3 @@ pub enum Option<T> {
     Some(T),
 }
 
-pub mod task {
-    #[lang = "poll"]
-    pub enum Poll<T> {
-        Pending,
-        Ready(T),
-    }
-
-    #[lang = "context"]
-    pub struct Context<'a>(&'a Waker);
-
-    pub struct Waker(u8);
-}
-
-pub mod future {
-    use crate::task::{Context, Poll};
-
-    #[lang = "future"]
-    pub trait Future<level l> logic l {
-        type Output;
-
-        ghost reaches: { (start now : Self) → Poll Self-Output → Type l } = { λ _ _ _. Unit {l} };
-        ghost finished: { Self → Type l } = { λ _. Unit {l} };
-
-        fn poll(&pin mut self, context: &mut Context<'_>) -> Poll<Self::Output>
-            ensures advances { (start : Self) → reaches start self.old Poll.Pending → reaches start self.new result }
-            ensures can_finish { (output : Self-Output) → result ≡ Poll.Ready output → (start : Self) × reaches start self.new result };
-
-        fn finish(pin self)
-            requires { (start : Self) × (output : Self-Output) × reaches start self (Poll.Ready output) }
-            ensures { finished self };
-    }
-}

@@ -31,36 +31,3 @@ Both are laws about the mathematical objects, relative to the cases' bodies. **B
 
 ## The sections
 
-| | |
-|---|---|
-| [`s01.md`](s01.md) | 1. Scope, principles, and the laws that are claimed |
-| [`s02.md`](s02.md) | 2. The judgments that may be asked |
-| [`s03.md`](s03.md) | 3. The state |
-| [`s04.md`](s04.md) | 4. Left-hand sides, splits, first match, coverage |
-| [`s05.md`](s05.md) | 5. The rule for a split |
-| [`s06.md`](s06.md) | 6. "Lives before" |
-| [`s07.md`](s07.md) | 7. The equations, step by step |
-| [`s08.md`](s08.md) | 8. Tuple and record patterns; where a record's variable is opened |
-| [`s09.md`](s09.md) | 9. The lowering: conventions, binders, levels, and every emitted form |
-| [`s10.md`](s10.md) | 10. Why there are no short forms |
-| [`s11.md`](s11.md) | 11. Recursion |
-| [`s12.md`](s12.md) | 12. The local `elim` |
-| [`s13.md`](s13.md) | 13. The check that each clause holds by `refl` |
-| [`s14.md`](s14.md) | 14. Path constructors, faces, a match under a face or a disjunction |
-| [`s15.md`](s15.md) | 15. Pretypes and dimensions |
-| [`s16.md`](s16.md) | 16. Metavariables and holes in a matched type |
-| [`s17.md`](s17.md) | 17. The witness |
-| [`s18.md`](s18.md) | 18. Refusals, limits, and what is asked of derived definitions |
-| [`s19.md`](s19.md) | 19. The opaque Rust interface |
-| [`s20.md`](s20.md) | 20. What is recorded and shown |
-
-A section has its rules, a worked example, what it refuses, why it is stable, and what is open.
-
-## The marks
-
-Each claim says how it is known:
-
-- **[READ where]**: read in a source, which is named. Papers: GMM (Goguen, McBride and McKinna 2006), Th. (Cockx's thesis, 2017), C&D (Cockx and Devriese 2018), C&A (Cockx and Abel 2020), S&S (Slattery and Sterling): §1's head. s4 §4.10 has the elaborator's part as it is.
-- **[RUN text, …]**: a text was run. `X/…`, `B/…`, `C/…`, `A/…`, `W/…`, `S/…`, `I/…`, `L/…`, `N/…` and bare names like `TR17`, `W4`, `a5/T14` name texts. Those in which a term was written by hand and held against the clauses are in the repository, and run on every gate: `fixtures/matches/`, whose `README.md` explains the prefixes. The others are not in the repository.
-- **[ARGUED]**: neither; the argument stands beside it.
-- *THEIRS, ADAPTED, OURS* on a rule: whether the literature has it.

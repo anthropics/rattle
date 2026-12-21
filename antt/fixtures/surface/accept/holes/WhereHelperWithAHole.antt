@@ -9,13 +9,3 @@
 -- built": whole-declaration opacity), and `useF` is checked against `f : ℕ`.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev f : ℕ
-f = go zero
-  where
-  go : ℕ → ℕ
-  go n = suc ?
-
-abbrev useF : ℕ
-useF = suc f

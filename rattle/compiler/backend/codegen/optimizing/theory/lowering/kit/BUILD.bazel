@@ -12,16 +12,3 @@ rattle_library(
     threads = 6,
     deps = [
         "//compiler/backend/codegen/optimizing/ir/mid",
-        "//compiler/backend/codegen/optimizing/run:wide_run",
-        "//compiler/backend/codegen/optimizing/theory/lowering/rules:lower_theory",
-        "//compiler/backend/x86/machine",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "lower_kit_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":lower_kit",
-)

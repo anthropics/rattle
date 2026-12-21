@@ -16,20 +16,3 @@ rattle_library(
         "//compiler/lemmas/goals:goal_lemmas",
         "//compiler/syntax",
         "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "syntax_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":syntax_tests.tests",
-)
-
-rattle_test(
-    name = "syntax_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":syntax_tests",
-    proved = False,
-)

@@ -5,9 +5,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc  : ℕ → ℕ
-
-P : Type 0
-P = {fst : ℕ; snd : ℕ}
-
-h : (k : 𝕀) → P
-h = λ (k : 𝕀). hcom 0 1 P [ k = 0 ↦ j. record {fst = zero; snd = suc zero} ] (record {fst = zero; snd = zero})

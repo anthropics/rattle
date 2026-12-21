@@ -8,13 +8,3 @@ use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.proof_terms.crate.given {𝓁} use
     flow-retested-impl-Builder-a-findings-given, flow-retested-impl-Builder-a-name_parts-given
 
-abbrev pub flow-retested-impl-Builder-a-findings : flow-retested-impl-Builder-a-findings-given {0}
-flow-retested-impl-Builder-a-findings = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
-}
-
-abbrev pub flow-retested-impl-Builder-a-name_parts :
-    flow-retested-impl-Builder-a-name_parts-given {0}
-flow-retested-impl-Builder-a-name_parts = record {
-  loop-part = λ now. loops.Counted now.part-iterator-initial now.part-iterator λ part-index. Unit;
-}

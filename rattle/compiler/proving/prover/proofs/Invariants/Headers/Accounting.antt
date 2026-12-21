@@ -14,18 +14,3 @@ headers-accounting-check_nothing_is_skipped = record {
   loop-location = λ now.
       loops.Counted now.location-iterator-initial now.location-iterator λ location-index. Unit;
   loop-suffix = λ now. Unit;
-}
-
-abbrev pub headers-accounting-impl-Claimed-new : goal.headers-accounting-impl-Claimed-new-given {0}
-headers-accounting-impl-Claimed-new = record {
-  loop-contracts = λ now.
-      loops.Counted now.contracts-iterator-initial now.contracts-iterator λ contracts-index. Unit;
-  loop-goal = λ now. loops.Counted now.goal-iterator-initial now.goal-iterator λ goal-index. Unit;
-  loop-claim =
-      λ now. loops.Counted now.claim-iterator-initial now.claim-iterator λ claim-index. Unit;
-  loop-suffix = λ now. Unit;
-}
-
-abbrev pub headers-accounting-impl-Claimed-suffixes_of :
-    goal.headers-accounting-impl-Claimed-suffixes_of-given {0}
-headers-accounting-impl-Claimed-suffixes_of = record { loop-suffix = λ now. Unit }

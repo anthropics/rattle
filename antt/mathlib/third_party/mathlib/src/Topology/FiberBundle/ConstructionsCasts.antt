@@ -12,17 +12,3 @@ from mathlib.Data.Set.Defs use
     Set, Set-Unwrap-cast, Set-has_inter, Set-has_membership, Set-wrap-cast
 use mathlib.Data.Set.Defs.Set
 from mathlib.Topology.Defs.Basic use TopologicalSpace
-
--- ### Pullbacks of fiber bundles
-
-pub mod TopologicalSpace where
-  abbrev pub via_pullback {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : α₁ → Type κ} {α₃ : Type μ} {a : α₃ → α₁} {b : α₃}
-      (x : TopologicalSpace (α₂ (a b)))
-      → TopologicalSpace (Bundle.Pullback a α₂ b)
-  via_pullback x = record {
-    IsOpen = λ a. x.IsOpen (⇑ λ a''. ⇓ a (⇑ a''));
-    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
-    is_open_inter' = unfold Bundle.Pullback Set in x.is_open_inter';
-    is_open_s_union' = unfold Bundle.Pullback Set in x.is_open_s_union';
-  }

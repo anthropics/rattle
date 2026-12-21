@@ -17,21 +17,3 @@ from std.Path use ◌≡◌
 pub declines_after : (old new : Lowering) (middle : Builder) (statement : Statement)
     → Advances old.out middle
     → (setting new ≡ setting old) × Declines middle new.out
-    → LowersStatement old new statement
-declines_after old new _ statement advances (same, (reason, declined)) =
-    lowers_plainly old new statement λ ready _. (same,
-      achieves_by_acting ready same (
-        acts_by_quitting reason _
-          (rw declined (record {
-            registers = advances.registers;
-            pieces = advances.pieces;
-            depth = advances.depth;
-          }))
-          (rw declined)))
-
-pub declines : (old new : Lowering) (statement : Statement)
-    → (setting new ≡ setting old) × Declines old.out new.out
-    → LowersStatement old new statement
-declines old new statement =
-    declines_after old new old.out statement
-      (record { registers = omega only; pieces = whole_start _; depth = omega only })

@@ -6,11 +6,3 @@
 from opaque.Base use ℕ, zero, suc, ◌≡◌, refl
 
 pub echo : ℕ → ℕ
-echo n = n
-
-abbrev pub contract : (ℕ → ℕ) → Type 0
-contract f = (n : ℕ) → f n ≡ n
-
-abbrev pub echo-meets : contract echo
-unfolding echo
-echo-meets n = refl

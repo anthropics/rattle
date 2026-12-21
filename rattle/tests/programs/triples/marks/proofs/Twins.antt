@@ -22,27 +22,3 @@ wait_for {𝓁} :
     (it.wait_for-total_if {𝓁} ≡ it.marked-wait_for-total_if {𝓁})
     × (it.wait_for-allows {𝓁} ≡ it.marked-wait_for-allows {𝓁})
 wait_for = (refl, refl)
-
-anything {𝓁} :
-    (it.anything-total_if {𝓁} ≡ it.marked-anything-total_if {𝓁})
-    × (it.anything-allows {𝓁} ≡ it.marked-anything-allows {𝓁})
-anything = (refl, refl)
-
-drop {𝓁} : (T : _) (members : _) (call : _) (one : _) (other : _)
-    → (impls.impl-Drop-for-Sack-T-drop-total_if {𝓁} T members call one
-        ≡ impls.marked-impl-Drop-for-Sack-T-drop-total_if {𝓁} T members call other)
-      × (impls.impl-Drop-for-Sack-T-drop-allows {𝓁} T members call one
-          ≡ impls.marked-impl-Drop-for-Sack-T-drop-allows {𝓁} T members call other)
-drop _ _ _ _ _ = (refl, refl)
-
-unused_bound {𝓁} : (T : _) (drops : _) (weighs : _) (call : _) (one : _) (other : _)
-    → impls.impl-Drop-for-Load-T-drop-total_if {𝓁} T drops weighs call one
-      ≡ impls.marked-impl-Drop-for-Load-T-drop-total_if {𝓁} T drops weighs call other
-unused_bound _ _ _ _ _ _ = refl
-
-measure {𝓁} :
-    ((impls.impl-Measure-for-Scale-members {𝓁}).measure-total_if
-        ≡ (impls.marked-impl-Measure-for-Scale-members {𝓁}).measure-total_if)
-    × ((impls.impl-Measure-for-Scale-members {𝓁}).measure-allows
-        ≡ (impls.marked-impl-Measure-for-Scale-members {𝓁}).measure-allows)
-measure = (refl, refl)

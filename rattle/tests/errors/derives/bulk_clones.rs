@@ -20,25 +20,3 @@ impl Clone for Filled {
 
     fn fill_in_bulk() {}
 }
-
-struct Found;
-
-impl PartialEq for Found {
-    fn eq(&self, _other: &Found) -> bool {
-        true
-    }
-
-    fn contains_in_bulk() {}
-}
-
-fn through_bound<T: Clone>(items: &[T]) -> bool {
-    T::clone_in_bulk(&mut [], items)
-}
-
-fn through_trait() -> bool {
-    Clone::fill_in_bulk(&mut [], &0u8)
-}
-
-fn through_type() -> bool {
-    u8::contains_in_bulk(&[], &0).is_ok()
-}

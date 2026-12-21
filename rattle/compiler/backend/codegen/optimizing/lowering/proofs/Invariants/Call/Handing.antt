@@ -25,30 +25,3 @@ call-handing-all_suit = record {
             AllSuit now.args.pass.now
               (map passing_from (drop passing-index now.args.parameters.now)) now.operands
             → AllSuit now.args.pass.now (map passing_from now.args.parameters.now)
-                now.args.operands;
-        exists :
-            Knows now.args.pass.now (greatest named_by now.operands)
-            × (length now.args.parameters.now ≤ passing-index + length now.operands);
-      };
-}
-
-abbrev pub call-handing-pass_closed : goal.call-handing-pass_closed-given {1}
-call-handing-pass_closed = record {
-  loop-operands = λ now. record {
-    main :
-        (done : List Operand) × (now.args.operands ≡ done ++ now.operands)
-        × PassesClosed now.args.pass.old now.pass.old now.args.target done now.arguments;
-    exists :
-        Stays now.args.pass.old now.pass.old
-        × HasWords now.pass.old.out now.arguments.words
-        × Knows now.pass.old (greatest named_by now.operands)
-        × AreSized now.args.pass.old now.operands;
-  };
-}
-
-abbrev pub call-handing-plain_arguments : goal.call-handing-plain_arguments-given {0}
-call-handing-plain_arguments = record {
-  loop-each = λ now. loops.Counted now.each-iterator-initial now.each-iterator λ each-index.
-      IsListed now.arguments.slots now.arguments.locations (in_words now.arguments.words)
-      × (now.arguments.words ≡ take each-index now.words.now);
-}

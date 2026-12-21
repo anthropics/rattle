@@ -25,29 +25,3 @@ pub struct Budget {
 
     /// How many times a function may be propagated through again.
     pub rounds: u32,
-    /// How many levels of nested aggregates one round splits.
-    pub split_depth: u32,
-    /// Tests lower this, to stop after each pass.
-    pub passes: u32,
-    /// The functions have no other callers.
-    pub sees_all_calls: bool,
-}
-
-impl Budget {
-    pub fn large() -> Budget {
-        Budget {
-            specializing_fuel: 200_000,
-            specializing_percent: 1000,
-            free_copies: 4,
-            free_statements: 20_000_000,
-            specializes_pointers: true,
-            inlining_fuel: 1500,
-            tiny_size: 8,
-            hot_size: 80,
-            rounds: 2,
-            split_depth: 8,
-            passes: u32::MAX,
-            sees_all_calls: false,
-        }
-    }
-}

@@ -30,35 +30,3 @@ use X86.Decode.Line.When.{amd, digit, mandatory, rex2, w}
 use X86.Encode.Field.{addressSize, branchOpSize, cond, rm, signedFor, unsigned}
 use X86.Encode.Form.{Form, onlyIf, op}
 use X86.Encode.GeneralField.{tracking}
-use X86.Encode.Operands.{Operands}
-use X86.Init.{List, [], eqBits, ◌#◌, ◌++◌, ◌==◌, ◌∷◌}
-use X86.Syntax.General.{Branch, LoopOp}
-use X86.Syntax.General.Branch.{call, callIndirect, jcc, jmp, jmpIndirect, jmpabs, jrcxz, loop, ret}
-use X86.Syntax.General.LoopOp.{loop, loope, loopne}
-
--- On AMD, F3 turns LOOPNE into LOOPE and F2 does the reverse.
-unfoldable pub loops : (x : List Operands) → LoopOp → List Form
-loops x loop = op 0xE2 [] x
-loops x loope = op 0xE1 [] x ++ op 0xE0 [ amd, mandatory pF3 ] x
-loops x loopne = op 0xE0 [] x ++ op 0xE1 [ amd, mandatory pF2 ] x
-
-unfoldable pub branchForms : Branch → List Form
-branchForms (jcc c sz offset) =
-    op 0x70 [] [ cond c, branchOpSize sz, signedFor b8 offset ]
-    ++ op 0x0F80 [] [ branchOpSize sz, cond c, signedFor (Size16Up-size sz) offset ]
-branchForms (jrcxz asz sz offset) =  -- JRCXZ JCXZ JECXZ
-    op 0xE3 [] [ addressSize asz, branchOpSize sz, signedFor b8 offset ]
-branchForms (loop o asz sz offset) =
-    loops [ addressSize asz, branchOpSize sz, signedFor b8 offset ] o
-branchForms (jmp sz offset) =
-    op 0xEB [] [ branchOpSize sz, signedFor b8 offset ]
-    ++ op 0xE9 [] [ branchOpSize sz, signedFor (Size16Up-size sz) offset ]
-branchForms (jmpabs target) = op 0xA1 [ mandatory np, rex2, w WBit.w0 ] [ unsigned target ]
-branchForms (jmpIndirect t sz target) =  -- JMP
-    op 0xFF [ digit 4 ] [ tracking t, branchOpSize sz, rm target ]
-branchForms (call sz offset) = op 0xE8 [] [ branchOpSize sz, signedFor (Size16Up-size sz) offset ]
-branchForms (callIndirect t sz target) =  -- CALL
-    op 0xFF [ digit 2 ] [ tracking t, branchOpSize sz, rm target ]
-branchForms (ret sz popBytes) =
-    onlyIf (popBytes == 0 # 16) (op 0xC3 [] [ branchOpSize sz ])
-    ++ op 0xC2 [] [ branchOpSize sz, unsigned popBytes ]

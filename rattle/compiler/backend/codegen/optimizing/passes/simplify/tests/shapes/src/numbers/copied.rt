@@ -19,24 +19,3 @@ fn in_area(disp: i32) -> Addr {
     }
 }
 
-/// Copies five words, and sums the first `read` of them.
-fn sums_copy(f: &mut Func, read: i32) {
-    let entry = open(f, 1);
-    f.area = 40;
-    let (sum, word) = (local(f), local(f));
-    copy(f, in_area(0), at(PLACE, 0), 40);
-    set(f, sum, imm(0));
-    for k in 0..read {
-        load(f, Width::W64, word, in_area(8 * k));
-        bin(f, BinOp::Add, sum, reg(sum), reg(word));
-    }
-    give(f, entry, reg(sum));
-}
-
-/// The copy goes by words where most of them are read.
-pub fn cases(r: &mut Run) {
-    sums_copy(&mut r.f, 3);
-    assert!(copies(r.simplified(false)) == 0);
-    sums_copy(&mut r.f, 2);
-    assert!(copies(r.simplified(false)) == 1);
-}

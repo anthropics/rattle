@@ -28,32 +28,3 @@ from mathlib.Prelude.Base use refl, sym, Σ_coded, ℕ, ◌*◌, ◌+◌, ◌^�
 mod Finset where
   pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
   pub from mathlib.Data.Finset.Range.Finset use mem-range-succ_iff, range
-
-  pub mod Nat where
-    pub from mathlib.Algebra.BigOperators.NatAntidiagonal.Finset.Nat use
-        sum-antidiagonal-eq-sum-range-succ-mk
-
-pub mod Nat where
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-id
-  pub from mathlib.Data.Nat.Choose.Basic.Nat use choose, choose_symm
-
-pub mod Nat where
-  -- Vandermonde's identity
-  pub add-choose-eq :
-      (m n k : ℕ) → choose (m + n) k ≡ ∑∈ (antidiagonal k) λ ij. choose m ij.0 * choose n ij.1
-  add-choose-eq m n k =
-      sym (cast-id (choose (m + n) k))
-      ∙ sym (Polynomial.coeff-X-add-one-pow ℕ (m + n) k)
-      ∙ rw (pow-add {M = mathlib.Algebra.Polynomial.Basic.◌[X] ℕ}, Polynomial.coeff-mul)
-          (Finset.sum_congr refl λ x _.
-            rw (Polynomial.coeff-X-add-one-pow ℕ m x.0, Polynomial.coeff-X-add-one-pow ℕ n x.1,
-                cast-id, cast-id)
-              refl)
-
-  -- The sum of entries squared in a row of Pascal's triangle
-  pub sum-range-choose-sq :
-      (n : ℕ) → ∑∈ (Finset.range (n + 1)) (λ i. choose n i ^ₙ 2) ≡ choose (2 * n) n
-  sum-range-choose-sq n =
-      rw (two-mul n, add-choose-eq n n n,
-          Finset.Nat.sum-antidiagonal-eq-sum-range-succ-mk (λ ij. choose n ij.0 * choose n ij.1) n)
-        (Finset.sum_congr refl λ x hx. rw (sq, choose_symm (Finset.mem-range-succ_iff.0 hx)))

@@ -14,19 +14,3 @@ In a dear declaration a note `large solution` names what took long to write out:
 `antt print` binds the repeated calls of a very long term by `let`s of its own.
 
 **One shape blows up: a function that grows from step to step (a known fault).**
-A rule's result type holds a λ or a record literal over its implicit arguments, and a chain of steps leaves them out:
-
-```
-seq : {φ Φ : Tf} → Stmt φ → Stmt Φ → Stmt (λ Ψ. φ (Φ Ψ))   -- slow: antt writes each step's function out whole
-
-abbrev cmp : Tf → Tf → Tf   -- (a) name the composite in the rule's type, once for the library
-cmp φ Φ = λ Ψ. φ (Φ Ψ)
-seq : {φ Φ : Tf} → Stmt φ → Stmt Φ → Stmt (cmp φ Φ)
-```
-
-The cost is the square of the number of steps, but it doubles with each step whose rule names a found function or a continuation twice, as `λ x. f (f x)` or a branch does: 25 such statements of a `do` block pass 3 GB.
-By (a) it is linear (0.1 s at 1,600 steps), or the square if a `let` binds each step; in a monad, name the composite of its bind, `abbrev bindw v u = λ k s. v (λ a t. u a k t) s`: 500 binds then take under a second.
-At a limit a note names the rules of this shape that are called most and, for a short rule of the same file, the `abbrev` to write.
-(b) Or state a lemma for each branch, or for each ten steps, with its function written or named by an `abbrev`.
-No help: `let v : Tf = _` in the type's place, or a stated goal alone.
-Proofs that go backward, with the function solved from the goal, are not hit.

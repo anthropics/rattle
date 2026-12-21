@@ -27,31 +27,3 @@ fn for_each_alternative(pair: &mut (u8, u8)) {
     match pair {
         (it, other) | (other, it) if is_one(&it) && !is_one(&other) => *it = *other,
         _ => {}
-    }
-}
-
-fn in_array(all: &mut [u8; 2]) {
-    match all {
-        [.., last] if is_one(&last) => *last = 2,
-        _ => {}
-    }
-}
-
-fn main() {
-    assert!(by_method(Some(Box::new(1))) == Some(Box::new(2)));
-    assert!(by_method(Some(Box::new(5))) == Some(Box::new(5)));
-
-    let mut value = Some(1);
-    in_closure(&mut value);
-    assert!(value == Some(2));
-    in_closure(&mut value);
-    assert!(value == Some(3));
-
-    let mut pair = (7, 1);
-    for_each_alternative(&mut pair);
-    assert!(pair == (7, 7));
-
-    let mut all = [1, 1];
-    in_array(&mut all);
-    assert!(all == [1, 2]);
-}

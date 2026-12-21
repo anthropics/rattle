@@ -12,17 +12,3 @@ from std.Path use ap, ◌≡◌
 pub from_code-impl-Reader-parameters-parameter_doubles-doubles-requires :
     goal.from_code-impl-Reader-parameters-parameter_doubles-doubles-requires-goal
 from_code-impl-Reader-parameters-parameter_doubles-doubles-requires known =
-    let (tables, latest) = known.expect_parameters.ensures.same.0 in
-    rw (tables, latest, known.expect_parameters.ensures.exists.1) known.requires.inside.0.0
-
-pub from_code-impl-Reader-parameters-returns-clause-made :
-    goal.from_code-impl-Reader-parameters-returns-clause-made-goal
-from_code-impl-Reader-parameters-returns-clause-made known =
-    let looks = known.type_of-returned.ensures.exists.1.0 in
-    let count = rw looks at known.receive_parameters.ensures.count in
-    let all : length known.borrow-receive_parameters.new.arguments
-        ≡ known.args.self.old.code.parameter_count =
-      omega only
-        (count, known.expect_parameters.ensures.same.1, ap length known.requires.inside.1) in
-    rw known.end-self
-      (rw (known.shared_until-until.ensures.keeps, all) at known.keep_parameters.ensures.made)

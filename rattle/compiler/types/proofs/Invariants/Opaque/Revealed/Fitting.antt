@@ -21,25 +21,3 @@ abbrev pub opaque-revealed-fitting-fitted : goal.opaque-revealed-fitting-fitted-
 opaque-revealed-fitting-fitted = record {
   loop-open = λ now.
       loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ open-at. Unit;
-}
-
-abbrev pub opaque-revealed-fitting-impl-Open-a-at_bound :
-    goal.opaque-revealed-fitting-impl-Open-a-at_bound-given {0}
-opaque-revealed-fitting-impl-Open-a-at_bound = record { loop-pattern = λ now. Unit }
-
-abbrev pub opaque-revealed-fitting-may_take_a_part :
-    goal.opaque-revealed-fitting-may_take_a_part-given {0}
-opaque-revealed-fitting-may_take_a_part = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub opaque-revealed-fitting-open_part : goal.opaque-revealed-fitting-open_part-given {0}
-opaque-revealed-fitting-open_part = record { loop-ty = λ now. Unit }
-
-abbrev pub opaque-revealed-fitting-takes_a_part :
-    goal.opaque-revealed-fitting-takes_a_part-given {0}
-opaque-revealed-fitting-takes_a_part = record { loop-pending = λ now. Unit }

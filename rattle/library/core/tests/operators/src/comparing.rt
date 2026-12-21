@@ -33,37 +33,3 @@ fn clamped_signed(value: i32) -> i32
     value.clamp(0, 100)
 }
 
-fn clamped_float(value: f64) -> f64 {
-    value.clamp(0.0, 1.0)
-}
-
-fn within<T: Ord + Drop>(value: T, least: T, greatest: T) -> Option<T> {
-    if T::cmp(&least, &greatest).is_gt() { None } else { Some(value.clamp(least, greatest)) }
-}
-
-fn number_or_zero(value: f32) -> f32
-    ensures { specs.is_nan result ≡ false }
-{
-    if value.is_nan() { 0.0 } else { value }
-}
-
-fn at_most(first: u8, second: u8) -> (bool, bool)
-    requires { first < second }
-    ensures { result ≡ (true, false) }
-{
-    (first.cmp(&second).is_le(), first.cmp(&second).is_ge())
-}
-
-fn by_tens(first: u8, second: u8) -> (u8, u8)
-    requires { first / 10 ≡ second / 10 }
-    ensures { result ≡ (first, second) }
-{
-    (cmp::min_by_key(first, second, |it| *it / 10), cmp::max_by_key(first, second, |it| *it / 10))
-}
-
-fn reversed(first: u8, second: u8) -> (u8, u8)
-    requires { first < second }
-    ensures { result ≡ (second, first) }
-{
-    (cmp::min_by(first, second, |x, y| y.cmp(x)), cmp::max_by(first, second, |x, y| y.cmp(x)))
-}

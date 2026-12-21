@@ -27,32 +27,3 @@ passes-propagate-rvalues-impl-Knowledge-compute-returns-clause-same known =
 
 pub passes-propagate-rvalues-impl-Knowledge-compute-returns-clause-items :
     goal.passes-propagate-rvalues-impl-Knowledge-compute-returns-clause-items-goal
-passes-propagate-rvalues-impl-Knowledge-compute-returns-clause-items known =
-    elim known.after-match-rvalue.branch [
-      | inl way ↦ grind_qf
-      | inr (inl way) ↦ grind_qf
-      | inr (inr (inl way)) ↦ grind_qf
-      | inr (inr (inr (inl way))) ↦ grind_qf
-      | inr (inr (inr (inr (inl way)))) ↦ grind_qf
-      | inr (inr (inr (inr (inr (inl way))))) ↦ grind_qf
-      | inr (inr (inr (inr (inr (inr (inl way)))))) ↦ grind_qf
-      | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦ grind_qf
-      | inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))) ↦ grind_qf
-      | inr (inr (inr (inr (inr (inr (inr (inr (inr way)))))))) ↦ grind_qf
-    ]
-
-pub passes-propagate-rvalues-impl-Knowledge-compute-returns-clause-names :
-    goal.passes-propagate-rvalues-impl-Knowledge-compute-returns-clause-names-goal
-passes-propagate-rvalues-impl-Knowledge-compute-returns-clause-names known =
-    elim known.after-match-rvalue.branch [
-      | inl way ↦ grind_qf
-      | inr (inl way) ↦ grind_qf
-      | inr (inr (inl way)) ↦ grind_qf
-      | inr (inr (inr (inl way))) ↦ grind_qf
-      | inr (inr (inr (inr (inl way)))) ↦ grind_qf
-      | inr (inr (inr (inr (inr (inl way))))) ↦ grind_qf
-      | inr (inr (inr (inr (inr (inr (inl way)))))) ↦ grind_qf
-      | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦ grind_qf
-      | inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))) ↦ grind_qf
-      | inr (inr (inr (inr (inr (inr (inr (inr (inr way)))))))) ↦ grind_qf
-    ]

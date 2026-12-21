@@ -23,27 +23,3 @@ absurd2 = λ (i j : 𝕀). λ [ i = j ∧ (i = 0 ∧ j = 1) ]. []
 comm : (A : Type 0) (φ ψ : 𝔽) (u : [φ ∨ ψ] → A) → [ψ ∨ φ] → A
 comm = λ A (φ ψ : 𝔽) u. λ [ψ ∨ φ]. u *
 
-absorb : (A : Type 0) (φ ψ : 𝔽) (u : [φ] → A) → [φ ∨ (φ ∧ ψ)] → A
-absorb = λ A (φ ψ : 𝔽) u. λ [φ ∨ (φ ∧ ψ)]. u *
-
-distrib : (A : Type 0) (φ ψ χ : 𝔽) (u : [(φ ∨ ψ) ∧ χ] → A) → [(φ ∧ χ) ∨ (ψ ∧ χ)] → A
-distrib = λ A (φ ψ χ : 𝔽) u. λ [(φ ∧ χ) ∨ (ψ ∧ χ)]. u *
-
--- a cofibration-variable hypothesis instantiated: g (i = 0) * needs i = 0
-inst : (A : Type 0) (g : (φ : 𝔽) → [φ] → A) (i : 𝕀) → [i = 0] → A
-inst = λ A g (i : 𝕀). λ [i = 0]. g (i = 0) *
-
--- … and instantiated at a formula that the hypothesis entails, not syntactically equal
-inst2 : (A : Type 0) (g : (φ : 𝔽) → [φ] → A) (i j : 𝕀) → [i = 0 ∧ j = 1] → A
-inst2 = λ A g (i j : 𝕀). λ [i = 0 ∧ j = 1]. g (j = 1 ∧ (i = 0 ∨ i = j)) *
-
--- the top cofibration and 0 = 0
-topc : (A : Type 0) (u : [⊤] → A) → A
-topc = λ A u. u *
-refl0 : (A : Type 0) (u : [0 = 0] → A) → [⊤] → A
-refl0 = λ A u. λ [⊤]. u *
-
--- a split over a three-way disjunction with pairwise-agreeing overlaps (agreement up to computation:
--- on i=0 ∧ j=0 the faces are p @ j and p @ i, equal only after restricting)
-three : (A : Type 0) (a b : A) (p : Path A a b) (i j : 𝕀) → [ i = 0 ∨ j = 0 ∨ i = j ] → A
-three = λ A a b p (i j : 𝕀). λ [ i = 0 ∨ j = 0 ∨ i = j ]. [ i = 0 ↦ p @ j | j = 0 ↦ p @ i | i = j ↦ p @ i ]

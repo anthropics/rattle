@@ -6,10 +6,3 @@
 -- # Lemmas that translated proofs rest on: TermCongr
 
 from mathlib.Base.Prop use El, Ω
-
--- ### Congruence holes
-
-pub mod TermCongr where
-  -- For holding onto the hole's value along with the value of either the LHS or RHS of the hole.
-  abbrev pub c_hole {ℓ} : {α : Type ℓ} (val : α) {p : Ω} (pf : El p) → α
-  c_hole val pf = val

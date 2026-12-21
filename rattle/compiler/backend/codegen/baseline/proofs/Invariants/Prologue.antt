@@ -22,26 +22,3 @@ prologue-impl-Codegen-a-receive_all = record {
           emits : Emits now.args.self.old now.self.old λ plan. ForEach local-at (Receive plan);
           taken :
               (plan : Plan)
-              → Agrees plan now.args.self.old
-              → taken_from now.slots ≡ taken_by plan local-at;
-          tables : now.self.old.table ≡ now.args.self.old.table;
-          stack : now.slots.stack ≤ 2 * local-at;
-        };
-}
-
-abbrev pub prologue-impl-Codegen-a-set_up_all : goal.prologue-impl-Codegen-a-set_up_all-given {0}
-prologue-impl-Codegen-a-set_up_all = record {
-  loop-local = λ now.
-      loops.Ranged now.local-initial (λ at. now.local-initial ≤ now.local-end → at ≤ now.local-end)
-        now.local
-        λ local-at. record {
-          emits :
-              Emits now.args.self.old now.self.old
-                λ plan. ForEach local-at (SetUpWith plan now.parameters);
-          tables :
-              (plan : Plan)
-              → Agrees plan now.args.self.old
-              → AreFixed plan
-              → now.self.old.table ≡ now.args.self.old.table;
-        };
-}

@@ -33,37 +33,3 @@ impl Shape for Polygon {
         Polygon(self.0)
     }
 
-    #[total]
-    fn split(&mut self) -> Polygon {
-        self.0 /= 2;
-        Polygon(self.0)
-    }
-}
-
-#[total]
-fn sides_of<T: Shape>(shape: T) -> u8 {
-    shape.sides()
-}
-
-#[total]
-fn sides_of_twin(shape: &dyn Shape) -> u8
-    requires { CallsEnd this-call shape.now }
-{
-    sides_of(shape.twin().clone())
-}
-
-#[total]
-fn halve(shape: &mut dyn Shape)
-    requires { CallsEnd this-call shape.old }
-{
-    shape.split();
-}
-
-#[total]
-fn main() -> u8 {
-    let mut hexagon = Polygon(6);
-    halve(&mut hexagon);
-    sides_of_twin(&hexagon);
-    let shape: &dyn Shape = &hexagon;
-    shape.twin().sides()
-}

@@ -11,16 +11,3 @@ struct Group(u8x16);
 #[never_panics]
 fn matching(bytes: &[u8], byte: u8) -> u64
     requires { 16 ≤ length bytes.now }
-    ensures { (i : ℕ) → i < 16 → specs.test_bit result i ≡ specs.has_at bytes.now i byte }
-{
-    let group = u8x16::from_slice(bytes);
-    group.simd_eq(u8x16::splat(byte)).to_bitmask()
-}
-
-fn main() -> u8 {
-    let mut bytes = [0; 17];
-    bytes[1] = 7;
-    bytes[3] = 7;
-    bytes[16] = 7;
-    if matching(&bytes, 7) == 0b1010 { 10 } else { 1 }
-}

@@ -17,21 +17,3 @@ from std.List use List
 
 abbrev pub HasContext : Derivation → Needs → Type 0
 HasContext out context = Covers out.paths context × (context.lifetimes ≤ out.lifetimes)
-
-abbrev pub HasArrival : Derivation → (point_count step_count change_count : ℕ) → Arrival → Type 0
-HasArrival out point_count step_count change_count edge =
-    (edge.step < step_count)
-    × (edge.last_change < change_count)
-    × HasContext out edge.context
-    × (edge.point.field-0 < point_count)
-
--- What a derivation's steps name is in this body.
-abbrev pub IsAbout : Function → Derivation → Type 0
-IsAbout body it = IsOf body it.paths × AreSteps (points_of body) it.paths it.steps
-
-abbrev pub HasInsertion : ℕ → Insertion → Type 0
-HasInsertion step_count insertion = insertion.before < step_count
-
-mod _ (points : ℕ) (paths : PathCount) where
-  abbrev pub AreLate : List Insertion → Type 0
-  AreLate = All λ (it : Insertion). AreSteps points paths it.late

@@ -12,17 +12,3 @@ from Rattle.to_mid.specs.Lemmas.Building.Acting use performs_by_call
 from std.Path use ap
 
 pub intrinsic-atomic-swap-returns-clause-swaps :
-    goal.intrinsic-atomic-swap-returns-clause-swaps-goal
-intrinsic-atomic-swap-returns-clause-swaps known = λ order ty.
-    performs_by_call known.call_with_words.ensures.value _ _
-      λ _ _ number found to is_callee is_fresh _ _ _ values has_width.
-        swap_operates ty (size_of known.args.w) number to has_width order known.args.words.now found
-          values (ap (λ (callee : Callee). callee.action) is_callee) is_fresh
-
-pub intrinsic-atomic-swap-returns-clause-stores :
-    goal.intrinsic-atomic-swap-returns-clause-stores-goal
-intrinsic-atomic-swap-returns-clause-stores known = λ ty.
-    performs_by_call known.call_with_words.ensures.value _ _
-      λ _ _ number found to is_callee is_fresh _ _ _ values has_width.
-        ordered_store_operates ty (size_of known.args.w) number to has_width known.args.words.now
-          found values (ap (λ (callee : Callee). callee.action) is_callee) is_fresh

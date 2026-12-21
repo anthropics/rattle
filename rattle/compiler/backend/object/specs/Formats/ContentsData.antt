@@ -7,11 +7,3 @@ from Rattle.encoding.specs.Primitives use list_of
 from Rattle.object.specs.Formats.ContentsPointer use format as format_of_Pointer
 from Rattle.object.specs.Formats.Rope use format as format_of_Rope
 from Rattle.object.specs.Types.ContentsData use Data as Of-Data
-from std.List use [], ◌∷◌
-
-abbrev pub format : Format Of-Data
-format = do
-  bytes ← format_of_Rope
-  pointers ← list_of format_of_Pointer
-  align ← format_of_u64
-  return (record { bytes = bytes; pointers = pointers; align = align })

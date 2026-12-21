@@ -21,26 +21,3 @@ def _renamed(text):
     return text
 
 def _call_table_impl(rctx):
-    children = {}
-    for path in copy_model(rctx, Label(":model.lock")):
-        module = path.split("/", 3)[3]
-        rctx.file("src/" + module, _renamed(rctx.read("locked/" + path)), executable = False)
-        parent = "src"
-        for part in module.removesuffix(".antt").split("/"):
-            children.setdefault(parent, {})["pub mod %s\n" % part] = None
-            parent += "/" + part
-    for parent, lines in children.items():
-        if not rctx.path(parent + ".antt").exists:
-            rctx.file(parent + "/Lib.antt", "".join(lines.keys()), executable = False)
-    rctx.delete("locked")
-
-    # Under its usual name, antt would prefer it to the file that an editor reads.
-    project = json.decode(rctx.read(Label(":antt-project.json")))
-    project.pop("src")
-    rctx.file("project.json", json.encode(project), executable = False)
-    rctx.file("BUILD.bazel", """load("%s", "antt_library")
-
-antt_library(name = "table", folder = "%s", project = "project.json")
-""" % (Label("//bazel:antt.bzl"), Label(":model.lock").package), executable = False)
-
-call_table = repository_rule(implementation = _call_table_impl)

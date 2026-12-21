@@ -12,17 +12,3 @@ abbrev pub J_dep_refl {ℓ ℓ₁ ℓ''} :
         → Type ℓ'')
     → (d : P x (refl {ℓ} {A = A} {x = x}) b (refl {ℓ₁} {A = B x} {x = b}))
     → ◌≡◌ {ℓ''} {A = P x (refl {ℓ} {A = A} {x = x}) b (refl {ℓ₁} {A = B x} {x = b})}
-        (J_dep {ℓ, ℓ₁, ℓ''} {A = A} {B = B} {x = x} {b = b} P d {y = x}
-          (refl {ℓ} {A = A} {x = x})
-          {z = b}
-          (refl {ℓ₁} {A = B x} {x = b}))
-        d
-J_dep_refl {A = A} {B = B} {x = x} {b = b} P d =
-    ◌∙◌
-      (λ k.
-        J_refl {ℓ, ℓ₁ ⊔ ℓ''} {A = A} {x = x}
-          (λ y p. (z : B y) → (q : PathP {ℓ₁} (λ i. B (p i)) b z) → P y p z q)
-          (λ z q.
-            J {ℓ₁, ℓ''} {A = B x} {x = b} (λ z q. P x (refl {ℓ} {A = A} {x = x}) z q) d {y = z} q)
-          k b (refl {ℓ₁} {A = B x} {x = b}))
-      (J_refl {ℓ₁, ℓ''} {A = B x} {x = b} (λ z q. P x (refl {ℓ} {A = A} {x = x}) z q) d)

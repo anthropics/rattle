@@ -5,10 +5,3 @@
 -- (nothing here is compared with anything that would need its body). A change to double's body
 -- that keeps its type must leave this module reusable; a change to its type must not.
 from incr.Base use ℕ, one
-from incr.Defs use double
-
-abbrev apply : (ℕ → ℕ) → ℕ → ℕ
-apply f n = f n
-
-abbrev viaType : ℕ
-viaType = apply double one

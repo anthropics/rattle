@@ -33,37 +33,3 @@ pub still_has : (world : World) (old new : List ℕ) (trait : ℕ)
     → HasSupertraits world old trait
     → HasSupertraits world new trait
 still_has _ _ _ _ keeps has = record {
-  each = λ item index next found is_next.
-      let (at, there) = has.each item index next found is_next in (at, keeps.each at next there);
-}
-
--- A list that has the supertraits of all that it has also has all that these include.
-pub finds_included : (world : World) (found : List ℕ) (trait wanted : ℕ)
-    → ((index id : ℕ) → get_elem? found index ≡ Some id → HasSupertraits world found id)
-    → IsFound found trait
-    → Includes world trait wanted
-    → IsFound found wanted
-finds_included _ _ _ _ _ there Includes.itself = there
-finds_included world found trait wanted closed (at, there)
-      (Includes.by_supertrait item index has step rest) =
-    finds_included world found _ wanted closed ((closed at trait there).each item index _ has step)
-      rest
-
-pub still_found : (old new : List ℕ) (id : ℕ) → KeepsFound old new → IsFound old id → IsFound new id
-still_found _ _ id keeps (at, there) = (at, keeps.each at id there)
-
--- An entry of the longer list, at an index that the shorter one has, is the shorter one's.
-pub was_there : (old new : List ℕ) (index id : ℕ)
-    → KeepsFound old new
-    → index < length old
-    → get_elem? new index ≡ Some id
-    → get_elem? old index ≡ Some id
-was_there old new index id keeps inside there =
-    let before : get_elem? old index ≡ Some (get_or old index 0) = grind elements in
-    let after = keeps.each index _ before in grind_qf only (before, after, there)
-
-pub none_past : (world : World) (item : Header) (index : ℕ)
-    → length (parts_of item.kind) ≤ index
-    → supertrait_at world item index ≡ None
-none_past _ item index past =
-    let none : get_elem? (parts_of item.kind) index ≡ None = grind lookups in rw none refl

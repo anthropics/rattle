@@ -11,16 +11,3 @@ data ℕ : Type 0 where
 
 abbrev T : ℕ → Type 0
 T zero = ℕ
-T (suc n) = (a : ℕ) × ℕ
-
-data P : Type 0 where
-  mk : (n : ℕ) → T n → P
-
-abbrev pn : P → ℕ
-pn (mk n g) = n
-
-abbrev f : (p : P) → T (pn p) → ℕ → ℕ
-f (mk zero g) q zero = zero
-f (mk zero g) q (suc k) = zero
-f (mk (suc a) y) (u , v) zero = zero
-f (mk (suc a) y) (u , v) (suc k) = f (mk zero zero) zero k

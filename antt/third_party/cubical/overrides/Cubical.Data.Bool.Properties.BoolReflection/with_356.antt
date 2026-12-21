@@ -20,25 +20,3 @@ with_356 P (inspect false true p q) =
     subst {0, 0} {A = Bool} {x = false} {y = transport {0} {A = Bool} {B = Bool} P false}
       (λ b.
         ◌≡◌ {0} {A = Bool → Bool} (transport {0} {A = Bool} {B = Bool} P)
-          (transport {0} {A = Bool} {B = Bool} (⊕-Path b)))
-      (λ i. rev {A = Bool} (λ k. p k) i) (refl_lemma P p q)
-with_356 P (inspect true false p q) =
-    subst {0, 0} {A = Bool} {x = true} {y = transport {0} {A = Bool} {B = Bool} P false}
-      (λ b.
-        ◌≡◌ {0} {A = Bool → Bool} (transport {0} {A = Bool} {B = Bool} P)
-          (transport {0} {A = Bool} {B = Bool} (⊕-Path b)))
-      (λ i. rev {A = Bool} (λ k. p k) i) (not_lemma P p q)
-with_356 P (inspect false false p q) =
-    rec {0}
-      {A = ◌≡◌ {0} {A = Bool → Bool} (transport {0} {A = Bool} {B = Bool} P)
-        (◌⊕◌ (coe 0 1 (i. P i) false))}
-      (¬transport_not P false (
-        ◌∙◌ {0} {A = Bool} {x = transport {0} {A = Bool} {B = Bool} P true} {y = false}
-          {z = transport {0} {A = Bool} {B = Bool} P false} q (λ i. rev {A = Bool} (λ k. p k) i)))
-with_356 P (inspect true true p q) =
-    rec {0}
-      {A = ◌≡◌ {0} {A = Bool → Bool} (transport {0} {A = Bool} {B = Bool} P)
-        (◌⊕◌ (coe 0 1 (i. P i) false))}
-      (¬transport_not P false (
-        ◌∙◌ {0} {A = Bool} {x = transport {0} {A = Bool} {B = Bool} P true} {y = true}
-          {z = transport {0} {A = Bool} {B = Bool} P false} q (λ i. rev {A = Bool} (λ k. p k) i)))

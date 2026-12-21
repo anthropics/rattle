@@ -12,16 +12,3 @@ data Id (A : Type 0) (a : A) : A → Type 0 where
 
 infixl 6 ◌+◌
 ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
-
-abbrev mutual
-  f : ℕ → ℕ
-  f zero = unfold ◌+◌ in zero + zero
-  f (suc n) = g n
-  g : ℕ → ℕ
-  g zero = zero
-  g (suc n) = f n
-
-shut : Id ℕ (g (suc zero)) zero
-shut = refl

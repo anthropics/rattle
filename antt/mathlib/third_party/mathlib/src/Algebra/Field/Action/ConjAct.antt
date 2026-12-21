@@ -18,22 +18,3 @@ from mathlib.Algebra.GroupWithZero.Action.ConjAct use ConjAct-group_with_zero, C
 from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction
 from mathlib.Algebra.GroupWithZero.Defs use GroupWithZero-to_div_inv_monoid, mul-zero, zero-mul
 from mathlib.Algebra.Ring.Defs use
-    Distrib-left_distrib_class, Distrib-right_distrib_class, Ring-to_add_group_with_one,
-    Ring-to_semiring, add-mul, distrib_of_semiring, mul-add, mul_zero_class_of_semiring
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
-from mathlib.GroupTheory.GroupAction.ConjAct use ConjAct
-from mathlib.Prelude.Base use Coded, El-encodes, in_eq, law, Π_encodes, ≡_encodes
-pub mod ConjAct where
-  pub from mathlib.Algebra.GroupWithZero.Action.ConjAct.ConjAct use mul_action₀
-
-pub mod ConjAct where
-  instance abbrev pub distrib_mul_action₀ {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : DivisionRing K⦄ → DistribMulAction (ConjAct K) K
-  distrib_mul_action₀ {K} = record {
-    to_mul_action = mul_action₀;
-    smul_zero' = unfold law in λ _. in_eq (simp (mul-zero {M₀ = K} _, zero-mul {M₀ = K} _));
-    smul_add' = unfold law in λ _ _ _. in_eq (simp (mul-add {R = K}, add-mul {R = K}));
-  }
-
-pub from ConjAct use distrib_mul_action₀ as ConjAct-distrib_mul_action₀

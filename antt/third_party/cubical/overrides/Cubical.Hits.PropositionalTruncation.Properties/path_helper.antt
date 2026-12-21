@@ -17,21 +17,3 @@ abbrev pub path_helper {ℓ ℓ₁} :
     → (f' : (a : A) → B (∣◌∣₁ a))
     → (f_coh : (x : A) → (y : A) → PathP {ℓ₁} (λ i. B (squash₁ (∣◌∣₁ x) (∣◌∣₁ y) i)) (f' x) (f' y))
     → (f_coh_coh : (x : A)
-        → (y : A) → (z : A)
-        → SquareP {ℓ₁}
-            (λ i j. B (squash₁ (∣◌∣₁ x) (squash₁ (∣◌∣₁ y) (∣◌∣₁ z) i) j))
-            {a₀₀ = f' x}
-            {a₀₁ = f' y}
-            (f_coh x y)
-            {a₁₀ = f' x}
-            {a₁₁ = f' z}
-            (f_coh x z)
-            (refl {ℓ₁} {A = B (∣◌∣₁ x)} {x = f' x})
-            (f_coh y z))
-    → (t : ∥◌∥₁ {ℓ} A) → (u : ∥◌∥₁ {ℓ} A)
-    → PathP {ℓ₁}
-        (λ i. B (squash₁ t u i))
-        (elim→Gpd {ℓ, ℓ₁} {A = A} B B_gpd f' f_coh f_coh_coh t)
-        (elim→Gpd {ℓ, ℓ₁} {A = A} B B_gpd f' f_coh f_coh_coh u)
-path_helper {A = A} B B_gpd f' f_coh f_coh_coh t u =
-    λ i. elim→Gpd {ℓ, ℓ₁} {A = A} B B_gpd f' f_coh f_coh_coh (squash₁ t u i)

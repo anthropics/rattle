@@ -25,30 +25,3 @@ read_below_eight _ register = read_field (
       (λ it. ofNat 3 (register.number.value it))
       λ it before valid can_read is_few.
         grind_qf only (is_few, (register.is_register it before valid can_read).0))
-
-pub read_mask_reg : Reader Field.maskOrTileReg
-unfolding reg_number Field.maskOrTileReg Field.belowEight DecodeM.mayRejectUnless
-read_mask_reg = read_field (
-    refined reg_number.number _ (λ it. leb it.reg_limit 8) (λ it. ofNat 3 it.fields.reg)
-      λ it before valid can_read is_few.
-        grind_qf only (is_few, (reg_number.is_register it before valid can_read).0))
-
-low_rm_number : RegisterReader (Field.registerOnly (◌>>=◌ DecodeM.modrm λ byte. pure (rmOf byte)))
-unfolding mode_field Field.registerOnly
-low_rm_number = record {
-  number =
-      refined mode_field _ (is_register_below 8) (λ it. number_of it.fields.operand)
-        λ _ _ valid _ is_register. grind_qf only (is_register, valid.operand);
-  limit = λ it. it.operand_limit;
-  is_low = λ _. false;
-  is_register = λ _ _ valid can_read. grind_qf only (can_read, valid.operand);
-}
-
-pub read_mask_rm : Reader Field.maskRm
-unfolding Field.maskRm
-read_mask_rm = read_bind _ _ (read_below_eight _ low_rm_number) λ _. read_pure _
-
--- With this unfolded, these readers run.
-unfoldable pub mask_readers : Unit {0}
-unfolding read_below_eight read_mask_reg low_rm_number read_mask_rm
-mask_readers = tt

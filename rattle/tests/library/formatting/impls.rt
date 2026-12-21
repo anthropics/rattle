@@ -28,32 +28,3 @@ impl fmt::Display for Shape {
                 writeln!(f, "line")
             }
         }
-    }
-}
-
-fn describe<T: fmt::Display>(value: &T) -> String {
-    format!("<{value:>7}>")
-}
-
-fn derived(line: &Shape) {
-    println!("{:?} {:?} {:?}", Unit, Pair(1u8, "a"), (Shape::Empty,));
-    println!("{line:?}\n{:#?}", Some(line));
-}
-
-fn written() -> Result<String, fmt::Error> {
-    let mut text = describe(&Shape::Empty);
-    write!(text, " {}", Shape::Circle(2).to_string())?;
-    Ok(text)
-}
-
-fn main() {
-    let mut steps = Vec::new();
-    steps.push(3);
-    let line = Shape::Line { from: (1, -2), steps };
-    print!("{line}");
-    derived(&line);
-    println!("{:?}", written());
-
-    assert!(matches!(line, Shape::Line { .. }));
-    assert_eq!(1 + 1, 2, "it is {}", "wrong");
-}

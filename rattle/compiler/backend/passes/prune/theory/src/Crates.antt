@@ -15,19 +15,3 @@ from std.List use List
 from std.Path use ◌≡◌
 
 abbrev pub only : {X : Type 0} → (Name → Bool) → List (ℕ × X) → List (ℕ × X)
-only {X} keeps = without λ (item : ℕ × X). not (keeps item.0)
-
-abbrev pub filtered : (keeps : Name → Bool) → CrateCode → CrateCode
-filtered keeps code = record code {
-  types = only keeps code.types;
-  impls = only keeps code.impls;
-  functions = only keeps code.functions;
-  thread_locals = only keeps code.thread_locals;
-}
-
--- It keeps what `main` reaches, as it was, and nothing else.
-pub record KeepsReached (program : Program) (main : FunctionId) (old new : CrateCode) : Type 0 where
-  pub keeps : Name → Bool
-  pub all_reached : (id : Name) → Reaches program main id → keeps id ≡ true
-  pub only_reached : (id : Name) → keeps id ≡ true → Reaches program main id
-  pub is_filtered : new ≡ filtered keeps old

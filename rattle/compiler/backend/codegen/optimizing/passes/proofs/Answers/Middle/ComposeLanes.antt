@@ -16,20 +16,3 @@ middle-compose_lanes-loop-spare-init known = record {
   holds = (known.requires.0, known.requires.1, ⊑_refl _);
 }
 
-pub middle-compose_lanes-returns-then-not-compose_once-clause-refines :
-    goal.middle-compose_lanes-returns-then-not-compose_once-clause-refines-goal
-middle-compose_lanes-returns-then-not-compose_once-clause-refines known =
-    let spare-loop = known.loop-spare.invariant in
-    let spare-holds = spare-loop.holds in
-    rw known.end-function (⊑_trans _ _ _ spare-holds.2 known.compose_once.ensures.refines)
-
-pub middle-compose_lanes-loop-spare-preserved : goal.middle-compose_lanes-loop-spare-preserved-goal
-middle-compose_lanes-loop-spare-preserved known =
-    let spare-loop = known.loop-spare.invariant in
-    let spare-holds = spare-loop.holds in
-    loops.ranged_at (known.loop-spare.for-counter + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds = (known.compose_once.ensures.sized.0, known.compose_once.ensures.sized.1,
-          ⊑_trans _ _ _ spare-holds.2 known.compose_once.ensures.refines);
-    })

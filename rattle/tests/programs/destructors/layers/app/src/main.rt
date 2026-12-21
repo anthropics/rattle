@@ -17,22 +17,3 @@ fn drops() {
 }
 
 fn counts() -> u8 {
-    mid::number_of(&mid::ticket())
-}
-
-async fn awaits() -> u8 {
-    mid::eventually().await
-}
-
-fn main() -> u8 {
-    std::thread::join(
-        || {
-            HELD.replace(Ticket(2));
-            drops();
-            counts()
-        },
-        || counts(),
-    );
-    std::mem::forget(awaits());
-    0
-}

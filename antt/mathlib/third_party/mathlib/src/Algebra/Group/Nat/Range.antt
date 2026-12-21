@@ -26,30 +26,3 @@ from mathlib.Prelude.Basic use
     Disjoint, Embedding-fun_like-coe, Finset, Finset-order_bot, Finset-partial_order,
     Finset-set_like, Nat-decidable_eq, SetLike-has_membership
 from mathlib.Solve.Omega use nat_arith
-pub mod Finset where
-  pub from mathlib.Data.Finset.Defs.Finset use val_inj
-  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-left
-  pub from mathlib.Data.Finset.Image.Finset use mem-map
-  pub from mathlib.Data.Finset.Lattice.Basic.Finset use union-val
-  pub from mathlib.Data.Finset.Range.Finset use mem-range
-  unfoldable pub from mathlib.Data.Finset.Image.Finset use map
-  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
-
-pub mod Finset where
-  pub Disjoint-range-add_left_embedding :
-      (a : ℕ) (s : Finset ℕ) → Disjoint (range a) (map (add_left_embedding a) s)
-  Disjoint-range-add_left_embedding a s = Disjoint-left.1 λ x hx hy. obtain (mem-map.0 hy) λ l p.
-      let hlt : x < a = mem-range.0 hx in
-      let e : a + l ≡ x = rw (add_left_embedding_apply a l) at p.1 in omega nat_arith
-
-  pub Disjoint-range-add_right_embedding :
-      (a : ℕ) (s : Finset ℕ) → Disjoint (range a) (map (add_right_embedding a) s)
-  Disjoint-range-add_right_embedding a s =
-      subst (λ e. Disjoint (range a) (map e s)) (add_left_embedding-eq-add_right_embedding a)
-        (Disjoint-range-add_left_embedding a s)
-
-  pub range-add : (a b : ℕ) → range (a + b) ≡ range a ∪ map (add_left_embedding a) (range b)
-  unfolding map range
-  range-add a b =
-      let e : ⟦ add_left_embedding a ⟧ ≡ (λ x. a + x) = fun_ext (add_left_embedding_apply a) in
-      val_inj.0 (rw (union-val, e) (Multiset.range-add-eq-union a b))

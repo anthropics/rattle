@@ -20,25 +20,3 @@ fn aligned() {
         println!("{:?} {:?} {:?}", lengths::<u8, u64>(bytes), lengths::<u8, [u16; 3]>(bytes), lengths::<u8, ()>(bytes));
     }
 
-    let triples = block.0[1..].as_chunks::<3>().0;
-    println!("{:?} {:?}", lengths::<[u8; 3], u32>(triples), lengths::<[u8; 3], u8>(triples));
-    println!("{:?} {:x?}", lengths::<(), u8>(&[(); 3]), unsafe { block.0[3..11].align_to::<u32>() });
-
-    let (before, middle, after) = unsafe { block.0[2..14].align_to_mut::<u32>() };
-    (before[1], middle[1], after[0]) = (100, 0, 101);
-    println!("{:?}", &block.0[..16]);
-}
-
-fn main() {
-    aligned();
-
-    let mut numbers = [1, 2, 3];
-    let (front, rest) = unsafe { numbers.split_at_mut_unchecked(1) };
-    rest[1] += front[0];
-    println!("{:?}", unsafe { numbers.split_at_unchecked(2) });
-
-    let mut text = String::from("ab");
-    unsafe { text.as_mut_vec() }.extend("é".bytes());
-    println!("{text} {:?}", unsafe { CString::from_vec_unchecked(b"name".to_vec()) }.as_bytes_with_nul());
-    println!("{}", unsafe { Err::<u8, char>('e').unwrap_err_unchecked() });
-}

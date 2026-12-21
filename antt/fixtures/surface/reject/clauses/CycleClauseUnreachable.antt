@@ -7,12 +7,3 @@
 -- written at a conflicting case (matches §7.4, §4.8).
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-data R2 : ℕ → ℕ → Type 0 where
-  step : (n : ℕ) → R2 n (suc n)
-  base : R2 zero zero
-
-abbrev bad : (n : ℕ) → R2 n n → ℕ
-bad n base = n
-bad n (step m) = λ e₂ e₃. m

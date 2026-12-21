@@ -13,17 +13,3 @@ rattle_library(
     errors_test(
         name = name + "_test",
         size = "small",
-        src = name + ".rs",
-        expected = name + ".stderr",
-        deps = [
-            ":shapes",
-            "//library/core",
-            "//library/std",
-        ],
-    )
-    for name in [
-        "bare",
-        "headers",
-        "misuses",
-    ]
-]

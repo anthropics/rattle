@@ -32,36 +32,3 @@ from mathlib.Topology.MetricSpace.Pseudo.Constructions use NnReal-pseudo_metric_
 from mathlib.Topology.MetricSpace.Pseudo.Defs use
     PseudoMetricSpace-to_bornology, PseudoMetricSpace-to_uniform_space, Real-pseudo_metric_space
 use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
-from mathlib.Topology.MetricSpace.Pseudo.Lemmas use Real-order_topology
-from mathlib.Topology.Order.Basic use OrderTopology, order_topology_of_ord_connected
-from mathlib.Topology.Order.Bornology use IsOrderBornology
-from mathlib.Topology.Order.Compact use ConditionallyCompleteLinearOrder-to_compact_icc_space
-from mathlib.Topology.UniformSpace.Defs use UniformSpace-to_topological_space
-pub mod NnReal where
-  pub from mathlib.Topology.MetricSpace.Pseudo.Constructions.NnReal use closed_ball-zero-eq-Icc
-pub mod Real where
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use closed_ball-eq-Icc
-
-pub mod Real where
-  instance pub is_order_bornology : IsOrderBornology ℝ
-  is_order_bornology =
-      IsOrderBornology.of_is_compact_icc 𝟘
-        (λ r. rw (closed_ball-eq-Icc {x = 𝟘} {r = r}) BddBelow.icc)
-        λ r. rw (closed_ball-eq-Icc {x = 𝟘} {r = r}) BddAbove.icc
-
-pub from Real use is_order_bornology as Real-is_order_bornology
-
-pub mod NnReal where
-  instance pub order_topology : OrderTopology ℝ≥0
-  unfolding NnReal Set Set.Ici ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-  order_topology = order_topology_of_ord_connected
-
-  instance pub is_order_bornology : IsOrderBornology ℝ≥0
-  is_order_bornology =
-      IsOrderBornology.of_is_compact_icc 𝟘 (λ r. OrderBot.bdd_below _)
-        λ r.
-          or_elim (le-or-gt 𝟘 r) (λ hr. rw (closed_ball-zero-eq-Icc hr) BddAbove.icc)
-            λ hr. rw (Metric.closed_ball_of_neg hr) BddAbove.empty
-
-pub from NnReal use
-    order_topology as NnReal-order_topology, is_order_bornology as NnReal-is_order_bornology

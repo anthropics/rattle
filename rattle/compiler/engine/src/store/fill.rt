@@ -31,35 +31,3 @@ impl<R: Rules> Store<R> {
     /// Carries an old value over to this revision, with what its query has just read.
     pub(crate) fn keep_value(&mut self, slot: SlotId, log: ReadLog)
         requires exists { HasSlot self.old slot }
-        requires stale { value_at self.old slot ≡ None }
-        requires can_keep { CanKeep R-Rules.computes self.old slot log }
-        ensures grows { Grows self.old self.new }
-        ensures only { ChangesOnly self.old slot self.new }
-    {
-        let verified_at = self.entries.revision();
-        let mut memo = self.entries.replace(slot, None).unwrap();
-        memo.origin = Origin::Query { verified_at, log };
-        self.entries.replace(slot, Some(memo));
-    }
-
-    pub(crate) fn store_value(&mut self, slot: SlotId, value: Boxed<R::Value>, log: ReadLog)
-        requires exists { HasSlot self.old slot }
-        requires stale { value_at self.old slot ≡ None }
-        requires computed { IsComputed R-Rules.computes self.old slot value log }
-        requires named { MayHold R-Rules.names self.old slot value }
-        ensures grows { Grows self.old self.new }
-        ensures only { ChangesOnly self.old slot self.new }
-    {
-        let now = self.entries.revision();
-        let origin = Origin::Query {
-            verified_at: now,
-            log,
-        };
-        let memo = Memo {
-            value,
-            changed_at: now,
-            origin,
-        };
-        self.entries.replace(slot, Some(memo));
-    }
-}

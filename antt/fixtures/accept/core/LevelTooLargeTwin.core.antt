@@ -5,9 +5,3 @@
 -- value one higher, never written. Instantiating a polymorphic definition at the maximum is fine.
 up {α} : Type (α + 1)
 up = Type α
-
-atMax : Type 16777216
-atMax = up {16777215}
-
-useMax : (A : Type 16777216) → A → A
-useMax = λ A x. x

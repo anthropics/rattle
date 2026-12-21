@@ -12,17 +12,3 @@ from Rattle.resolve.specs.Scopes use Stays
 from Rattle.resolve.specs.Steps.Written use HasSameTerms
 
 abbrev pub scope-family-arguments-impl-FamilyArguments-a-complete :
-    scope-family-arguments-impl-FamilyArguments-a-complete-given {0}
-scope-family-arguments-impl-FamilyArguments-a-complete = record {
-  loop-self = λ now.
-      loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ self-at. HasSameTerms now.self-initial.old now.self.old;
-}
-
-abbrev pub scope-family-arguments-impl-Scope-a-take_family_type :
-    scope-family-arguments-impl-Scope-a-take_family_type-given {0}
-scope-family-arguments-impl-Scope-a-take_family_type = record {
-  loop-family = λ now.
-      Stays now.self-initial.old now.self.old × HasSameTerms now.family-initial.old now.family.old;
-}

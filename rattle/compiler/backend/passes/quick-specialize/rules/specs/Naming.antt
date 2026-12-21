@@ -14,19 +14,3 @@ from std.Path use ◌≡◌
 
 abbrev pub only : (named : ℕ → Bool) → Reading → Reading
 only named reading = record reading {
-  name = λ term. cond (named term) (reading.name term) (some by_itself);
-}
-
-abbrev pub calls_term : (term : ℕ) → Op → (callee : ℕ) → Bool
-calls_term term Op.call callee = eqb callee term
-calls_term _ _ _ = false
-
-abbrev pub is_called : Listing → (term : ℕ) → Bool
-is_called listing term = any (λ (it : Instruction). calls_term term it.op it.c) listing
-
-abbrev pub NamesAmong : (named : ℕ → Bool) → Reading → Instances → Type 0
-NamesAmong named reading instances =
-    (term id : ℕ)
-    → named term ≡ true
-    → reading.name term ≡ some (by_instance id)
-    → instances id ≡ reading.callee term

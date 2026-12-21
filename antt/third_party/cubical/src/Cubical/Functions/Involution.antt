@@ -24,29 +24,3 @@ invol_iso {A = A} f invol = record {
 }
   where
     self_fun : A → A
-    self_fun = f
-
-    self_inv : A → A
-    self_inv = f
-
-    self_right_inv : Section {A = A} {B = A} self_fun self_inv
-    self_right_inv = invol
-
-    self_left_inv : Retract {A = A} {B = A} self_fun self_inv
-    self_left_inv = invol
-
--- @generated invol_IsEquiv
-unfoldable pub invol_IsEquiv :
-    {A : Type ℓ} {f : A → A} (invol : IsInvolution {A = A} f) → IsEquiv {A = A} {B = A} f
-unfolding invol_iso Iso-to_IsEquiv
-invol_IsEquiv {A = A} {f = f} invol = Iso-to_IsEquiv {A = A} {B = A} (invol_iso {A = A} f invol)
-
--- @generated invol_equiv
-unfoldable pub invol_equiv : (A : Type ℓ) (f : A → A) (invol : IsInvolution {A = A} f) → ◌≃◌ A A
-invol_equiv A f invol = (f, invol_IsEquiv {A = A} {f = f} invol)
-
--- @generated invol_path
-unfoldable pub invol_path :
-    {A : Type ℓ} (f : A → A) (invol : IsInvolution {A = A} f) → ◌≡◌ {A = Type ℓ} A A
-unfolding invol_equiv
-invol_path {A = A} f invol = ua {A = A} {B = A} (invol_equiv A f invol)

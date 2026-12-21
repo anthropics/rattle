@@ -30,35 +30,3 @@ mod _ {old : Program} {fixed : Fixed} {position : ℕ} {v : View} (at : Facing o
   by_step (gets_apart kind used life) = Naming.gets_apart at way kind used life
   by_step (drops_set kind unwanted) = Dropping.drops_set at way kind unwanted
   by_step (sets_any kind is_wanted any) = Naming.sets_any at way kind is_wanted any
-  by_step (sets kind is_wanted some_value life) =
-      Naming.sets_value at way kind is_wanted some_value life
-  by_step (stops kind) = Marking.stops at kind
-  by_step (binds kind) = Marking.binds at way kind
-  by_step (enters kind) = Dropping.enters at way kind
-  by_step (cuts_off kind lost) = Marking.cuts_off at way kind lost
-  by_step (jumps kind found _) = Marking.leaps_on at way kind found
-  by_step (drops_jump kind found same) = Dropping.drops_jump at way kind found same
-  by_step (drops_branch kind needless) = Dropping.drops_branch at way kind needless
-  by_step (turns parts can life) = Branching.turns at way parts can life
-  by_step (branches parts life) = Branching.branches at way parts life
-  by_step (notes kind used life) = Noting.notes at way kind used life
-
-pub stays_midway : {old : Program} {fixed : Fixed} (position : ℕ) (v w : View)
-    → IsGiven old fixed
-    → (0 < position) × (position < fixed.count)
-    → IsMidway old fixed (suc position) v
-    → Step fixed position (v.ops position) v w
-    → IsMidway old fixed position w
-stays_midway {fixed = fixed} position v w given place was step =
-    by_step
-      (record {
-        given = given;
-        place = place;
-        trace = was.trace;
-        course = was.on_course;
-        variables = was.variables;
-        values = was.values;
-        lists = was.lists;
-      })
-      was.has_way
-      (subst (λ op. Step fixed position op v w) (was.on_course.untouched position (inl omega)) step)

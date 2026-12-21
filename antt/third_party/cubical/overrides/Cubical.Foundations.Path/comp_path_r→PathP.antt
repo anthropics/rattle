@@ -14,18 +14,3 @@ abbrev pub comp_path_r→PathP {ℓ} :
     → (x : ◌≡◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} a b} r (
         ◌∙◌ {ℓ} {A = A} {x = a} {y = c} {z = b} p
           (◌∙◌ {ℓ} {A = A} {x = c} {y = d} {z = b} s (sym {ℓ} {A = A} {x = b} {y = d} q))))
-    → PathP {ℓ} (λ i. ◌≡◌ {ℓ} {A = A} (p i) (q i)) r s
-comp_path_r→PathP {A = A} {a = a} {b = b} c d {p = p} {q = q} {r = r} {s = s} x =
-    coe 1 0 (k. PathP≡double_comp_pathʳ {ℓ} {A = A} {w = a} {x = b} {y = c} {z = d} p r s q k) (
-      ◌∙◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} a b} {x = r}
-        {y = ◌∙◌ {ℓ} {A = A} {x = a} {y = c} {z = b} p
-          (◌∙◌ {ℓ} {A = A} {x = c} {y = d} {z = b} s (sym {ℓ} {A = A} {x = b} {y = d} q))}
-        {z = ◌∙∙◌∙∙◌ {ℓ} {A = A} {x = a} {y = c} {z = d} {w = b} p s
-          (sym {ℓ} {A = A} {x = b} {y = d} q)}
-        x
-        (λ i.
-          rev {A = ◌≡◌ {ℓ} {A = A} a b}
-            (λ n.
-              double_comp_path_elim' {ℓ} {A = A} {w = a} {x = c} {y = d} {z = b} p s
-                (sym {ℓ} {A = A} {x = b} {y = d} q) n)
-            i))

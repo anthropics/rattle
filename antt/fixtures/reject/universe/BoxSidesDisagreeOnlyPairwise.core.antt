@@ -12,17 +12,3 @@ data Bool : Type 0 where
   true  : Bool
   false : Bool
 
-K : Bool → Bool
-K = λ _. true
-IsEquivK : Type 0
-IsEquivK = (b : Bool) → IsContr {0} (Fiber {0} Bool Bool K b)
-kEquiv : IsEquivK → Equiv {0} Bool Bool
-kEquiv = λ c. record { 0 = K; 1 = c }
-uaK : IsEquivK → Path (Type 0) Bool Bool
-uaK = λ c. ⟨x⟩ V x Bool Bool (kEquiv c)
-
-FK2 : IsEquivK → 𝕀 → 𝕀 → Type 0
-FK2 = λ c (j k : 𝕀). hcom 1 0 (Type 0) [j = 0 ↦ z. uaK c @ z | k = 0 ↦ z. uaK c @ z] Bool
-
-sidesDisagree : (c : IsEquivK) (j k : 𝕀) → FK2 c j k
-sidesDisagree = λ c (j k : 𝕀). box 1 0 Bool [j = 0 ↦ (z. uaK c @ z) true | k = 0 ↦ (z. uaK c @ z) false] true

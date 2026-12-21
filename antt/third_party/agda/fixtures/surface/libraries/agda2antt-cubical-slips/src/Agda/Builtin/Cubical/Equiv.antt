@@ -10,14 +10,3 @@ abbrev pub Helpers-fiber {ℓ ℓ'} : {A : Type ℓ} → {B : Type ℓ'} → (f 
 Helpers-fiber = Agda⋅Builtin⋅Cubical⋅HCompU.Helpers-fiber
 
 -- @generated Helpers-isContr
-abbrev pub Helpers-isContr {ℓ} : (x : Type ℓ) → Type ℓ
-Helpers-isContr = Agda⋅Builtin⋅Cubical⋅HCompU.Helpers-isContr
-
--- @generated isEquiv
-pub record isEquiv {ℓ ℓ'} {A : Type ℓ} {B : Type ℓ'} (f : A → B) : Type (ℓ ⊔ ℓ') where
-  pub equiv-proof : (y : B) → Helpers-isContr {ℓ ⊔ ℓ'} (Helpers-fiber {ℓ, ℓ'} {A = A} {B = B} f y)
-
--- @generated ◌≃◌
-abbrev pub ◌≃◌ {ℓ ℓ'} : (A : Type ℓ) → (B : Type ℓ') → Type (ℓ ⊔ ℓ')
-◌≃◌ A B = (x : A → B) × isEquiv {ℓ, ℓ'} {A = A} {B = B} x
-

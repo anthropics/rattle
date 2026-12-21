@@ -6,10 +6,3 @@
 use bounds::{Limit, Small};
 
 #[inline(never)]
-fn above<T: Limit>(by: u8) -> u8 {
-    T::MOST.wrapping_add(by)
-}
-
-fn main() -> u8 {
-    above::<Small>(2)
-}

@@ -10,15 +10,3 @@
 --   The pinned normal form counts a three-element list.
 data ℕ : Type 0 where
   zero : ℕ
-  suc  : ℕ → ℕ
-
-infixr 5 ◌∷◌
-data List {ℓ} (A : Type ℓ) : Type ℓ where       -- {ℓ}: level parameters, right after the name (§2.2)
-  []  : List A
-  ◌∷◌ : A → List A → List A
-
-abbrev length {ℓ} : {A : Type ℓ} → List A → ℕ
-length = elim [ [] ↦ zero | _ ∷ (_ → n) ↦ suc n ]          -- a hypothesis for an unnamed field
-
-abbrev three : ℕ
-three = length (zero ∷ zero ∷ zero ∷ [])

@@ -13,17 +13,3 @@ closures-inferred-impl-Uses-add_statements = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index λ index-at. Unit;
-}
-
-abbrev pub closures-inferred-impl-Uses-add_witnesses :
-    goal.closures-inferred-impl-Uses-add_witnesses-given {0}
-closures-inferred-impl-Uses-add_witnesses = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. Unit;
-}
-
-abbrev pub closures-inferred-impl-Uses-outermost_in :
-    goal.closures-inferred-impl-Uses-outermost_in-given {0}
-closures-inferred-impl-Uses-outermost_in = record { loop-pending = λ now. Unit }

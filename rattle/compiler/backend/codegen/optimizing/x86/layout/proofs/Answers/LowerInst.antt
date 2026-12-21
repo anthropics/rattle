@@ -14,18 +14,3 @@ pub lower_inst-call-returns : goal.lower_inst-call-returns-goal
 lower_inst-call-returns known = elim known.if-takes_pointer.branch [
   | inl way ↦
       let cleared : Cleared known.args.out.old known.if-not-is_clean.out =
-        elim known.if-not-is_clean.branch [
-          | inl w ↦ rw w.out-is w.clear_upper.ensures.value.0
-          | inr w ↦ inl w.out-is
-        ] in
-      ((known.if-not-is_clean.out, cleared, bridge.yes, way.push.ensures.value.0),
-        way.push.ensures.value.1)
-  | inr way ↦
-      let cleared : Cleared known.args.out.old known.if-not-is_clean.out =
-        elim known.if-not-is_clean.branch [
-          | inl w ↦ rw w.out-is w.clear_upper.ensures.value.0
-          | inr w ↦ inl w.out-is
-        ] in
-      ((known.if-not-is_clean.out, cleared, bridge.no, way.push-else-takes_pointer.ensures.value.0),
-        way.push-else-takes_pointer.ensures.value.1)
-]

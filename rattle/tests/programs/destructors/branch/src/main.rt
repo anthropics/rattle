@@ -32,36 +32,3 @@ impl Drop for Quiet {
 
 struct Small {
     value: u8,
-    ghost is_small: { value < 10 },
-}
-
-impl Drop for Small {
-    fn drop(&mut self)
-        total_if { AreAlive [] this-call }
-    {
-        if self.value >= 10 {
-            COUNT.replace(2);
-        }
-    }
-}
-
-thread_local! {
-    static QUIET: Quiet = Quiet;
-
-    static SMALL: Small = Small { value: 0 };
-
-    #[uses(QUIET, SMALL)]
-    static COUNT: u8 = 0;
-}
-
-fn work() -> u8 {
-    QUIET.replace(Quiet);
-    SMALL.replace(Small { value: 9 });
-    count_if(true);
-    COUNT.replace(0)
-}
-
-fn main() -> u8 {
-    let (there, here) = thread::join(|| work(), || work());
-    if there == 1 && here == 1 { 0 } else { 1 }
-}

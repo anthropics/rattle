@@ -15,19 +15,3 @@ unsafe impl Owns for Token {
     ghost definition = { specs.owns_nothing };
 }
 
-#[derive(Drop)]
-pub struct Holder {
-    token: Token,
-}
-
-impl Model for Holder {
-    ghost Value = { ℕ };
-    ghost Holder = { λ token. token };
-}
-
-pub fn open(holder: Holder) -> Token
-    ensures { result ≡ holder }
-{
-    let Holder { token } = holder;
-    token
-}

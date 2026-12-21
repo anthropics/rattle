@@ -5,10 +5,3 @@
 How to read them: `README.md`.
 
 ## `LeftOut`
-
-A constructor for which an `elim … as` writes no case.
-
-| Field | Type | What it is |
-|---|---|---|
-| `constructor` | `NamedItem` | the constructor |
-| `case` | `Skeleton` | the case to write: its pattern |

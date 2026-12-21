@@ -16,21 +16,3 @@ fn main() -> u8 {
         words.push(count);
         if count < BOXES {
             boxes.push(Box::new(count));
-        }
-        count = count.wrapping_add(1);
-    }
-
-    while let Some(word) = words.pop() {
-        count = count.wrapping_sub(1);
-        if word != count {
-            return 1;
-        }
-        if count < BOXES {
-            let Some(boxed) = boxes.pop() else { return 2 };
-            if *boxed != count {
-                return 3;
-            }
-        }
-    }
-    if count == 0 { 0 } else { 4 }
-}

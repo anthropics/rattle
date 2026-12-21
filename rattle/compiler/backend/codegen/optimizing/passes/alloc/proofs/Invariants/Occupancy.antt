@@ -31,35 +31,3 @@ occupancy-impl-Occupancy-copy = record {
       loops.Ranged now.p-initial (λ at. now.p-initial ≤ now.p-end → at ≤ now.p-end) now.p
         λ p-at. Unit {0};
   loop-p-2 = λ now.
-      loops.Ranged now.p-initial (λ at. now.p-initial ≤ now.p-end → at ≤ now.p-end) now.p
-        λ p-2-at. Unit {0};
-}
-
-abbrev pub occupancy-impl-Occupancy-free_within :
-    goal.occupancy-impl-Occupancy-free_within-given {0}
-occupancy-impl-Occupancy-free_within = record {
-  loop-p = λ now. Unit {0};
-  loop-p-measure = λ now. now.end - now.p;
-}
-
-abbrev pub occupancy-impl-Occupancy-mark : goal.occupancy-impl-Occupancy-mark-given {0}
-occupancy-impl-Occupancy-mark = record {
-  loop-p = λ now. Unit {0};
-  loop-p-measure = λ now. now.end - now.p;
-}
-
-abbrev pub occupancy-impl-Occupancy-mark_points :
-    goal.occupancy-impl-Occupancy-mark_points-given {0}
-occupancy-impl-Occupancy-mark_points = record {
-  loop-p = λ now.
-      loops.Ranged now.p-initial (λ at. now.p-initial ≤ now.p-end → at ≤ now.p-end) now.p
-        λ p-at. Unit;
-}
-
-abbrev pub occupancy-impl-Occupancy-points_within :
-    goal.occupancy-impl-Occupancy-points_within-given {0}
-occupancy-impl-Occupancy-points_within = record {
-  loop-p = λ now.
-      loops.Ranged now.p-initial (λ at. now.p-initial ≤ now.p-end → at ≤ now.p-end) now.p
-        λ p-at. Unit;
-}

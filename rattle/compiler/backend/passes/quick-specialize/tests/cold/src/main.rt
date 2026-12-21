@@ -15,20 +15,3 @@ fn main() {
     };
     let outcome = specializing::build(
         &program.units,
-        &program.hints,
-        &[],
-        program.main,
-        Policy::with_exposed(DEFAULT_FUEL),
-        CompilationConfig::default(),
-        codegen::runtime_config(),
-        &Pool::new(2),
-    );
-    match outcome {
-        Ok(built) => println!(
-            "saved {}, with its fuel {}",
-            std::fs::write(&format!("{}/cold", folder), &built.bytes.to_vec()).is_ok(),
-            built.versions > 0
-        ),
-        Err(error) => println!("{:?}", error),
-    }
-}

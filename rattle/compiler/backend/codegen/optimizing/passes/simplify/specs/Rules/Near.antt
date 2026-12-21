@@ -14,19 +14,3 @@ from Rattle.simplify.types use
     walk-tables-value_table-Key as Key
 from Rattle.support.specs.Support use width_of
 from std.Option use Option
-
-abbrev pub BelowTwice : Walk → Operand → ℕ → Type 0
-BelowTwice w a d = (k : Known) × KnownIs k (values_of w) a × (k.hi / 2 < d) × (k.hi < 2 ^ 64)
-
-abbrev pub IsBelow : Walk → Size → (a by : Operand) → Type 0
-IsBelow w s a by = SaysAt w (Test.Int Cond.Uge (width_of s) a by) Truth.Fails
-
--- the product is n times what a row gives for the quotient of the whole by n
-abbrev pub TakenFrom : Walk → Size → (whole product : Operand) → Option ℕ → Type 0
-TakenFrom w s whole product Option.none = Unit {0}
-TakenFrom w s whole product (Option.some n) =
-    (0 < n)
-    × (q : Operand) × (d : Reg) × DefIs (Inst.Bin BinOp.Mul s d q (Operand.Imm n)) (out_of w)
-        (values_of w) product
-    × Finds (dom_of w) (table_of w) (Key.Divided DivOp.Div s whole (Operand.Imm n)) w.block
-        (Option.some q)

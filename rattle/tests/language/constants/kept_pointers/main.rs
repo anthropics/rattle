@@ -31,35 +31,3 @@ fn cast() -> Holder<u8> {
     const { Holder(&(2u8 as u32 * 3) as *const u32 as *const u8) }
 }
 
-fn through_variables() -> Holder<u32> {
-    const {
-        let first = &PAIR.0;
-        let same = first;
-        Holder(same)
-    }
-}
-
-fn empty() -> Writer {
-    const {
-        let nothing: &mut [u8] = &mut [];
-        Writer(nothing.as_mut_ptr())
-    }
-}
-
-/// A branch that isn't taken isn't computed.
-fn guarded() -> Holder<u32> {
-    const {
-        if NONE_LEFT > 0 {
-            Holder(&(10 / NONE_LEFT))
-        } else {
-            Holder(ptr::null())
-        }
-    }
-}
-
-fn main() {
-    let (sum, cast, first, product) = (sum(), cast(), through_variables(), PRODUCT);
-    overwrite();
-    unsafe { println!("{} {} {} {}", *sum.0, *cast.0, *first.0, *product.0) };
-    println!("{} {}", empty().0.is_null(), guarded().0.is_null());
-}

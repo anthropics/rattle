@@ -9,14 +9,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data U {ℓ} : Type ℓ where
-  tt : U
-
-abbrev k : (A : Type 0) → A → ℕ
-k A a = zero
-
-abbrev g : ℕ
-g = k ? tt
-
-abbrev useG : ℕ
-useG = suc g

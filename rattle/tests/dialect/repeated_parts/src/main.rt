@@ -19,23 +19,3 @@ trait Has {
 
 struct Holds<'a, 'b>(&'a u8, &'b u8);
 
-impl<'a, 'b> Has for Holds<'a, 'b> {
-    type Part = ((&'a u8, &'b u8), (&'b u8, &'a u8));
-
-    fn get(&self) -> Self::Part {
-        ((self.0, self.1), (self.1, self.0))
-    }
-}
-
-fn first<'a>(a: &'a u8, b: &u8) -> &'a u8 {
-    Holds(a, b).get().0.0
-}
-
-fn hidden<'a, 'b>(a: &'a u8, b: &'b u8) -> impl Marked + use<'a, 'b> {
-    (((a, b), (b, a)), ((a, a), (b, b)))
-}
-
-fn main() -> u8 {
-    let _ = hidden(&0, &1);
-    *first(&0, &1)
-}

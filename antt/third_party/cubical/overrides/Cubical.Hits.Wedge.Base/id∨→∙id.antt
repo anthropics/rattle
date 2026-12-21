@@ -20,25 +20,3 @@ from cubical.Cubical.Hits.Pushout.Base use inl, inr, push
 abbrev pub id∨→∙id {ℓ} :
     (A : Pointed {ℓ})
     → ◌≡◌ {ℓ}
-        {A = (f : (◌⋁∙ₗ◌ {ℓ, ℓ} A A).0 → A.0) × ◌≡◌ {ℓ} {A = A.0} (f (◌⋁∙ₗ◌ {ℓ, ℓ} A A).1) A.1}
-        (∨→∙ {ℓ, ℓ, ℓ} A A A (idfun∙ {ℓ} A) (idfun∙ {ℓ} A))
-        (fold⋁ {ℓ} A, refl {ℓ} {A = A.0} {x = fold⋁ {ℓ} A (◌⋁∙ₗ◌ {ℓ, ℓ} A A).1})
-id∨→∙id A =
-    Σ-PathP {ℓ, ℓ} {A = λ i. (◌⋁∙ₗ◌ {ℓ, ℓ} A A).0 → A.0}
-      {B = λ i f. ◌≡◌ {ℓ} {A = A.0} (f (◌⋁∙ₗ◌ {ℓ, ℓ} A A).1) A.1}
-      {x = ∨→∙ {ℓ, ℓ, ℓ} A A A (idfun∙ {ℓ} A) (idfun∙ {ℓ} A)}
-      {y = (fold⋁ {ℓ} A, (∨→∙ {ℓ, ℓ, ℓ} A A A (idfun∙ {ℓ} A) (idfun∙ {ℓ} A)).1)}
-      (
-        fun_ext {ℓ, ℓ} {A = (◌⋁∙ₗ◌ {ℓ, ℓ} A A).0} {B = λ x x'. A.0}
-            {f = (∨→∙ {ℓ, ℓ, ℓ} A A A (idfun∙ {ℓ} A) (idfun∙ {ℓ} A)).0} {g = fold⋁ {ℓ} A}
-            (elim [
-              | inl x' ↦ λ x''. (∨→∙ {ℓ, ℓ, ℓ} A A A (idfun∙ {ℓ} A) (idfun∙ {ℓ} A)).0 (inl x')
-              | inr x' ↦ λ x''. (∨→∙ {ℓ, ℓ, ℓ} A A A (idfun∙ {ℓ} A) (idfun∙ {ℓ} A)).0 (inr x')
-              | push a i ↦ λ j. hcom 0 1 (pt {ℓ} A) [
-                | i = 0 ↦ _. pt {ℓ} A
-                | i = 1 ↦ k. hcom j 1 (pt {ℓ} A) [ k = 0 ↦ _. pt {ℓ} A | k = 1 ↦ _. pt {ℓ} A ]
-                | j = 1 ↦ _. pt {ℓ} A
-              ]
-            ]),
-        λ x'. (∨→∙ {ℓ, ℓ, ℓ} A A A (idfun∙ {ℓ} A) (idfun∙ {ℓ} A)).1,
-      )

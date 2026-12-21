@@ -34,38 +34,3 @@ calls-wide-send-loop-index-preserved known =
               rw (known.op.ensures.value, known.register.ensures.value,
                   known.word-word.ensures.meaning)
                 at known.push.ensures.pushes));
-        flows = λ flow was.
-            known.push.ensures.flows (rw known.op.ensures.value refl) flow (holds.flows flow was);
-        exists = grind_qf only (holds.exists, known.push.ensures.exists);
-      };
-    })
-
-pub calls-wide-take-loop-index-init : goal.calls-wide-take-loop-index-init-goal
-calls-wide-take-loop-index-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds = record {
-    meaning = pushed_nothing known.args.l.old;
-    fits = omega only known.position-first.range;
-    flows = λ _ was. was;
-    exists = (grind_qf only known.requires, omega only known.position-first.ensures.value);
-  };
-}
-
-pub calls-wide-take-loop-index-preserved : goal.calls-wide-take-loop-index-preserved-goal
-calls-wide-take-loop-index-preserved known =
-    let holds = known.loop-index.invariant.holds in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds = record {
-        meaning = rw (next_op word_in known.loop-index.index) (
-            pushed_op holds.meaning _ _ known.push.ensures.keeps (
-              rw (known.op.ensures.value, known.register.ensures.value) at
-                known.push.ensures.pushes));
-        fits = omega only (holds.exists.1, known.push.ensures.value, known.push.range);
-        flows = λ flow was.
-            known.push.ensures.flows (rw known.op.ensures.value refl) flow (holds.flows flow was);
-        exists = grind_qf only (holds.exists, known.push.ensures.exists, known.push.ensures.value);
-      };
-    })

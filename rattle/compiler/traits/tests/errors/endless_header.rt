@@ -10,14 +10,3 @@ impl<X: Endless> Endless for X {}
 
 trait Other {}
 
-trait Lends {
-    type Of<'a>: 'a;
-}
-
-struct Wrap<X>(X);
-
-impl<X: Endless + Other> Lends for X {
-    type Of<'a> = Wrap<X> where X: 'a;
-}
-
-fn uses<T: Lends>() {}

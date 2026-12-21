@@ -17,22 +17,3 @@ impl<'g, 'v> Ev<'g, 'v> {
     pub(crate) fn over(view: &'g View<'g>, st: &Store<'v>) -> Ev<'g, 'v> {
         assert!(
             st.task.session() == view.token.id(),
-            "a task of one session over the items of another"
-        );
-        let brand = std::marker::PhantomData;
-        Ev { view, brand }
-    }
-
-    pub fn terms(&self) -> &'g Terms {
-        self.view.terms
-    }
-
-    pub fn items(&self) -> Items<'g> {
-        self.view.items
-    }
-
-    /// [`crate::Globals::carrying`].
-    pub fn carried(&self) -> Option<&'g Carried> {
-        self.view.items.tables.carried.as_deref()
-    }
-}

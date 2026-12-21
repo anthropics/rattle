@@ -12,16 +12,3 @@ from std.Path use ◌≡◌
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
 last_of_two : (b c : ℕ) (it : Option ℕ) (after : List ℕ)
-    → YieldsLast [ b, c ] it after
-    → (it ≡ some c) × (after ≡ [ b ])
-last_of_two _ _ none _ never = absurd (grind only never)
-last_of_two _ _ (some _) [] never = absurd (grind only never)
-last_of_two _ _ (some _) (_ ∷ []) same = grind only same
-last_of_two _ _ (some _) (_ ∷ _ ∷ []) never = absurd (grind only never)
-last_of_two _ _ (some _) (_ ∷ _ ∷ _ ∷ _) never = absurd (grind only never)
-
-pub ends-returns : needs.ends-returns-goal
-ends-returns it a b c same =
-    let first : (it.next.result ≡ some a) × (it.borrow-next.new ≡ [ b, c ]) = grind in
-    let last = last_of_two b c _ _ (rw first.1 at it.next_back.ensures.value.lower) in
-    grind only (first, last, it.len.ensures)

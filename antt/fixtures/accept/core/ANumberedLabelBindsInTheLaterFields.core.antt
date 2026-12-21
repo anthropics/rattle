@@ -9,14 +9,3 @@
 "7" = Type 0
 
 R : Type 2
-R = {7 : Type 1; zz : "7"}
-
-r : R
-r = record {7 = Type 0 → Type 0; zz = λ x. x}
-
--- With braces or with ×, it is one type: equality goes by the labels, not by what the later fields call them.
-same : Path (Type 1) (Type 0 × Type 0) {0 : Type 0; 1 : Type 0}
-same = ⟨_⟩ Type 0 × Type 0
-
-dependent : Path (Type 2) ((a : Type 1) × a) {0 : Type 1; 1 : "0"}
-dependent = ⟨_⟩ (a : Type 1) × a

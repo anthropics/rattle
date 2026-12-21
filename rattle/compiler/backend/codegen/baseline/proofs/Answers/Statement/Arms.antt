@@ -19,23 +19,3 @@ pub statement-arms-cases_of-loop-arms-preserved :
 statement-arms-cases_of-loop-arms-preserved known =
     let ends =
       bridge.element_ends known.args.labels.now known.left.result known.element-labels.is in
-    grind (usual, common_steps, appending)
-
-pub statement-arms-cases_of-returns : goal.statement-arms-cases_of-returns-goal
-statement-arms-cases_of-returns known = search (bounds, appending)
-
-pub statement-arms-impl-Arms-b-new-loop-made-preserved :
-    goal.statement-arms-impl-Arms-b-new-loop-made-preserved-goal
-statement-arms-impl-Arms-b-new-loop-made-preserved known =
-    loops.ranged_at (known.loop-made.made + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, appending, common_steps) })
-
-pub statement-arms-impl-Arms-b-next-returns : goal.statement-arms-impl-Arms-b-next-returns-goal
-statement-arms-impl-Arms-b-next-returns known = grind (usual, elements)
-
-pub statement-arms-push_keys-loop-keys-preserved :
-    goal.statement-arms-push_keys-loop-keys-preserved-goal
-statement-arms-push_keys-loop-keys-preserved known = grind (usual, appending, common_steps)
-
-pub statement-arms-push_keys-returns : goal.statement-arms-push_keys-returns-goal
-statement-arms-push_keys-returns known = search (bounds, appending)

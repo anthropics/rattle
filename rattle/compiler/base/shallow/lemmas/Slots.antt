@@ -29,34 +29,3 @@ mod _ {T : Type 0} where
       → other < at
       → get_elem? (set items at item) other ≡ get_elem? items other
   other_slot [] _ _ _ _ = refl
-  other_slot (_ ∷ _) zero _ _ never = absurd (omega only never)
-  other_slot (_ ∷ _) (suc _) zero _ _ = refl
-  other_slot (_ ∷ rest) (suc at) (suc other) item lower =
-      other_slot rest at other item (omega only lower)
-
-  same_below : (items : List T) (at len : ℕ) (item : T)
-      → len ≤ at
-      → top_first len (set items at item) ≡ top_first len items
-  same_below _ _ zero _ _ = refl
-  same_below items at (suc len) item lower =
-      rw (other_slot items at len item (omega only lower),
-          same_below items at len item (omega only lower))
-        refl
-
-  own_slot : (items : List T) (at : ℕ) (item : T)
-      → at < length items
-      → get_elem? (set items at item) at ≡ Some item
-  own_slot [] _ _ never = absurd (omega only never)
-  own_slot (_ ∷ _) zero _ _ = refl
-  own_slot (_ ∷ rest) (suc at) item inside = own_slot rest at item (omega only inside)
-
-  pub filled : (count : ℕ) (item : T) → 0 < count → top_first 1 (replicate count item) ≡ [ item ]
-  unfolding replicate
-  filled zero _ never = absurd (omega only never)
-  filled (suc _) _ _ = refl
-
-  pub pushed : (items : List T) (at : ℕ) (item : T)
-      → at < length items
-      → top_first (suc at) (set items at item) ≡ item ∷ top_first at items
-  pushed items at item inside =
-      rw (own_slot items at item inside, same_below items at at item (omega only)) refl

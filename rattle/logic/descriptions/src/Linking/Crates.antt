@@ -31,36 +31,3 @@ abbrev pub HasBody : ⦃R : Resources⦄ ⦃S : Setting⦄ (bodies : ℕ → Opt
     → Type (𝓁 + 2)
 HasBody bodies _ _ id (own_body mir) = Lift {0, 𝓁 + 2} (bodies id ≡ some mir)
 HasBody bodies markers callees _ (inherited_body default) = MeetUse bodies markers callees default
-
-abbrev pub own_rank : Reach → (callees : ℕ) → ℕ
-own_rank partial_only _ = 0
-own_rank _ callees = suc callees
-
-pub record RankedFunction : Type (𝓁 + 3) where
-  -- Within its crate.
-  pub rank : ℕ
-  -- Which of the function's offers this is. Its contract is 0.
-  pub index : ℕ
-  pub id : ℕ
-  pub offer : Reach → Offer
-  pub uses : List Use
-  pub body : Body
-  pub proof : ⦃R : Resources⦄ ⦃S : Setting⦄ (G : Basics) (callees : ℕ)
-      → UsesHold G callees uses × AreReadable G.markers.constants
-      → (bodies : ℕ → Option Function) → HasBody bodies G.markers callees id body
-      → (reach : Reach) → BodyMeets bodies G.markers id (offer reach) (own_rank reach callees)
-
-pub record ProvedCopy : Type (𝓁 + 3) where
-  pub id : ℕ
-  pub impl : Declarations → CopyImpl
-  pub uses : List Use
-  pub proof : ⦃R : Resources⦄ ⦃S : Setting⦄ (runtime : HasRuntime) (markers : Markers) (callees : ℕ)
-      → AllHold runtime markers callees uses
-      → Preserves CopyLaws (impl S.declarations)
-
-pub record ProvedRule : Type (𝓁 + 1) where
-  pub item : TypeRule
-  pub proof : RuleIsEarned item
-
-abbrev pub rule_of : ProvedRule → TypeRule
-rule_of one = one.item

@@ -19,24 +19,3 @@ is_zero (suc n) = false
 
 
 abbrev ite : Bool → ℕ → ℕ → ℕ
-ite true a b = a
-ite false a b = b
-
-abbrev count : (ℕ → ℕ) → ℕ → L → ℕ
-count s acc nil = acc
-count s acc (cons x xs) =
-  let a = count s (s acc) xs in
-  let b = count s acc xs in
-  ite (is_zero x) a b
-
-o8 : (s : ℕ → ℕ) (a : ℕ) → Id ℕ (count s a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))) (s (s (s (s (a)))))
-o8 s a = refl
-
-o12 : (s : ℕ → ℕ) (a : ℕ) → Id ℕ (count s a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))) (s (s (s (s (s (s (a)))))))
-o12 s a = refl
-
-o16 : (s : ℕ → ℕ) (a : ℕ) → Id ℕ (count s a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))))))) (s (s (s (s (s (s (s (s (a)))))))))
-o16 s a = refl
-
-o24 : (s : ℕ → ℕ) (a : ℕ) → Id ℕ (count s a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))))))))))))))) (s (s (s (s (s (s (s (s (s (s (s (s (a)))))))))))))
-o24 s a = refl

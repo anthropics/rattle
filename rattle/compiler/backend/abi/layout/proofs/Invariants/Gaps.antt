@@ -33,38 +33,3 @@ gaps-gap_after = record {
         min now.free (smallest (steps_to now.count now.from) now.count rest)
         ≡ smallest (steps_to now.count now.from) now.count now.used.now;
 }
-
-abbrev pub gaps-greatest_of : goal.gaps-greatest_of-given {0}
-gaps-greatest_of = record {
-  loop-number = λ now. loops.Counted now.number-iterator-initial now.number-iterator λ number-index.
-      Left now.numbers.now number-index
-        λ rest. max now.greatest (largest (λ n. n) rest) ≡ largest (λ n. n) now.numbers.now;
-}
-
-abbrev pub gaps-has_number : goal.gaps-has_number-given {0}
-gaps-has_number = record {
-  loop-number = λ now. loops.Counted now.number-iterator-initial now.number-iterator λ number-index.
-      Left now.numbers.now number-index
-        λ rest. any (eqb now.wanted) rest ≡ any (eqb now.wanted) now.numbers.now;
-}
-
-abbrev pub gaps-is_consecutive : goal.gaps-is_consecutive-given {0}
-gaps-is_consecutive = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. (index : ℕ) → index < index-at → get_or now.used.now index 0 ≡ index;
-}
-
-abbrev pub gaps-search_gaps : goal.gaps-search_gaps-given {0}
-gaps-search_gaps = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          ((now.best.0 < now.count) × (now.best.1 < now.count))
-          × Left now.used.now index-at λ rest.
-            last_best (gap_score now.count now.greatest)
-              (map (gap_after now.count now.used.now) now.used.now)
-            ≡ last_best (gap_score now.count now.greatest)
-                (now.best ∷ map (gap_after now.count now.used.now) rest);
-}

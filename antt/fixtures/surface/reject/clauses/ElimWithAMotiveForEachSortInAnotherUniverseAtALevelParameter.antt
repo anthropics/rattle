@@ -10,14 +10,3 @@ infixl 6 ◌+◌
 abbrev ◌+◌ : ℕ → ℕ → ℕ
 zero + n = n
 suc m + n = suc (m + n)
-
-mutual
-  data R {ℓ} (A : Type ℓ) : Type ℓ where
-    rn : A → S A → R A
-
-  data S {ℓ} (A : Type ℓ) : Type ℓ where
-    sn : S A
-    sc : R A → S A → S A
-
-a {ℓ} : (A : Type ℓ) → R A → Type ℓ
-a A r = elim r as (λ _. Type ℓ) (λ _. ℕ) [ rn x (s → h) ↦ A | sn ↦ zero | sc (u → h) (s → k) ↦ zero ]

@@ -23,27 +23,3 @@ data Elem {A : Type 0} (x : A) : List A → Type 0 where
   there : (y : A) (xs : List A) → Elem {A = A} x xs → Elem x (y ∷ xs)
 
 abbrev Path : (A : Type 0) → A → A → Type 0
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-pub record Pointed {A : Type 0} (a : A) : Type 0 where
-  pub pt : A
-  pub eq : Path A pt a
-
--- uses: the parameter inferred at the type former, given by name, and through `R.f`
-abbrev two : ℕ
-two = suc (suc zero)
-
-abbrev inTail : Elem two (zero ∷ two ∷ [])
-inTail = there zero (two ∷ []) (here [])
-
-abbrev named : Elem {A = ℕ} zero (zero ∷ [])
-named = here []
-
-abbrev index : {A : Type 0} {x : A} {xs : List A} → Elem x xs → ℕ
-index = elim [ here _ ↦ zero | there _ _ (_ → r) ↦ suc r ]
-
-abbrev p2 : Pointed two
-p2 = record { pt = two ; eq = λ _. two }
-
-abbrev found : List ℕ
-found = index inTail ∷ index named ∷ Pointed.pt p2 ∷ []

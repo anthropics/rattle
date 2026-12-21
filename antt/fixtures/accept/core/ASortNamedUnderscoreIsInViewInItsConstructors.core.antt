@@ -8,13 +8,3 @@ data A : Type 0 where
   a : A
 
 data _ (P : Type 0) : Type 1 where
-  c : _ P
-  s : _ P → _ P
-  e : (_ : A) → A → _ P
-  under-a-label : {_ : Type 0; z : _} → _ P
-
-by-its-sort : _ A
-by-its-sort = _.s _.c
-
-by-their-own-names : _ A
-by-their-own-names = e a a

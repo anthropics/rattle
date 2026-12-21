@@ -22,27 +22,3 @@ mod AeMeasurable where
 pub mod MemLp where
   pub from mathlib.MeasureTheory.Function.LpSeminorm.Basic.MemLp use map-measure_iff, smul-measure
   pub from mathlib.MeasureTheory.Function.LpSeminorm.Defs.MemLp use aestrongly_measurable
-
-pub mod MemLp where
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {ε : Type ℓ₃}
-      ⦃cε : Coded ε⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ ⦃tε : TopologicalSpace ε⦄
-      ⦃cenε : ContinuousENorm ε⦄ where
-    pub comp-fst :
-        {μ : Measure α} {p : ℝ≥0∞} {f : α → ε} (hf : MemLp f p μ) (ν : Measure β)
-        ⦃fmν : IsFiniteMeasure ν⦄
-        → MemLp (λ x. f x.0) p (Measure.prod μ ν)
-    comp-fst hf ν =
-        let hf' = smul-measure hf (measure-ne-top ν Set.univ) in
-        (map-measure_iff (rw (← Measure.map-fst-prod) at (aestrongly_measurable hf'))
-            (AeMeasurable.fst AeMeasurable.id)).0
-          (rw (← Measure.map-fst-prod) at hf')
-
-    pub comp-snd :
-        {ν : Measure β} {p : ℝ≥0∞} {f : β → ε} (hf : MemLp f p ν) (μ : Measure α)
-        ⦃fmμ : IsFiniteMeasure μ⦄ ⦃sfν : SFinite ν⦄
-        → MemLp (λ x. f x.1) p (Measure.prod μ ν)
-    comp-snd hf μ =
-        let hf' = smul-measure hf (measure-ne-top μ Set.univ) in
-        (map-measure_iff (rw (← Measure.map-snd-prod) at (aestrongly_measurable hf'))
-            (AeMeasurable.snd AeMeasurable.id)).0
-          (rw (← Measure.map-snd-prod) at hf')

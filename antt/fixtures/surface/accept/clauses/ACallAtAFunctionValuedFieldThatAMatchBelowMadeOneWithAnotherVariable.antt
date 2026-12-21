@@ -31,36 +31,3 @@ dsize2 (nd g) (dn d) = suc (dsize2 (g zero) (d zero))
 abbrev dsize3 : (t : T) → D t → ℕ → ℕ
 dsize3 lf dz k = k
 dsize3 (nd g) (dn d) k = dsize3 (g k) (d k) (suc k)
-
-abbrev under-a-tuple : (p : T × ℕ) → D p.0 → ℕ
-under-a-tuple (lf, k) dz = k
-under-a-tuple (nd g, k) (dn d) = suc (under-a-tuple (g k, k) (d k))
-
-abbrev the-family-under-a-tuple : (t : T) → D t × ℕ → ℕ
-the-family-under-a-tuple lf (dz, k) = k
-the-family-under-a-tuple (nd g) (dn d, k) = suc (the-family-under-a-tuple (g k) (d k, k))
-
-abbrev both-in-one-tuple : (q : (t : T) × D t) → ℕ
-both-in-one-tuple (lf, dz) = zero
-both-in-one-tuple (nd g, dn d) = suc (both-in-one-tuple (g zero, d zero))
-
-abbrev two : T
-two = nd (λ k. nd (λ j. lf))
-
-abbrev dtwo : D two
-dtwo = dn (λ k. dn (λ j. dz))
-
-chk2 : Eq ℕ (dsize2 two dtwo) (suc (suc zero))
-chk2 = rfl
-
-chk3 : Eq ℕ (dsize3 two dtwo zero) (suc (suc zero))
-chk3 = rfl
-
-chk5 : Eq ℕ (under-a-tuple (two, zero) dtwo) (suc (suc zero))
-chk5 = rfl
-
-chk7 : Eq ℕ (the-family-under-a-tuple two (dtwo, zero)) (suc (suc zero))
-chk7 = rfl
-
-chk8 : Eq ℕ (both-in-one-tuple (two, dtwo)) (suc (suc zero))
-chk8 = rfl

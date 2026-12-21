@@ -20,25 +20,3 @@ pub data Vec (A : Type 0) : ℕ → Type 0 where
 
 abbrev pub F : ℕ → Type 0
 F zero = ℕ → ℕ
-F (suc n) = ℕ
-
-abbrev pub dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev pub «use» : (n : ℕ) → F n → ℕ
-«use» zero g = g zero
-«use» (suc n) y = dbl y
-
-abbrev pub sel : ℕ → ℕ → ℕ
-sel zero a = suc a
-sel (suc m) a = zero
-
-abbrev pub pty : (m a : ℕ) → ℕ → F (sel m a)
-pty zero a y = y
-pty (suc m) a y = λ k. k
-
-abbrev pub f : (p : (a : ℕ) × F a) → ℕ → Vec ℕ («use» p.0 p.1) → ℕ
-f (zero , g) k v = zero
-f (suc a , y) zero v = zero
-f (suc a , y) (suc k) v = let m : ℕ = _ in let r : ℕ = f (sel m a , pty m a y) k v in let e : Eq ℕ m (suc zero) = rfl in r

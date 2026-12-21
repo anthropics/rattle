@@ -17,22 +17,3 @@ handles-open_types-impl-BoundRef-a-has_types_by_lifetimes = record {
         λ pending-at. Unit;
   loop-index = λ now. Unit;
 }
-
-abbrev pub handles-open_types-impl-BoundRef-a-names_an_open_type :
-    goal.handles-open_types-impl-BoundRef-a-names_an_open_type-given {0}
-handles-open_types-impl-BoundRef-a-names_an_open_type = record { loop-walk = λ now. Unit }
-
-abbrev pub handles-open_types-is_taken_in_order :
-    goal.handles-open_types-is_taken_in_order-given {0}
-handles-open_types-is_taken_in_order = record {
-  loop-position = λ now.
-      loops.Numbered (2 ^ usize_bits) now.position-iterator-initial.source
-        now.position-iterator.source now.position-iterator.count Unit;
-}
-
-abbrev pub handles-open_types-type_varies : goal.handles-open_types-type_varies-given {0}
-handles-open_types-type_varies = record {
-  loop-walk = λ now. Unit;
-  loop-lifetime = λ now.
-      loops.Counted now.lifetime-iterator-initial now.lifetime-iterator λ lifetime-index. Unit;
-}

@@ -27,32 +27,3 @@ long-wide-add_more = record {
         AddMore plan (wide_op_of now.op) (scalar_from now.scalar) (map operand_of now.args.more);
 }
 
-abbrev pub long-wide-add_more_words : goal.long-wide-add_more_words-given {0}
-long-wide-add_more_words = record {
-  loop-operand = λ now. record {
-    depth :
-        (plan : Plan)
-        → Agrees plan now.args.pass.old
-        → Agrees plan now.pass.old
-          × (depth_past now.pass.old.depth (map operand_of now.operand-iterator)
-              ≡ depth_past now.args.pass.old.depth (map operand_of now.args.more));
-    emits :
-        (last : Codegen)
-        → EmitsUsing now.pass.old last (λ plan.
-          AddMoreWords plan now.pass.old.depth (wide_op_of now.op) now.exact
-            (map operand_of now.operand-iterator))
-        → EmitsUsing now.args.pass.old last λ plan.
-          AddMoreWords plan now.args.pass.old.depth (wide_op_of now.op) now.exact
-            (map operand_of now.args.more);
-  };
-}
-
-abbrev pub long-wide-copy_words : goal.long-wide-copy_words-given {0}
-long-wide-copy_words = record {
-  loop-word = λ now.
-      loops.Ranged now.word-initial (λ at. now.word-initial ≤ now.word-end → at ≤ now.word-end)
-        now.word
-        λ word-at.
-          Adds now.args.pass.old now.pass.old
-            (ForEach word-at (CopyWord now.args.width now.args.to now.args.from));
-}

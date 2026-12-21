@@ -15,20 +15,3 @@ load("//tests:defs.bzl", "errors_test", "program_test")
         deps = ["//library/std"],
     )
     for name in [
-        "borrowed_bits",
-        "impls",
-        "methods",
-        "mixed_order",
-        "orders",
-        "overflow_edges",
-        "tags",
-        "two_types",
-    ]
-]
-
-errors_test(
-    name = "refused_test",
-    src = "refused.rt",
-    expected = "refused.stderr",
-    deps = ["//library/core"],
-)

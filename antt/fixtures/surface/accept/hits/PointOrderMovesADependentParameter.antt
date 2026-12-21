@@ -13,17 +13,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 data S¹ : Type 0 where
   base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-data B (n : ℕ) : Type 0 where
-  b0 : B n
-abbrev P : S¹ → Type 0
-P base = ℕ
-P (loop i) = ℕ
-abbrev f : (s : S¹) → ℕ → P s → (n : ℕ) → B n → ℕ
-f base zero e n b = n
-f base (suc m) e n b = suc (f base m e n b)
-f (loop i) zero e n b = n
-f (loop i) (suc m) e n b = suc (f (loop i) m e n b)
-
-abbrev probe : (i : 𝕀) → ℕ
-probe i = f (loop i) (suc (suc zero)) zero (suc zero) b0

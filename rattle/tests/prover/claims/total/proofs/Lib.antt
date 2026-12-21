@@ -11,16 +11,3 @@ from RattleGuarantees.Guarantee use NoIo, usual_assumptions
 from std.Bool use false
 from std.Option use none, some
 from std.Path use refl, ◌≡◌
-
-its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
-  always = NoIo;
-  ensures = λ status _. status ≡ 3;
-  may_panic = false;
-  total = some usual_assumptions;
-  detaches = false;
-  limit = none;
-}
-its_claim = refl
-
-pub main {𝓁} : main-needs {𝓁}
-main = record { returns = λ _. refl }

@@ -33,37 +33,3 @@ checker-methods-objects-has_other_self = record {
   loop-position = λ now.
       loops.Ranged now.position-initial
         (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. Unit;
-}
-
-abbrev pub checker-methods-objects-impl-Checker-src-dyn_arguments :
-    goal.checker-methods-objects-impl-Checker-src-dyn_arguments-given {0}
-checker-methods-objects-impl-Checker-src-dyn_arguments = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Grows now.self-initial.old.cx now.self.old.cx;
-}
-
-abbrev pub checker-methods-objects-names_inherited :
-    goal.checker-methods-objects-names_inherited-given {0}
-checker-methods-objects-names_inherited = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub checker-methods-objects-names_self_after :
-    goal.checker-methods-objects-names_self_after-given {0}
-checker-methods-objects-names_self_after = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. Unit;
-}
-
-abbrev pub checker-methods-objects-typed_bindings :
-    goal.checker-methods-objects-typed_bindings-given {0}
-checker-methods-objects-typed_bindings = record { loop-parts = λ now. HasTys now.cx.now now.parts }

@@ -7,12 +7,3 @@
 
 data PUnit {u} : Type u where
   ptt : PUnit
-
-R2 {α β} : Type ((α + 1) ⊔ (β + 1))
-R2 = {A : Type α; B : Type β}
-
-flip {α β} : Type ((α + 1) ⊔ (β + 1))
-flip = R2 {β, α}
-
-bad : flip {1, 0}
-bad = record {A = Type 0; B = PUnit {0}}

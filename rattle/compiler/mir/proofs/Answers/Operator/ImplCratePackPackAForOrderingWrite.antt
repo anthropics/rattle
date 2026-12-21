@@ -12,16 +12,3 @@ from Rattle.mir.specs.Lemmas.Spelling use spelling
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 
-pub operator-impl-crate-pack-Pack-a-for-Ordering-write-returns :
-    goal.operator-impl-crate-pack-Pack-a-for-Ordering-write-returns-goal
-unfolding Grammar.ordering Shapes.ordering
-operator-impl-crate-pack-Pack-a-for-Ordering-write-returns known = record {
-  value = elim known.match-self!.branch [
-    | inl way ↦ search writing depth 12
-    | inr way ↦ search writing depth 12
-  ];
-  shape = elim known.match-self!.branch [
-    | inl way ↦ search spelling depth 12
-    | inr way ↦ search spelling depth 12
-  ];
-}

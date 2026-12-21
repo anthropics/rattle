@@ -23,27 +23,3 @@ lanes-picks-shuffle-packed-left-requires known = grind_qf
 
 pub lanes-picks-shuffle-packed-right-requires : goal.lanes-picks-shuffle-packed-right-requires-goal
 lanes-picks-shuffle-packed-right-requires known = grind_qf
-
-pub lanes-picks-shuffle-weave-woven-requires : goal.lanes-picks-shuffle-weave-woven-requires-goal
-lanes-picks-shuffle-weave-woven-requires known = grind_qf
-
-pub lanes-picks-shuffle-unpacked-requires : goal.lanes-picks-shuffle-unpacked-requires-goal
-lanes-picks-shuffle-unpacked-requires known = grind_qf
-
-pub lanes-picks-shuffle-returns-clause-meaning :
-    goal.lanes-picks-shuffle-returns-clause-meaning-goal
-lanes-picks-shuffle-returns-clause-meaning known = bridge.but known.len.result (
-    simp known.len.ensures.value
-      (shuffles known.args.a known.args.b known.args.made known.args.ty
-          (known.is_whole.ensures.value grind_qf,
-            known.is_whole-else-not-is_whole.ensures.value grind_qf)
-          (known.packed-left.ensures.meaning, known.packed-right.ensures.meaning)
-          known.unpacked.ensures.meaning known.args.indices _ _ grind_qf
-          (grind_qf, rw known.copy.ensures.value at (known.are_below.ensures.value grind_qf))
-          (rw known.copy-2.ensures.value at known.mask-first.ensures.value,
-            known.mask-second.ensures.value)
-          known.weave-woven.ensures.meaning,
-        refl))
-
-pub lanes-picks-shuffle-returns-clause-exists : goal.lanes-picks-shuffle-returns-clause-exists-goal
-lanes-picks-shuffle-returns-clause-exists known = search bounds

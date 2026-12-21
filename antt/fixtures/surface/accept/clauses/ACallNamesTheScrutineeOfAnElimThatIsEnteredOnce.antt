@@ -11,16 +11,3 @@ data Eq (A : Type 0) (a : A) : A → Type 0 where
   rfl : Eq A a a
 
 abbrev f : ℕ → ℕ
-f zero = zero
-f (suc m) = elim m [ zero ↦ suc zero | suc k ↦ suc (f m) ]
-
-abbrev t : Eq ℕ (f (suc (suc (suc zero)))) (suc (suc (suc zero)))
-t = rfl
-
--- `(k → _)` names no hypothesis.
-abbrev g : ℕ → ℕ
-g zero = zero
-g (suc m) = elim m [ zero ↦ suc zero | suc (k → _) ↦ suc (g m) ]
-
-abbrev tg : Eq ℕ (g (suc (suc (suc zero)))) (suc (suc (suc zero)))
-tg = rfl

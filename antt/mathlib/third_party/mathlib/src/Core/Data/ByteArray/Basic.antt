@@ -23,27 +23,3 @@ pub mod ByteArray where
   get a i h = a.data' ⟬ i ⟭ᵃ' h
 
   instance abbrev pub has_get_elem : GetElem ByteArray ℕ UInt8 λ xs i. i <ᵖ size xs
-  has_get_elem = record { get_elem = get }
-
-  -- Copies the slice at [`src_off`, `src_off + len`) in `src` to [`dest_off`, `dest_off + len`) in
-  -- `dest`, growing `dest` if necessary.
-  unfoldable pub copy_slice :
-      (src : ByteArray) (src_off : ℕ) (dest : ByteArray) (dest_off len : ℕ) (exact : Bool)
-      → ByteArray
-  copy_slice src src_off dest dest_off len exact = record {
-    data' =
-        Array.extract dest.data' 0 dest_off
-        ++ Array.extract src.data' src_off (src_off + len)
-        ++ Array.extract dest.data' (dest_off + min len (Array.size src.data' - src_off))
-            (Array.size dest.data');
-  }
-
-  -- Copies the bytes with indices `b` (inclusive) to `e` (exclusive) to a new
-  -- `ByteArray`.
-  unfoldable pub extract : ByteArray → (b e : ℕ) → ByteArray
-  extract a b e = copy_slice a b empty 0 (e - b) true
-
-  instance abbrev pub has_append : Append ByteArray
-  has_append = record { append = append }
-
-pub from ByteArray use has_get_elem as ByteArray-has_get_elem, has_append as ByteArray-has_append

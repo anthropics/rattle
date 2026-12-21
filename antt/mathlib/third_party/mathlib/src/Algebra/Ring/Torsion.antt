@@ -29,33 +29,3 @@ from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
 from mathlib.Instances.Parts.Algebra use monoid_homs, rings
 from mathlib.Prelude.Base use Coded, in_all₃, in_eq, or_elim, out_eq, ≡_mere, 𝟙, -◌, ◌-◌, ◌≡◌, ⟦◌⟧
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero
-
-pub mod IsDomain where
-  -- This instance is in no set of instances: bring it in by name.
-  instance pub has_unique_div {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃domR : IsDomain R⦄ ⦃czR : CharZero R⦄
-      → HasUniqueDiv R
-  unfolding Injectiveᵖ
-  has_unique_div R = HasUniqueDiv.mk λ n hn. in_all₃ λ a b w. in_eq (
-      or_elim (mul-eq-mul_left_iff.0 (rw (nsmul-eq-mul, nsmul-eq-mul) at (out_eq w))) (λ e. e)
-        λ z. absurd (hn (Nat.cast-eq-zero.0 z)))
-
-pub from IsDomain use has_unique_div as IsDomain-has_unique_div
-
-pub mod MonoidHom {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
-    ⦃mM : Monoid M⦄ ⦃mtfM : IsMulTorsionFree M⦄ (f : R →* M) where
-  pub map-neg-one : ⟦ f ⟧ (- 𝟙) ≡ 𝟙
-  map-neg-one =
-      (pow-eq-one_iff_left (Nat.succ-ne-zero 1)).0
-        (rw (← map-pow {G = R} {H = M} {F = R →* M}, neg-one-sq {R = R}, map-one))
-
-  pub map-neg : (x : R) → ⟦ f ⟧ (- x) ≡ ⟦ f ⟧ x
-  map-neg x = rw (← neg-one-mul x, map-mul f, map-neg-one, one-mul)
-
-  pub map-sub-swap : (x y : R) → ⟦ f ⟧ (x - y) ≡ ⟦ f ⟧ (y - x)
-  map-sub-swap x y = grind (Up.Torsion.MonoidHom.map-neg, neg-sub)
-
--- ── rulesets
-pub ruleset simps = (MonoidHom.map-neg)

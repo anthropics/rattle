@@ -31,35 +31,3 @@ pub statement-ended-pass_over-loop-out-preserved :
 statement-ended-pass_over-loop-out-preserved known =
     let so_far = known.loop-out.invariant in
     elim (known).if-depth-start.branch [
-      | inl v11 ↦ rw v11.out-is (record {
-        main = scribbles_then so_far.main (scribbles_less v11.allocate.ensures.moves.1);
-        exists = grind_qf only (so_far.exists, v11.allocate.ensures.exists);
-      })
-      | inr v11 ↦ rw v11.out-is so_far
-    ]
-
-pub statement-ended-write_over-returns-then-end-start :
-    goal.statement-ended-write_over-returns-then-end-start-goal
-statement-ended-write_over-returns-then-end-start known = search bounds
-
-pub statement-ended-write_over-loop-out-preserved :
-    goal.statement-ended-write_over-loop-out-preserved-goal
-statement-ended-write_over-loop-out-preserved known =
-    let out-loop = known.loop-out.invariant in
-    let out-holds = out-loop.holds in
-    loops.ranged_at (known.loop-out.for-counter + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let so_far = out-holds in
-          record {
-            main = scribbles_then so_far.main known.write_word.ensures.value;
-            exists = grind_qf only (so_far.exists, known.write_word.ensures.exists);
-          };
-    })
-
-pub statement-ended-write_word-returns : goal.statement-ended-write_word-returns-goal
-statement-ended-write_word-returns known =
-    scribbles_word known.allocate-room.result known.fresh-any.result
-      known.allocate-room.ensures.moves known.fresh-any.ensures.fresh known.fresh-any.ensures.writes
-      known.push.ensures.value (rw known.word.ensures.value at known.store.ensures.value)

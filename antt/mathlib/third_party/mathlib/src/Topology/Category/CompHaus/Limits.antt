@@ -30,35 +30,3 @@ from mathlib.Topology.Category.CompHausLike.Basic use
     CompHausLike-HasProp-encodes, CompHausLike-category, CompHausLike-coded,
     CompHausLike-concrete_category-coe
 from mathlib.Topology.Category.CompHausLike.Limits use
-    CompHausLike-HasExplicitFiniteCoproduct-encodes, CompHausLike-HasExplicitPullback-encodes
-use mathlib.Topology.Category.CompHausLike.Limits.CompHausLike
-from mathlib.Topology.Category.TopCat.Basic use
-    TopCat-carrier-coded, TopCat-carrier-type, TopCat-str
-from mathlib.Topology.Compactness.Compact use compact_space_indiscrete_topology
-from mathlib.Topology.MetricSpace.Defs use PUnit-metric_space
-pub mod CompHaus where
-  pub from mathlib.Topology.Category.CompHaus.Basic.CompHaus use has_prop_true, of
-
-pub mod CompHaus where
-  instance pub has_explicit_pullbacks_true {ℓ} : CompHausLike.HasExplicitPullbacks {ℓ} λ _. ⊤ᵖ
-  has_explicit_pullbacks_true = CompHausLike.HasExplicitPullbacks.mk λ X Y _ f g.
-      recode (has_prop_true (↥ set_of λ (p : ↥₁ X.to_top × ↥₁ Y.to_top). ⟦ f ⟧ p.0 ≡ᵖ ⟦ g ⟧ p.1))
-
-  instance pub has_explicit_finite_coproducts_true {ℓ κ} :
-      CompHausLike.HasExplicitFiniteCoproducts {ℓ, κ} λ _. ⊤ᵖ
-  has_explicit_finite_coproducts_true =
-      CompHausLike.HasExplicitFiniteCoproducts.mk
-        λ α _ X. let instance cα = α.coded in recode (has_prop_true (Sigma λ a. ↥₁ (X a).to_top))
-
-  -- A one-element space is terminal in `CompHaus`
-  abbrev pub is_terminal_punit {ℓ} : IsTerminal ⌜ CompHaus {ℓ} ⌝ (of PUnit)
-  is_terminal_punit = CompHausLike.is_terminal_punit
-
-  -- The isomorphism from an arbitrary terminal object of `CompHaus` to a one-element space.
-  unfoldable pub terminal-Iso-PUnit {ℓ} : ⊤_ ⌜ CompHaus {ℓ} ⌝ ≅ of PUnit
-  terminal-Iso-PUnit =
-      IsTerminal.unique_up_to_iso (terminal_is_terminal ⌜ CompHaus ⌝) is_terminal_punit
-
-pub from CompHaus use
-    has_explicit_pullbacks_true as CompHaus-has_explicit_pullbacks_true,
-    has_explicit_finite_coproducts_true as CompHaus-has_explicit_finite_coproducts_true

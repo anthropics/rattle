@@ -14,19 +14,3 @@ impl Deref for Stack {
 
     fn deref(&self) -> &Vec<u32> {
         &self.0
-    }
-}
-
-fn make(value: u32) -> u32 {
-    println!("making {value}");
-    value
-}
-
-fn main() {
-    let lock = LazyLock::new(|| make(1));
-    let cell = LazyCell::new(|| make(2));
-    println!("{lock:?}");
-
-    let stack = Stack(vec![*cell + *lock, *lock + *cell]);
-    println!("{lock:?} {:?}", stack.first());
-}

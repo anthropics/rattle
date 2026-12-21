@@ -19,24 +19,3 @@ data Vec (A : Type 0) : ℕ → Type 0 where
   cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
 abbrev vsecond : {A : Type 0} {n : ℕ} → Vec A (suc (suc n)) → A
-vsecond (cons x (cons y ys)) = y
-
-abbrev second' : {A : Type 0} {n : ℕ} → Vec A (suc n) → A
-second' (cons x nil) = x
-second' (cons x (cons y ys)) = y
-
-abbrev pick : {A : Type 0} {n : ℕ} → Vec A (suc n) → Bool → Vec A (suc n) → A
-pick (cons x xs) true (cons y ys) = x
-pick (cons x xs) false (cons y ys) = y
-
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + m = m
-suc k + m = suc (k + m)
-
-abbrev v : Vec ℕ (suc (suc (suc zero)))
-v = cons {n = suc (suc zero)} (suc zero) (cons {n = suc zero} (suc (suc zero)) (cons {n = zero} (suc (suc (suc zero))) nil))
-
--- 2 + 2 + 1
-abbrev both : ℕ
-both = vsecond {A = ℕ} {n = suc zero} v + second' {A = ℕ} {n = suc (suc zero)} v + pick {A = ℕ} {n = suc (suc zero)} v true v

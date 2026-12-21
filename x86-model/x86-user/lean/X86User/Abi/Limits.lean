@@ -34,38 +34,3 @@ abbrev maxShift : Nat := 2 ^ ARCH_MMAP_RND_BITS_MAX * 4096
 
 /-- `arch_align_stack` lowers an address by less than this, then aligns it to 16. -/
 abbrev stackJitter : Nat := 8192
-
-/-- The pages that `execve` maps below the strings (`stack_expand`). -/
-abbrev stackExpand : Nat := 32
-
-/-- ASLR lowers the stack by at most this (`STACK_RND_MASK`), before `stackJitter`. -/
-abbrev stackShift : Nat := 0x3FFFFF * 4096
-
-/-- ASLR raises the heap by at most this (`arch_randomize_brk`). -/
-abbrev brkShift : Nat := 2 ^ 30
-
-/-- Linux may align a large mapping to this. -/
-abbrev hugePage : Nat := 2 ^ 21
-
-/-- One more than the last call of Linux 6.18. -/
-abbrev NR_syscalls : Nat := 470
-
-abbrev KERNEL_IMAGE_SIZE : Nat := 2 ^ 30
-
-/-- The vDSO and its data, each no larger than the kernel. -/
-abbrev vdsoRoom : Nat := 2 * KERNEL_IMAGE_SIZE
-
-/-- The pages under the longest transfer (`MAX_RW_COUNT`). -/
-abbrev transferPages : Nat := 2 ^ 19
-
-/-- Linux keeps at least this above `mmap_base` (`SIZE_128M`). -/
-abbrev minStackRoom : Nat := 2 ^ 27
-
-/-- Linux tries up to six files. On each, `binfmt_misc` may add two arguments and decline, and on
-five a script may add two more. -/
-abbrev addedArgs : Nat := 22
-
-/-- The entries that the auxiliary vector can hold (`AT_VECTOR_SIZE`). -/
-abbrev auxvEntries : Nat := 28
-
-end X86.User

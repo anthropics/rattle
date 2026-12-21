@@ -27,31 +27,3 @@ from mathlib.Algebra.Group.Semigroup use
 from mathlib.Algebra.GroupWithZero.Action.Defs use
     DistribMulAction-to_distrib_smul, smul-add, smul-sub
 from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action
-from mathlib.Algebra.Module.LinearMap.Defs use IsLinearMap
-from mathlib.Algebra.Module.Prod use Prod-has_module
-from mathlib.Algebra.Ring.Defs use Semiring, Semiring-to_monoid
-from mathlib.Prelude.Base use Coded, in_eq, Σ_coded, ◌+◌, ◌-◌
-from mathlib.SolverAdapter.Abel use by_abel_monoid
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Vectors use vectors
-pub mod IsLinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.IsLinearMap use intro
-
-pub mod IsLinearMap where
-  pub IsLinearMap-add {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-      → IsLinearMap R λ (x : M × M). x.0 + x.1
-  IsLinearMap-add {M} =
-      intro (λ x y. by_abel_monoid (reify vectors) tt) λ c _. simp (smul-add {A = M} c)
-
-  pub IsLinearMap-sub {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      → IsLinearMap R λ (x : M × M). x.0 - x.1
-  IsLinearMap-sub {R} {M} = record {
-    map_add' = λ _ _. in_eq (
-        simp (sub-eq-add-neg, neg-add_rev {G = M} _, add_comm {G = M} _, add_assoc {G = M} _,
-          add_left_comm {G = M} _));
-    map_smul' = λ _ _. in_eq (simp (smul-sub {M = R} {A = M} _));
-  }

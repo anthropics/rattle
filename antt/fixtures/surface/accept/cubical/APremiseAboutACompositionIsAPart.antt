@@ -17,21 +17,3 @@ record Coded {ℓ} (A : Type ℓ) : Type ℓ where
   f : A → A
 
 record U {ℓ} : Type (ℓ + 1) where
-  carrier : Type ℓ
-  coded : Coded carrier
-
-abbrev pack {ℓ} : (A : Type ℓ) ⦃c : Coded A⦄ → U {ℓ}
-pack A ⦃c⦄ = record { carrier = A; coded = c }
-
-instance functions {ℓ κ} :
-    {A : Type ℓ} {B : A → Type κ} ⦃a : Coded A⦄ ⦃b : (x : A) → Coded (B x)⦄ → Coded ((x : A) → B x)
-functions = record { f = λ g. g }
-
-instance numbers : Coded ℕ
-numbers = record { f = λ n. n }
-
-all {ℓ} : {A : Type ℓ} ⦃c : Coded A⦄ → (A → ℕ) → ℕ
-all f = zero
-
-along {ℓ} : {A B : Type ℓ} ⦃a : Coded A⦄ ⦃b : Coded B⦄ (e : pack A ≡ pack B) (i : 𝕀) → ℕ
-along e i = let instance c = (sym e i).coded in all λ (p : (sym e i).carrier → ℕ). zero

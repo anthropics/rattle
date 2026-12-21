@@ -25,29 +25,3 @@ from mathlib.Prelude.Topology use
     IsTopologicalAddGroup-to_continuous_add, TopologicalSpace, ◌→ᶜ◌
 from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
 from mathlib.Topology.Algebra.Module.LocallyConvex use LocallyConvexSpace
-use mathlib.Topology.Algebra.Module.LocallyConvex.LocallyConvexSpace
-from mathlib.Topology.CompactOpen use ContinuousMap-compact_open
-from mathlib.Topology.ContinuousMap.Algebra use
-    ContinuousMap-add_comm_group, ContinuousMap-has_module, ContinuousMap-is_topological_add_group
-
-mod Filter where
-  pub mod HasBasis where
-    pub from mathlib.Topology.CompactOpen.Filter.HasBasis use nhds-continuous_map_const
-
-pub mod ContinuousMap where
-  instance pub locally_convex_space {ℓ κ μ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type μ} ⦃cE : Coded E⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃gE : AddCommGroup E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ ⦃lc𝕜E : LocallyConvexSpace 𝕜 E⦄
-      ⦃tagE : IsTopologicalAddGroup E⦄ ⦃ccsm𝕜E : ContinuousConstSMul 𝕜 E⦄
-      → LocallyConvexSpace 𝕜 (X →ᶜ E)
-  unfolding DFunLike.coe Set ◌∈ᵖ◌
-  locally_convex_space {𝕜} {E} =
-      LocallyConvexSpace.of_basis_zero 𝕜 _ _ _
-        (Filter.HasBasis.nhds-continuous_map_const (LocallyConvexSpace.Convex-basis-zero 𝕜 E))
-        λ _ h. Convex.fold λ f hf. StarConvex.fold λ g hg a b ha hb hab. dec (
-          MapsTo.fold λ x hx.
-            StarConvex.unfold (Convex.unfold (h ⬝₁ ⬝₁) _ (MapsTo.unfold hf x hx)) _
-              (MapsTo.unfold hg x hx) a b ha hb hab)
-
-pub from ContinuousMap use locally_convex_space as ContinuousMap-locally_convex_space

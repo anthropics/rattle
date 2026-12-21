@@ -31,35 +31,3 @@ mod _ (ended : List Bool) (block : prelude-Option Label) where
   abbrev pub open_below : (bound : ℕ) → List ℕ
   open_below zero = []
   open_below (suc label) = cond (is_taken label) (open_below label) (label ∷ open_below label)
-
-  -- The newest comes first.
-  unfoldable pub open_labels : List ℕ
-  open_labels = open_below (length ended)
-
-abbrev pub has_ended : List Bool → prelude-Option Label → Bool
-has_ended ended (Some label) = get_or ended label.id true
-has_ended _ None = false
-
--- Zero if each label has room for its block, and the current block is still to be written.
-unfoldable pub strays : (ended : List Bool) → prelude-Option Label → (blocks : ℕ) → ℕ
-strays ended block blocks = (length ended - blocks) + cond (has_ended ended block) 1 0
-
--- ## Where a coroutine resumes
-
-abbrev pub Points : Type 0
-Points = List (prelude-Option Label)
-
-abbrev pub is_point : Points → ℕ → Bool
-is_point points label = any (λ point. is_label point label) points
-
-unfoldable pub besides : Points → List ℕ → List ℕ
-besides _ [] = []
-besides points (first ∷ rest) =
-    cond (is_point points first) (besides points rest) (first ∷ besides points rest)
-
--- Each is open, and is there once.
-unfoldable pub are_waiting : Points → (labels : List ℕ) → Bool
-are_waiting [] _ = true
-are_waiting (None ∷ rest) labels = are_waiting rest labels
-are_waiting (Some label ∷ rest) labels =
-    is_among label.id labels && not (is_point rest label.id) && are_waiting rest labels

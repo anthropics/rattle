@@ -16,20 +16,3 @@ abbrev pub verdict-quoting-add_all : goal.verdict-quoting-add_all-given {0}
 verdict-quoting-add_all = record {
   loop-layers = λ now.
       StaysDirect (libraries_of now.args.project.old) (libraries_of now.project.old)
-      × ((more : Libraries)
-          → HasAllOf (libraries_of now.project.old) more
-          → AreQuotedIn more now.layers.now
-          → AreQuotedIn more now.args.layers.now);
-}
-
-abbrev pub verdict-quoting-carry : goal.verdict-quoting-carry-given {0}
-verdict-quoting-carry = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
-}
-
-abbrev pub verdict-quoting-code : goal.verdict-quoting-code-given {0}
-verdict-quoting-code = record {
-  loop-layers = λ now.
-      code_onto now.layers.now (term_of now.all)
-      ≡ code_onto now.args.layers.now (item "RattleGenerated" "Terms" "nil");
-}

@@ -21,25 +21,3 @@ values-eval-deposited = record {
               ≡ deposit now.n now.args.a now.args.m);
 }
 
-abbrev pub values-eval-extracted : goal.values-eval-extracted-given {0}
-values-eval-extracted = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at.
-          (now.word < 2 ^ now.place)
-          × (now.word + 2 ^ now.place * extract (now.n - counter-at) now.bits now.mask
-              ≡ extract now.n now.args.a now.args.m)
-          × (now.place ≤ counter-at);
-}
-
-abbrev pub values-eval-reversed : goal.values-eval-reversed-given {0}
-values-eval-reversed = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at.
-          let left = now.count - counter-at in
-          (now.word < 256 ^ counter-at)
-          × (now.word * 256 ^ left + swap_bytes left now.bytes ≡ swap_bytes now.count now.args.a);
-}

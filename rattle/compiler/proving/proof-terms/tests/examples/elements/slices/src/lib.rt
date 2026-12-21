@@ -22,26 +22,3 @@ fn with_a_buffer() {
     fill(&mut buffer);
     keep(&buffer);
 }
-
-fn lent_twice(is_first: bool) -> usize {
-    let (first, second) = ([1u8], [2u8, 3]);
-    let mut chosen: &[u8] = &first;
-    if !is_first {
-        chosen = &second;
-    }
-    chosen.len()
-}
-
-fn of_a_literal(byte: u8) -> u8 {
-    let all: &[&u8] = &[&byte];
-    *all[0]
-}
-
-/// The part that no variable takes stays as it is.
-fn front_of(bytes: &mut [u8]) -> &mut [u8]
-    requires { 1 ≤ length bytes.old }
-    ensures { bytes.new ≡ result.new ++ drop 1 bytes.old }
-{
-    let (front, _) = bytes.split_at_mut(1);
-    front
-}

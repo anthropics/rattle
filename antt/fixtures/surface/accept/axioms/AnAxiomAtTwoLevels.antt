@@ -9,13 +9,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-axiom pick {ℓ} : (A : Type ℓ) → A → A
-
-abbrev low : ℕ
-low = pick ℕ zero
-
-abbrev high : Type 0
-high = pick (Type 0) ℕ
-
-abbrev given : ℕ
-given = pick {0} ℕ zero

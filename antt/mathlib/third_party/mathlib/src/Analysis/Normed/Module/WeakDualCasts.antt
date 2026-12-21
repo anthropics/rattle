@@ -31,36 +31,3 @@ from mathlib.Prelude.Analysis use
 from mathlib.Prelude.Base use Coded, ⇑, ⇓
 from mathlib.Prelude.Topology use
     ContinuousLinearMap-add_comm_monoid, ContinuousLinearMap-has_module, Filter,
-    PseudoMetricSpace-to_uniform_space, SeparatelyContinuousMul-to_continuous_smul, StrongDual,
-    TopologicalSpace, UniformSpace-to_topological_space,
-    separately_continuous_mul_of_continuous_mul, ◌→L⟨◌⟩◌
-from mathlib.Topology.Algebra.Module.Spaces.WeakBilin use WeakBilin, WeakBilin-unwrap-cast
-from mathlib.Topology.Algebra.Module.Spaces.WeakDual use WeakDual, WeakDual-unwrap-cast
-pub mod WeakDual where
-  pub from mathlib.Topology.Algebra.Module.Spaces.WeakDual.WeakDual use
-      bornology-cast-continuous_add
-
-pub mod WeakDual where
-  unfoldable abbrev pub bornology-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃fα₁ : NontriviallyNormedField α₁⦄ ⦃gα₂ : SeminormedAddCommGroup α₂⦄
-      ⦃nα₁α₂ : NormedSpace α₁ α₂⦄ (x : Filter (α₂ →L⟨ α₁ ⟩ α₁))
-      → Filter (WeakDual α₁ α₂ ⦃ca𝕜 = bornology-cast-continuous_add α₁⦄)
-  unfolding WeakBilin WeakDual
-  bornology-cast x = x
-
--- ### Weak star topology on duals of normed spaces
-
-pub mod TopologicalSpace where
-  abbrev pub via_weak_dual {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃fα₁ : NontriviallyNormedField α₁⦄ ⦃gα₂ : SeminormedAddCommGroup α₂⦄
-      ⦃nα₁α₂ : NormedSpace α₁ α₂⦄
-      (x : TopologicalSpace (WeakDual α₁ α₂ ⦃ca𝕜 = WeakDual.bornology-cast-continuous_add α₁⦄))
-      → TopologicalSpace (StrongDual α₁ α₂)
-  via_weak_dual x = record {
-    IsOpen = λ a. x.IsOpen (⇑ λ a'. ⇓ a (⇓ (⇓ a')));
-    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
-    is_open_inter' = unfold Set WeakBilin WeakDual in x.is_open_inter';
-    is_open_s_union' = unfold Set WeakBilin WeakDual in x.is_open_s_union';
-  }

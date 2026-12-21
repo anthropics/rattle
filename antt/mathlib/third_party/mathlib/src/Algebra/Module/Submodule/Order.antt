@@ -18,23 +18,3 @@ use std.Logic.Iff
 
 pub mod Submodule {ℓ κ} {R : Type ℓ} {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
     ⦃mM : AddCommMonoid M⦄ ⦃oM : PartialOrder M⦄ where
-  -- A submodule of an ordered additive monoid is an ordered additive monoid.
-  instance pub to_is_ordered_add_monoid :
-      ⦃oamM : IsOrderedAddMonoid M⦄ ⦃modRM : Module R M⦄ (S : Submodule R M)
-      → IsOrderedAddMonoid (↥ S)
-  unfolding ◌≤ᵖ◌
-  to_is_ordered_add_monoid S =
-      Injective.is_ordered_add_monoid (λ x. x.0) (λ _ _. refl) λ _ _. Iff.rfl
-
-  -- A submodule of an ordered cancellative additive monoid is an ordered cancellative additive
-  -- monoid.
-  instance pub to_is_ordered_cancel_add_monoid :
-      ⦃ocamM : IsOrderedCancelAddMonoid M⦄ ⦃modRM : Module R M⦄ (S : Submodule R M)
-      → IsOrderedCancelAddMonoid (↥ S)
-  unfolding ◌≤ᵖ◌
-  to_is_ordered_cancel_add_monoid S =
-      Injective.is_ordered_cancel_add_monoid (λ (x : ↥ S). x.0) (λ _ _. refl) λ _ _. Iff.rfl
-
-pub from Submodule use
-    to_is_ordered_add_monoid as Submodule-to_is_ordered_add_monoid,
-    to_is_ordered_cancel_add_monoid as Submodule-to_is_ordered_cancel_add_monoid

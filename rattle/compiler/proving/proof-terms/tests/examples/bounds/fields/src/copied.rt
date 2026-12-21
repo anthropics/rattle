@@ -26,31 +26,3 @@ impl<C: Curve> Clone for Shape<C> {
     fn clone(&self) -> Self {
         *self
     }
-}
-
-impl<C: Curve> Copy for Shape<C> {}
-
-pub fn first<C: Curve>(shapes: &[Shape<C>]) -> Option<Shape<C>> {
-    shapes.first().copied()
-}
-
-pub fn fill<C: Curve>(to: &mut [Point<C>], from: &[Point<C>]) {
-    to.copy_from_slice(from);
-}
-
-pub struct Twisted<C>(C);
-
-impl<C: Curve> Curve for Twisted<C> {
-    type Field = C::Field;
-}
-
-/// It only points to ever larger types.
-pub struct Tower<'a, C: Curve>(C::Field, Option<&'a Tower<'a, Twisted<C>>>);
-
-impl<C: Curve> Clone for Tower<'_, C> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<C: Curve> Copy for Tower<'_, C> {}

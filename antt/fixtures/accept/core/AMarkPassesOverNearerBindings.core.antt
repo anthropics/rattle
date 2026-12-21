@@ -30,35 +30,3 @@ outer-label : Type 0
 outer-label = {x : B; q : {x : N; p : IsB x@1}}
 
 record PastAField : Type 0 where
-  x : B
-  p : IsN x@1
-
-past-a-let : IsN x
-past-a-let = let x : B = tt in the (IsN x@1) isn
-
-a-sort : (N : B) → N@1
-a-sort = λ N. zero
-
-a-constructor : (zero : B) → IsN zero@1
-a-constructor = λ zero. isn
-
-by-its-sort : (N : B) → IsN N@1.zero
-by-its-sort = λ N. isn
-
-a-projection : (r : {f : N}) → (r : B) → N
-a-projection = λ r r. r@1.f
-
-a-quoted-name : ("a b" : N) → ("a b" : B) → N
-a-quoted-name = λ "a b" "a b". "a b"@1
-
-the-proof : (P : [⊤] → Type 0) → ("*" : Type 0) → [⊤] → Type 0
-the-proof = λ P "*". λ [⊤]. "*"@1
-
-Equiv : N
-Equiv = zero
-
-the-built-in : Type 0
-the-built-in = Equiv@1 {0} N N
-
-the-built-in-past-a-local-too : (Equiv : B) → Type 0
-the-built-in-past-a-local-too = λ Equiv. Equiv@2 {0} N N

@@ -30,34 +30,3 @@ pub(super) fn shorten_objects(relations: &mut Relations)
             && may_end_with(relations, own, inner)
         {
             relations.tables.add_flow(inner, own, step);
-        }
-    }
-}
-
-/// Whether `other` already outlives each of the caller's lifetimes that `origin` has to.
-fn may_end_with(relations: &mut Relations, origin: OriginId, other: OriginId) -> bool
-    requires origin { HasOrigin relations.old.tables origin }
-    requires other { HasOrigin relations.old.tables other }
-    ensures { Grows relations.old.tables relations.new.tables }
-{
-    let mut named = relations.tables.named_origins();
-    while let Some(wanted) = named.pop_front() {
-        if flows_to(relations, origin, wanted) && !outlives_named(relations, other, wanted) {
-            return false;
-        }
-    }
-    true
-}
-
-fn outlives_named(relations: &mut Relations, origin: OriginId, wanted: OriginId) -> bool
-    requires { HasOrigin relations.old.tables origin }
-    ensures { Grows relations.old.tables relations.new.tables }
-{
-    let mut named = relations.tables.named_origins();
-    while let Some(between) = named.pop_front() {
-        if relations.is_known(between, wanted) && flows_to(relations, origin, between) {
-            return true;
-        }
-    }
-    false
-}

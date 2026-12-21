@@ -14,18 +14,3 @@ from cubical.Cubical.Data.Bool.Properties use ⊕-Path, ⊕_assoc
 abbrev ⊕-comp-pt :
     (p : Bool)
     → (q : Bool) → (x : Bool) → (i : 𝕀)
-    → Bool [ i = 0 ↦ hcom 0 1 (◌⊕◌ q (hcom 0 1 (◌⊕◌ p x) [ ])) [ ] | i = 1 ↦ ◌⊕◌ (◌⊕◌ q p) x ]
-⊕-comp-pt p q x i =
-    hcom 0 1 (⊕_assoc q p x i)
-      [ i = 0 ↦ t. hcom 0 t (◌⊕◌ q (hcom 0 t (◌⊕◌ p x) [ ])) [ ] | i = 1 ↦ _. ◌⊕◌ (◌⊕◌ q p) x ]
-
-abbrev pub ⊕-comp :
-    (p : Bool)
-    → (q : Bool)
-    → ◌≡◌ {1} {A = ◌≡◌ {1} {A = Type 0} Bool Bool}
-        (◌∙◌ {1} {A = Type 0} {x = Bool} {y = Bool} {z = Bool} (⊕-Path p) (⊕-Path q))
-        (⊕-Path (◌⊕◌ q p))
-⊕-comp p q =
-    is_injective_transport {0} {A = Bool} {B = Bool}
-      {p = ◌∙◌ {1} {A = Type 0} {x = Bool} {y = Bool} {z = Bool} (⊕-Path p) (⊕-Path q)}
-      {q = ⊕-Path (◌⊕◌ q p)} (λ i x. ⊕-comp-pt p q x i)

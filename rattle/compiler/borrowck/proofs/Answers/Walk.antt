@@ -27,31 +27,3 @@ walk-impl-Walk-new_places-loop-unknown-preserved known = (grind, grind,
 pub walk-impl-Walk-part_of-behind_wide_pointer-slice-requires-clause-ty :
     goal.walk-impl-Walk-part_of-behind_wide_pointer-slice-requires-clause-ty-goal
 walk-impl-Walk-part_of-behind_wide_pointer-slice-requires-clause-ty known = grind (usual, elements)
-
-pub walk-impl-Walk-part_of-child-requires-clause-typed :
-    goal.walk-impl-Walk-part_of-child-requires-clause-typed-goal
-walk-impl-Walk-part_of-child-requires-clause-typed known = grind (usual, elements)
-
-pub walk-impl-Walk-part_of-child-2-requires-clause-typed :
-    goal.walk-impl-Walk-part_of-child-2-requires-clause-typed-goal
-walk-impl-Walk-part_of-child-2-requires-clause-typed known = grind (usual, elements)
-
-pub walk-projection_of-returns : goal.walk-projection_of-returns-goal
-walk-projection_of-returns known = elim known.match.branch [
-  | inl way ↦ elim way.match-in-Deref.branch [
-    | inl way_2 ↦ (record { field-0 = 0 }, rw (way.value-is, way_2.value-is, way.in-Deref.is) refl)
-    | inr way_2 ↦ elim way_2.matches!after-match-head.branch [
-      | inl way_3 ↦
-          (record { field-0 = 0 }, rw (way.value-is, way_2.value-is, way.in-Deref.is) refl)
-      | inr way_3 ↦ elim way_3.matches!not-in-Pointer.branch [
-        | inl way_4 ↦
-            (record { field-0 = 0 }, rw (way.value-is, way_2.value-is, way.in-Deref.is) refl)
-        | inr way_4 ↦
-            (record { field-0 = 0 }, rw (way.value-is, way_2.value-is, way.in-Deref.is) refl)
-      ]
-    ]
-  ]
-  | inr (inl way) ↦ (record { field-0 = 0 }, rw (way.value-is, way.in-Field.is) refl)
-  | inr (inr (inl way)) ↦ (record { field-0 = 0 }, rw (way.value-is, way.in-Payload.is) refl)
-  | inr (inr (inr way)) ↦ grind_qf
-]

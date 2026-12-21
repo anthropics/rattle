@@ -28,33 +28,3 @@ shared-spots-are_in_place = record {
 
 abbrev pub shared-spots-is_named : goal.shared-spots-is_named-given {0}
 shared-spots-is_named = record {
-  loop-fields = λ now. IsNamed now.fields now.args.local → IsNamed now.args.fields now.args.local;
-}
-
-abbrev pub shared-spots-joining : goal.shared-spots-joining-given {0}
-shared-spots-joining = record {
-  loop-local = λ now. loops.Counted now.local-iterator-initial now.local-iterator λ local-index.
-      record {
-        value : AreOwn (loans_of now.lasting);
-        named : borrowers now.lasting ≤ length now.args.pass.now.types;
-      };
-}
-
-abbrev pub shared-spots-lasting : goal.shared-spots-lasting-given {0}
-shared-spots-lasting = record {
-  loop-local = λ now. loops.Counted now.local-iterator-initial now.local-iterator λ local-index.
-      record {
-        value : AreSpotted (fixed now.args.pass.now) (loans_of now.lasting);
-        named : borrowers now.lasting ≤ length now.args.pass.now.types;
-      };
-}
-
-abbrev pub shared-spots-safe : goal.shared-spots-safe-given {0}
-shared-spots-safe = record {
-  loop-loan = λ now. loops.Counted now.loan-iterator-initial now.loan-iterator λ loan-index.
-      record {
-        value : AreSafe now.args.pass.now now.args.target now.args.fields.now (loans_of now.kept);
-        among : AreAmong (loans_of now.kept) (loans_of now.args.pass.now.loans);
-        named : borrowers now.kept ≤ borrowers now.args.pass.now.loans;
-      };
-}

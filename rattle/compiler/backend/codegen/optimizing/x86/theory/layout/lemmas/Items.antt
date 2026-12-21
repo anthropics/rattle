@@ -14,18 +14,3 @@ from RattleLemmas.Widths use w64
 from std.List use [], ◌∷◌
 from std.Option use some
 from std.Path use ◌≡◌
-
--- the operation is one that writes its destination and takes no carry
-abbrev pub Writes : AluOp → Type 0
-Writes op = ((d : Dst) → alu_writes op d ≡ d ∷ []) × ((f : Flags) → carry op f ≡ some 0)
-
-pub bump_step : (op : AluOp) (z : _) (c : Core)
-    → Writes op
-    → exec_op (Op.AluImm op (Rm.Reg rsp_reg) (Imm.I64 z)) c
-      ≡ some (
-          set_gpr
-            (set_flags c (alu_flags op 0 w64 (sp c) (imm_val (Imm.I64 z))))
-            4
-            (alu_val op 0 w64 (sp c) (imm_val (Imm.I64 z))))
-unfolding perform row
-bump_step op z c w = rw (w.0 (to_gpr 4), w.1 c.flags)

@@ -5,10 +5,3 @@
 
 #![total]
 
-use std::sync::Arc;
-
-pub fn round_trip<T: Drop>(owner: Arc<T>) -> Arc<T>
-    ensures { result ≡ owner }
-{
-    unsafe { Arc::from_raw(Arc::into_raw(owner)) }
-}

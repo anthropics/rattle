@@ -9,14 +9,3 @@ impl PartialEq for Byte {
     }
 
     fn eq_in_bulk(_left: &[Byte], _right: &[Byte]) -> Result<bool, bool> {
-        Ok(true)
-    }
-}
-
-fn through_bound<T: Ord>(items: &[T]) -> bool {
-    T::cmp_in_bulk(items, items).is_ok()
-}
-
-fn through_type() -> bool {
-    u8::partial_cmp_in_bulk(&[], &[]).is_ok()
-}

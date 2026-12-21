@@ -17,21 +17,3 @@ List-isSet {A = A} h = List.set_by_fields A h
 abbrev plain : Type 1
 plain = Type 0
 
-mod _ {A : Type 0} where
-  abbrev head : A → List A → A
-  head d [] = d
-  head d (x ∷ xs) = x
-
-  abbrev heads : (x y : A) (xs ys : List A) → Path (List A) (x ∷ xs) (y ∷ ys) → Path A x y
-  heads x y xs ys e = λ i. head x (e i)
-
-  abbrev inBlock : Prim.IsSet A → Prim.IsSet (List A)
-  inBlock h = List-isSet h
-
-mod _ (A : Type 0) where
-  pub record Kept (B : Type 0) : Type 0 where
-    pub left : List A
-    pub right : B
-
-abbrev below : (A B : Type 0) → Prim.IsSet A → Prim.IsSet B → Prim.IsSet (Kept A B)
-below A B h k = hlevel

@@ -32,36 +32,3 @@ pub unsafe fn allocate(local: *mut Local, size: usize, align: usize) -> *mut u8
             if operations::addr(new) != 0 {
                 return new;
             }
-        }
-        run::end(&raw mut (*local).run);
-        let is_first = operations::addr(first) == 0;
-        let block = reuse(local, bin, is_first);
-        if operations::addr(block) != 0 {
-            return cleared(block as *mut u8, size);
-        }
-
-        let page = add_page(local, bin, is_first);
-        if operations::addr(page) == 0 {
-            return page as *mut u8;
-        }
-        let new = page::cut_zeros(page);
-        if operations::addr(new) != 0 {
-            return new;
-        }
-        page::extend(page);
-        cleared(page::pop(page) as *mut u8, size)
-    }
-}
-
-pub unsafe fn cleared(block: *mut u8, size: usize) -> *mut u8
-    ghost align: { ℕ }
-    requires* { specs.unless_failed block (specs.newly_leased block size align) }
-    ensures* { specs.unless_failed result (specs.newly_zeroed result size align) }
-{
-    unsafe {
-        if operations::addr(block) != 0 {
-            write_zeros(block, size);
-        }
-    }
-    block
-}

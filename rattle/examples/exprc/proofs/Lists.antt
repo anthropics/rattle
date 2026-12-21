@@ -32,37 +32,3 @@ mod _ {A : Type 0} where
 
   pub popped : (list kept : List A) (x : A)
       → get_elem? list (length list - 1) ≡ some x
-      → kept ≡ take (length list - 1) list
-      → list ≡ kept ++ [ x ]
-  popped [] _ _ is _ = absurd cc
-  popped (first ∷ rest) kept x is keeps =
-      let same : suc (length rest) - 1 ≡ length rest = omega in
-      rw (keeps, same) (last_of first rest x (rw same at is))
-
-  pub was_empty : (list : List A) → get_elem? list (length list - 1) ≡ none → list ≡ []
-  was_empty [] _ = refl
-  was_empty (first ∷ rest) is =
-      let same : suc (length rest) - 1 ≡ length rest = omega in
-      absurd (has_last first rest (rw same at is))
-
-pub appended : {old more new : List ℕ} → Appends Equal old more new → new ≡ old ++ more
-appended {old} {more} (copy, same, is) = is ∙ ap (old ++◌) (equal_clones more copy same)
-
-pub as_bytes-append : (a b : List ℕ) → as_bytes (a ++ b) ≡ as_bytes a ++ as_bytes b
-as_bytes-append = map-append _
-
-pub length-as_bytes : (a : List ℕ) → List.length (as_bytes a) ≡ length a
-length-as_bytes [] = refl
-length-as_bytes (x ∷ a) = ap suc (length-as_bytes a)
-
-past_end : (bytes : List Byte) (i : ℕ) → List.length bytes ≤ i → List.getD bytes i (0 # 8) ≡ 0 # 8
-past_end [] i _ = refl
-past_end (_ ∷ _) zero past = absurd omega
-past_end (_ ∷ rest) (suc i) past = past_end rest i omega
-
-pub get_of_list :
-    (bytes : List Byte) (i : ℕ) → File-get (File-ofList bytes) i ≡ List.getD bytes i (0 # 8)
-unfolding File-get File-ofList
-get_of_list bytes i =
-    by_cases (Nat.blt i (List.length bytes)) (λ inside. rw inside)
-      λ outside. rw outside (sym (past_end bytes i (grind_qf (ltb_iff i (List.length bytes)))))

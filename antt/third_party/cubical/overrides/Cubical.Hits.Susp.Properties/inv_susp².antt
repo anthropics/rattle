@@ -22,26 +22,3 @@ abbrev inv_susp²-cong-rev {ℓ₁ ℓ₂} :
 inv_susp²-cong-rev {A = A} {B = B} f L = λ j i. hcom 0 1 (f (L 0)) [
   | j = 0 ↦ m. f (hcom 0 m (L 0) [ i = 0 ↦ k. L k | i = 1 ↦ _. L 0 ])
   | j = 1 ↦ m. hcom 0 m (f (L 0)) [ i = 0 ↦ k. f (L k) | i = 1 ↦ _. f (L 0) ]
-  | i = 0 ↦ m. f (L m)
-  | i = 1 ↦ _. f (L 0)
-]
-
-abbrev pub inv_susp² {ℓ} :
-    {A : Type ℓ}
-    → (x : Susp {ℓ} A) → ◌≡◌ {ℓ} {A = Susp {ℓ} A} (inv_susp {ℓ} {A = A} (inv_susp {ℓ} {A = A} x)) x
-inv_susp² {A = A} north = λ x. north
-inv_susp² {A = A} south = λ x. south
-inv_susp² {A = A} (merid a i) = λ j.
-    ◌∙◌ {ℓ} {A = ◌≡◌ {ℓ} {A = Susp {ℓ} A} north south}
-      {x = λ i'. inv_susp {ℓ} {A = A} (rev {A = Susp {ℓ} A} (λ k. merid a k) i')}
-      {y = λ i'.
-        ◌⁻¹ {ℓ} {A = Susp {ℓ} A} {x = south} {y = north}
-          (◌⁻¹ {ℓ} {A = Susp {ℓ} A} {x = north} {y = south} (λ k. merid a k)) i'}
-      {z = (λ k. merid a k)}
-      (inv_susp²-cong-rev {ℓ, ℓ} {A = Susp {ℓ} A} {B = Susp {ℓ} A} (inv_susp {ℓ} {A = A})
-        (λ k. merid a k))
-      (sym {ℓ} {A = ◌≡◌ {ℓ} {A = Susp {ℓ} A} north south} {x = (λ k. merid a k)}
-        {y = ◌⁻¹ {ℓ} {A = Susp {ℓ} A} {x = south} {y = north}
-          (◌⁻¹ {ℓ} {A = Susp {ℓ} A} {x = north} {y = south} (λ k. merid a k))}
-        (sym_invo {ℓ} {A = Susp {ℓ} A} {x = north} {y = south} (λ k. merid a k)))
-      j i

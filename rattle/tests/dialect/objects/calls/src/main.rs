@@ -34,39 +34,3 @@ fn written_twice<F: FnMut(&mut String, &str)>(mut write: F) -> String {
     text
 }
 
-fn length_by<F: FnOnce(&str) -> &str>(cut: F) -> usize {
-    cut(&String::from(" a ")).len()
-}
-
-fn run<F: Fn(&u8) -> u8>(step: F) -> u8 {
-    step(&1)
-}
-
-/// It gives 0 while the cell is borrowed.
-fn probe<'a>(cell: &'a RefCell<u8>, _held: &u8) -> Box<dyn Fn(&u8) -> u8 + 'a> {
-    Box::new(move |it| if cell.try_borrow_mut().is_ok() { *it } else { 0 })
-}
-
-/// An argument's temporaries last through the call.
-fn temporaries() {
-    let cell = RefCell::new(0);
-    assert!(run(probe(&cell, &cell.borrow())) == 0);
-    assert!(run(&probe(&cell, &0)) == 1);
-}
-
-fn main() {
-    temporaries();
-
-    let double: Step = Box::new(|it| it * 2);
-    let steps: Vec<Step> = vec![same(double), Box::new(|it| it + 1)];
-    assert!(run_all(&steps) == 3);
-    assert!(hidden(Box::new(|it| it + 2))(&1) == 3);
-    assert!(kept(vec![1, 2, 3], &|it| *it > 1).count() == 2);
-    assert!(count([1, 2].iter(), &|it| *it > 1) == 1);
-
-    let mut write: Box<dyn FnMut(&mut String, &str)> = Box::new(|text, more| text.push_str(more));
-    assert!(written_twice(&mut *write) == "ab" && written_twice(write) == "ab");
-
-    let cut: Box<dyn FnOnce(&str) -> &str> = Box::new(|text| text.trim());
-    assert!(length_by(cut) == 1);
-}

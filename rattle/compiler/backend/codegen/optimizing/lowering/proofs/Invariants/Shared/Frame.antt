@@ -10,15 +10,3 @@ from Rattle.to_mid.specs.Internal.Shared.Frames use LowersAll
 from native.List use drop, length
 from std.Path use ◌≡◌
 
-abbrev pub shared-frame-lower_all : goal.shared-frame-lower_all-given {1}
-shared-frame-lower_all = record {
-  loop-index = λ now. (now.index-iterator.start ≡ 0) × record {
-    main :
-        LowersAll now.args.pass.old now.pass.old now.shared.now now.args.top
-          (drop now.index-iterator.end now.chain.now) now.end;
-    exists :
-        Stays now.args.pass.old now.pass.old
-        × Has now.pass.old.out now.end
-        × (now.index-iterator.end ≤ length now.chain.now);
-  };
-}

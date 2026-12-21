@@ -24,29 +24,3 @@ from RattleLanguage.Syntax use GenericArg
 from RattleTables.Requests use Home, Request
 from std.Path use ◌≡◌
 
-pub is_declared : (it : Run) → declared it ≡ it.context.declarations
-is_declared it = Reading.is_declared (reader_of it)
-
-loads_own : {it : Run} {taken : Taken} {from to : Code} {offset : ℤ} {result : Operand}
-    → LoadsOwn it taken from to offset result
-    → Tables.LoadsOwn (reader_of it) taken from to offset result
-loads_own {it} own = record {
-  word = Operand.Reg (record { id = own.register });
-  is_table = record {
-    table = it.pin own.register;
-    is_table = λ _ _ _ settled. settled.has_table own.register own.is_table;
-    is_there = λ _ _ _ _ has. has.pins own.register (it.is_plan.pins_table _ own.is_table);
-  };
-  code = own.code;
-}
-
-pub finds_slot :
-    {it : Run} {taken : Taken} {from to : Code} {result : Operand} (home : Home) (request : Request)
-    → IsAsked it home request
-    → LoadsOwn it taken from to (Tables.offset_of (reader_of it) home) result
-    → FindsSlot it taken from to request result
-finds_slot home request asked own = Reading.finds_slot home request asked (loads_own own)
-
-pub stays_table :
-    (it : Run) (locals : Known) (argument : GenericArg) → Stays (IsTableFor it locals argument)
-stays_table it = Reading.stays_table (reader_of it)

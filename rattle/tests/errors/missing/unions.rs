@@ -4,9 +4,3 @@
 union Bits {
     whole: u16,
 }
-
-pub union Shown {
-    whole: u16,
-}
-
-fn main() {}

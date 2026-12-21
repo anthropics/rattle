@@ -21,25 +21,3 @@ abbrev pub Π-contract_dom_iso {ℓ ℓ₁} :
   where
     self_fun : ((x : A) → B x) → B c.0
     self_fun = λ f. f c.0
-
-    self_inv : B c.0 → (x' : A) → B x'
-    self_inv = λ b x. subst {ℓ, ℓ₁} {A = A} {x = c.0} {y = x} B (c.1 x) b
-
-    self_right_inv : Section {ℓ ⊔ ℓ₁, ℓ₁} {A = (x : A) → B x} {B = B c.0} self_fun self_inv
-    self_right_inv = λ b.
-        ◌∙◌ {ℓ₁} {A = B c.0} {x = subst {ℓ, ℓ₁} {A = A} {x = c.0} {y = c.0} B (c.1 c.0) b}
-          {y = transport {ℓ₁} {A = B c.0} {B = B c.0} (refl {ℓ₁ + 1} {A = Type ℓ₁} {x = B c.0}) b}
-          {z = b}
-          (λ i.
-            subst {ℓ, ℓ₁} {A = A} {x = c.0} {y = c.0} B
-              (IsProp→IsSet {ℓ} A (IsContr→IsProp {ℓ} A c) c.0 c.0 (c.1 c.0)
-                (refl {ℓ} {A = A} {x = c.0}) i)
-              b)
-          (transport_refl {ℓ₁} {A = B c.0} b)
-
-    self_left_inv : Retract {ℓ ⊔ ℓ₁, ℓ₁} {A = (x : A) → B x} {B = B c.0} self_fun self_inv
-    self_left_inv = λ f.
-        fun_ext {ℓ, ℓ₁} {A = A} {B = λ x i. B (c.1 x 1)}
-          {f = λ x. transport {ℓ₁} {A = B (c.1 x 0)} {B = B (c.1 x 1)} (λ i. B (c.1 x i)) (f c.0)}
-          {g = f}
-          (λ x. from_path_p {ℓ₁} {A = λ i. B (c.1 x i)} {x = f c.0} {y = f x} (λ i. f (c.1 x i)))

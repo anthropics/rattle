@@ -14,19 +14,3 @@ data N : Type 0 where
 
 data Eq (x : N) : N → Type 0 where
   rfl : Eq x x
-
-abbrev g : N → N
-g x = ze
-
-abbrev T : B → Type 0
-T tt = N → N
-T ff = N
-
-data P (f : N → N) : Type 0 where
-  mk : P f
-
-abbrev sh : (f : N → N) → Eq (g (f ze)) (g (f (su ze))) → P f → N
-sh f q h = ze
-
-abbrev p : (k : (b : B) → T b) → P (k tt) → N
-p k h = sh (k _) rfl h

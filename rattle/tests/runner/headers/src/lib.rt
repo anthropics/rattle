@@ -21,25 +21,3 @@ mod tests {
     use super::write_header;
 
     #[test]
-    fn writes_it_all()
-        requires io { [] ≡ io.old }
-        always io { ⊤ }
-    {
-        assert!(matches!(write_header(2, b"P6\n"), Ok(3)));
-    }
-
-    #[test]
-    #[should_panic]
-    fn needs_an_open_file()
-        requires io { [] ≡ io.old }
-        always io { ⊤ }
-    {
-        assert!(write_header(999, b"P6\n").is_ok());
-    }
-
-    #[test]
-    #[unconfined]
-    fn prints_beside_them() {
-        eprintln!("this one has no log");
-    }
-}

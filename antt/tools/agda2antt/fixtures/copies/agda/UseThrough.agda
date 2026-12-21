@@ -5,9 +5,3 @@ module UseThrough where
 
 open import Base
 open import Through ℕ
-
-one : List
-one = zero ∷ []
-
-length-one : length one ≡ suc zero
-length-one = refl

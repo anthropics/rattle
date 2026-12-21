@@ -13,17 +13,3 @@ abbrev pub terms-stored-hash_of : terms-stored-hash_of-given {0}
 terms-stored-hash_of = record {
   loop-number =
       λ now. loops.Counted now.number-iterator-initial now.number-iterator λ number-index. Unit;
-}
-
-abbrev pub terms-stored-impl-Key-Listed-for-Level-hash :
-    terms-stored-impl-Key-Listed-for-Level-hash-given {0}
-terms-stored-impl-Key-Listed-for-Level-hash = record {
-  loop-level =
-      λ now. loops.Counted now.level-iterator-initial now.level-iterator λ level-index. Unit;
-}
-
-abbrev pub terms-stored-impl-Key-Spelled-for-str-hash :
-    terms-stored-impl-Key-Spelled-for-str-hash-given {0}
-terms-stored-impl-Key-Spelled-for-str-hash = record {
-  loop-byte = λ now. loops.Counted now.byte-iterator-initial now.byte-iterator λ byte-index. Unit;
-}

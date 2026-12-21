@@ -18,23 +18,3 @@ abbrev pub Halves : ℕ → Type 0
 Halves N =
     (s t : Bool) (a b : ℕ)
     → a < N
-    → b < N
-    → spread N s a * spread N t b % (N * N) ≡ upper N s t a b * N + a * b % N
-
-square : (a b N : ℕ) → a < N → b < N → a * b < N * N
-square a b N h k = grind
-
-both : (a b K : ℕ) → (a + K) * (b + K) ≡ a * b + a * K + (K * b + K * K)
-both a b K = rw (add-mul a K (b + K), mul-add a b K, mul-add K b K)
-
-pub halves32 : Halves 4294967296
-halves32 false false a b h k = let m = square a b _ h k in omega
-halves32 true false a b h k = let m = square a b _ h k in rw (add-mul a _ b) omega
-halves32 false true a b h k = let m = square a b _ h k in rw (mul-add a b _) omega
-halves32 true true a b h k = let m = square a b _ h k in rw (both a b _) omega
-
-pub halves64 : Halves 18446744073709551616
-halves64 false false a b h k = let m = square a b _ h k in omega
-halves64 true false a b h k = let m = square a b _ h k in rw (add-mul a _ b) omega
-halves64 false true a b h k = let m = square a b _ h k in rw (mul-add a b _) omega
-halves64 true true a b h k = let m = square a b _ h k in rw (both a b _) omega

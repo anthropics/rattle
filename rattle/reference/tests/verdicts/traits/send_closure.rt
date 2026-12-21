@@ -5,9 +5,3 @@
 
 fn g<T: Send + Copy>(_: T) {}
 fn main() -> u8 {
-    let p = 0usize as *const u8;
-    g(move || {
-        let _q = p;
-    });
-    0
-}

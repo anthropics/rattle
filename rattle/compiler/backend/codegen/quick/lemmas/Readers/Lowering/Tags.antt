@@ -22,26 +22,3 @@ from std.Path use ap, ◌∙◌, ◌≡◌
 mod _ (own : Shape) (shape : Shapes.Shape) (matches : Matches own shape) where
   pub same_tag : (own.tag.offset ≡ shape.tag.start) × (own.tag.size ≡ shape.tag.size)
   same_tag = (ap (λ (it : Range). it.start) matches.tag, ap (λ (it : Range). it.size) matches.tag)
-
-  pub same_variant : (number : ℕ) → variant_for own number ≡ Shapes.variant_of_tag shape number
-  same_variant _ = rw (matches.tags, matches.untagged)
-
-  pub is_decodable : (declarations : Declarations) (ty : Concrete)
-      → declarations.target ≡ x86_64
-      → shape_of declarations ty ≡ some shape
-      → IsDecodable own
-  unfolding count_variants tag_bytes tag_for untagged_variant variant_with
-  is_decodable declarations ty is_for_x86 has_shape = record {
-    tagged = λ variant number is_tagged.
-        let (small, back) =
-          tag_fits declarations is_for_x86 ty variant number
-            (rw (has_shape, ← matches.tags) is_tagged) in
-        (rw same_tag.1 (rw has_shape at small), same_variant number ∙ rw has_shape at back);
-    untagged = λ variant is_untagged.
-        let (no_tag, inside) =
-          untagged_has_no_tag declarations is_for_x86 ty variant
-            (rw (has_shape, ← matches.untagged) is_untagged) in
-        (omega only
-            (rw has_shape at inside, ap length matches.offsets, length-map shape.variants _),
-          rw matches.tags (rw has_shape at no_tag));
-  }

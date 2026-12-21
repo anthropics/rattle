@@ -12,17 +12,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-abbrev bad3 : Bool
-bad3 = true
-  where
-    T : (i j : 𝕀) → [ i = 0 ∨ j = 0 ] → Type 0
-    T i j = [ i = 0 ↦ (Bool → Bool) | j = 0 ↦ ℕ ]
-    z : (i : 𝕀) → T i 0
-    z i = suc zero
-    b : Bool → Bool
-    b = z 0
-    p : Path {0} Bool (b true) true
-    p = λ k. true

@@ -12,16 +12,3 @@ from std.List use map
 from std.Path use ap, refl, ◌≡◌
 
 mod _ {A : Type 0} {read : Model → A} {element : Model → Model} {m : Model} where
-  pub long : (count : ℕ) → length (map read (unlisted (copies count element m))) ≡ count
-  unfolding copies replicate
-  long zero = refl
-  long (suc count) = ap suc (long count)
-
-  pub copies_all : (P : A → Type 0) (count : ℕ) {default : A}
-      → ((it : Model) → P (read (element it)))
-      → P default
-      → (index : ℕ) → P (get_or (map read (unlisted (copies count element m))) index default)
-  unfolding copies replicate
-  copies_all _ zero _ beyond _ = beyond
-  copies_all _ (suc _) each _ zero = each m
-  copies_all P (suc count) each beyond (suc index) = copies_all P count each beyond index

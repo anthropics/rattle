@@ -10,14 +10,3 @@ from std.Logic use Lift
 from std.Path use ◌≡◌
 
 mod _ {State A : Type 0} where
-  -- A closure is lent each element in turn, and these are the ones that it can have kept, as it left them.
-  abbrev pub RetainsChanged : (gives : State → MutValue A → Bool → State → Type 𝓁)
-      → State
-      → List A
-      → (kept : List A) → Type 𝓁
-  RetainsChanged _ _ [] kept = Lift {0, 𝓁} (kept ≡ [])
-  RetainsChanged gives state (x ∷ rest) kept =
-      (changed : A) × (is_kept : Bool) × (next : State) × (later : List A)
-      × gives state (record { old = x; new = changed }) is_kept next
-      × RetainsChanged gives next rest later
-      × (kept ≡ cond is_kept (changed ∷ later) later)

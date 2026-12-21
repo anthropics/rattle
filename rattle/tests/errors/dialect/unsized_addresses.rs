@@ -8,12 +8,3 @@ use std::ptr::{self, NonNull};
 
 fn taken<P: ?Sized>(value: &mut P) -> *mut P {
     ptr::from_mut(value)
-}
-
-fn converted<P: ?Sized>(value: &mut P) -> NonNull<P> {
-    NonNull::from(value)
-}
-
-fn printed<'a, P: ?Sized>(value: &'a &P) -> &'a dyn Pointer {
-    value
-}

@@ -33,38 +33,3 @@ pub(crate) fn own_headers<N: Neighbors>(
         if neighbors.header(id).is_none() {
             headers.push(own_header(unit, id, declarations)?);
         }
-    }
-    Ok(headers)
-}
-
-#[never_panics]
-fn own_header(unit: &Unit, id: ItemId, declarations: &Declarations) -> Result<Header, BuildError> {
-    let Some(own) = find(unit.functions(), id) else {
-        return Err(BuildError::Missing(id));
-    };
-
-    let function = Named::new(id, own.name().clone(), without_body(own.item()));
-    let mut items = declarations;
-    match Header::new(function, &mut items) {
-        Ok(header) => Ok(header),
-        Err(Missing(missing)) => Err(BuildError::Missing(missing)),
-    }
-}
-
-#[never_panics]
-pub(crate) fn all_callees<'a, N: Neighbors>(
-    ids: &[ItemId],
-    own: &'a [Header],
-    neighbors: &'a N,
-) -> Vec<Callee<'a>> {
-    let mut callees = Vec::with_capacity(ids.len());
-    for &id in ids {
-        if let Some(header) = neighbors.header(id) {
-            callees.push(header.as_callee());
-        }
-    }
-    for header in own {
-        callees.push(header.as_callee());
-    }
-    callees
-}

@@ -14,19 +14,3 @@ load("//tests:defs.bzl", "program_test")
         "cleared",
         "replaced",
     ]
-]
-
-[
-    program_test(
-        name = name,
-        cc_deps = [":%s_early" % name],
-        interpret = False,
-        proved = False,
-        variables = {"REMOVED": "1"},
-        deps = ["//library/std"],
-    )
-    for name in [
-        "cleared",
-        "replaced",
-    ]
-]

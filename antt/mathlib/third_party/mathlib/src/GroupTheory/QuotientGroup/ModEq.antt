@@ -29,33 +29,3 @@ from mathlib.Prelude.Base use
 from std.Logic use ◌≢◌
 use std.Logic.Iff
 
-pub mod AddCommGroup where
-  pub from mathlib.Algebra.Group.ModEq.AddCommGroup use ModEq, ModEqᵖ
-
-  pub mod ModEq where
-    pub from mathlib.Algebra.Group.ModEq.AddCommGroup.ModEq use comm, iff_eq-add-zsmul
-
-mod QuotientAddGroup where
-  pub from mathlib.GroupTheory.Coset.Defs.QuotientAddGroup use mk
-  pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup use eq_iff_sub-mem
-
-pub mod AddCommGroup where
-  pub mod ModEq where
-    pub iff_eq-mod-zmultiples {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ {a b p : G}
-        → ModEq p a b ↔ QuotientAddGroup.mk {s = AddSubgroup.zmultiples p} a ≡ QuotientAddGroup.mk b
-    iff_eq-mod-zmultiples = Iff.trans comm (
-        Iff.trans iff_eq-add-zsmul (
-          Iff.symm (
-            Iff.trans QuotientAddGroup.eq_iff_sub-mem (
-              Iff.trans AddSubgroup.mem-zmultiples_iff
-                (∃_congr λ k. Iff.trans eq-sub_iff_add-eq' eq_comm)))))
-
-    pub iff_eq-mod-zmultiplesᵖ {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ {a b p : G}
-        → ModEqᵖ p a b
-          ≡ QuotientAddGroup.mk {s = AddSubgroup.zmultiples p} a ≡ᵖ QuotientAddGroup.mk b
-    iff_eq-mod-zmultiplesᵖ {a} {b} {p} = eqv (iff_eq-mod-zmultiples {a = a} {b = b} {p = p})
-
-  pub not-ModEq_iff_ne-mod-zmultiples {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ {a b p : G}
-      → ¬ ModEq p a b ↔ QuotientAddGroup.mk {s = AddSubgroup.zmultiples p} a ≢ QuotientAddGroup.mk b
-  not-ModEq_iff_ne-mod-zmultiples = simp ModEq.iff_eq-mod-zmultiples Iff.rfl

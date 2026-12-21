@@ -29,33 +29,3 @@ impl Worded for Finding {
             Finding::AxiomToOpen { axiom } => {
                 to.words("`")
                     .name(axiom)
-                    .words("` is an axiom, which has no body, so its calls cannot be opened")
-                    .advice()
-                    .words("take `")
-                    .name(axiom)
-                    .words("` out of the list. To rewrite its calls, list an equation that is stated of it");
-            }
-            Finding::DefinitionToOpenDoesNotUnfoldHere {
-                definition,
-                in_a_signature,
-            } => {
-                to.words("`")
-                    .name(definition)
-                    .words("` does not unfold here, so its calls cannot be opened")
-                    .advice();
-                match in_a_signature {
-                    false => to
-                        .words("name it on an `unfolding` line of its own under this declaration's signature, by whatever name this file has for it (in a `mutual` block: first inside the block). That is allowed in the module that declares `")
-                        .name(definition)
-                        .words("` and in those below it, and everywhere if `")
-                        .name(definition)
-                        .words("` is marked `unfoldable`; elsewhere, rewrite by the lemmas that its module proves of it"),
-                    true => to
-                        .words("a signature is read with nothing unfolded, whatever the `unfolding` line under it says: rewrite by the lemmas that `")
-                        .name(definition)
-                        .words("`'s module proves of it"),
-                };
-            }
-        }
-    }
-}

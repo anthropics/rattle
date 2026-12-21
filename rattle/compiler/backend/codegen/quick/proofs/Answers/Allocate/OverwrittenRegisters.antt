@@ -21,26 +21,3 @@ allocate-overwritten_registers-returns known = elim known.if-divides.branch [
         (λ it has.
             let (lost, other) = (HasBit-bit_and known.if-is_float.lost _ it).0 has in
             (elim (known).if-is_float.branch [
-              | inl v11 ↦
-                  rw v11.if-is_float.is
-                    (each_member 0x3fff0000 (may_hold true) omega refl it (rw v11.lost-is at lost))
-              | inr v11 ↦
-                  rw v11.if-is_float.is
-                    (each_member 0x7c6 (may_hold false) omega refl it (rw v11.lost-is at lost))
-            ],
-              λ same. absurd (omega only (rw (way.bit.ensures.value, same) at other))),
-          refl))
-  | inr way ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (λ it lost.
-            (elim (known).if-is_float.branch [
-              | inl v11 ↦
-                  rw v11.if-is_float.is
-                    (each_member 0x3fff0000 (may_hold true) omega refl it (rw v11.lost-is at lost))
-              | inr v11 ↦
-                  rw v11.if-is_float.is
-                    (each_member 0x7c6 (may_hold false) omega refl it (rw v11.lost-is at lost))
-            ],
-              λ _. way.if-divides.is),
-          refl))
-]

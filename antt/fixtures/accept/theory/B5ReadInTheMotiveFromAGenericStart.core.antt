@@ -8,12 +8,3 @@
 
 data T : Type 0 where
   b : T
-  l : (i : 𝕀) → T [i = 0 ↦ b | i = 1 ↦ b]
-  s : (i j k : 𝕀) → T [i = 0 ↦ hcom j k T [k = 0 ↦ z. l z] (l j)]
-
-row : (P : T → Type 0) (mb : P b) (ml : PathP (i. P (l i)) mb mb)
-  (ms : Ext (i j k. P (s i j k))
-    [i = 0 ↦ hcom j k (P (hcom j k T [k = 0 ↦ z. l z] (l j)))
-      [k = 0 ↦ z. coe z k (w. P (l w)) (ml @ z)]
-      (coe j k (w. P (hcom j w T [k = 0 ↦ z. l z] (l j))) (ml @ j))]) (x : T) → P x
-row = λ P mb ml ms x. elim T {0} P mb ml ms x

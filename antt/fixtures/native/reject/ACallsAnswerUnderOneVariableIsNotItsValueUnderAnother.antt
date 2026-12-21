@@ -19,24 +19,3 @@ data Pr : Type 0 where
 
 abbrev not : B → B
 not t = f
-not f = t
-
-abbrev at1 : (𝕀 → B) → B
-at1 l = l 1
-
-abbrev k2 : B → B → B
-k2 a b = a
-
-abbrev F : ℕ → B → B → Pr
-F zero y x = let w : B = not y in elim (k2 w t) as (λ _. Pr) [ t ↦ mk x x | f ↦ mk y w ]
-F (suc n) y x = let r : Pr = F n y x in r
-
-abbrev id : {α : Type 0} → α → α
-id x = x
-
--- false: the second components are `mk t f` and `mk f f`
-wrong :
-    id {α = ((t ≡ t) → Pr) × ((f ≡ f) → Pr)}
-      (λ x. F 300 (at1 λ i. x i) (at1 λ i. x i), λ x. F 300 t t)
-    ≡ (λ x. mk t f, λ x. mk (at1 λ i. x i) f)
-wrong = refl

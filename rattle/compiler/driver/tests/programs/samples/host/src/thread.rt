@@ -34,39 +34,3 @@ pub fn spawn<T: Send + 'static, F: FnOnce() -> T + Send + 'static>(work: F) -> J
                 result,
             },
         );
-        if !intrinsics::spawn(run::<T, F>, job.as_ptr(), STACK_BYTES) {
-            heap_overflow();
-        }
-    }
-    JoinHandle { is_done, result }
-}
-
-unsafe fn run<T, F: FnOnce() -> T>(job: *mut Job<F, T>) {
-    unsafe {
-        let Job {
-            work,
-            is_done,
-            result,
-        } = load(job);
-        deallocate::<Job<F, T>>(intrinsics::retype(job), 1);
-        store(result.as_ptr(), work());
-        // The flag may be freed as soon as it is set, but waking reads no memory.
-        atomic_store(is_done.as_ptr(), 1);
-        wake_all(is_done.as_ptr());
-    }
-}
-
-impl<T> JoinHandle<T> {
-    pub fn join(self) -> T {
-        let JoinHandle { is_done, result } = self;
-        unsafe {
-            while atomic_load(is_done.as_ptr()) == 0 {
-                wait(is_done.as_ptr(), 0);
-            }
-            let value = load(result.as_ptr());
-            deallocate(result, 1);
-            deallocate(is_done, 1);
-            value
-        }
-    }
-}

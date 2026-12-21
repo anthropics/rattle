@@ -22,26 +22,3 @@ record Known : Type 0 where
   args : Args
   pre : args.p ≡ P args.w
   given : (y : ℕ) × (args.p ≡ P y)
-
-abbrev idle : ℕ → ℕ
-idle zero = zero
-idle (suc n) = idle n
-
-abbrev pick : ℕ → ℕ → ℕ
-pick x _ = x
-
-returns : (f : ℕ → ℕ) (c : Known) → f (pick (pick (pick (pick (pick (pick (pick c.given.0 (idle 200000)) (idle 200001)) (idle 200002)) (idle 200003)) (idle 200004)) (idle 200005)) (idle 200006)) ≡ f (pick (pick (pick (pick (pick (pick (pick c.args.w (idle 200010)) (idle 200011)) (idle 200012)) (idle 200013)) (idle 200014)) (idle 200015)) (idle 200016))
-returns f c = cc
-
--- LAST OF ALL, since nothing bounds what a side takes to compute. The shares that the field `c.e` brings are what proves this goal. The side of the idle hypothesis `k` computes for longer
--- than a call may take: read before the stages had gone on those shares, it would end the call.
-abbrev seq : ℕ → ℕ → ℕ
-seq zero x = x
-seq (suc _) x = x
-
-record R : Type 0 where
-  x : ℕ
-  e : x ≡ x
-
-after-the-fields-shares : (c : R) → seq (idle 3000000) 7 ≡ 7 → (h : ℕ → ℕ → ℕ → ℕ → ℕ) → h (idle 60000) (idle 60001) (idle 60002) (idle 60003) ≡ h (idle 61000) (idle 61001) (idle 61002) (idle 61003)
-after-the-fields-shares c k h = cc

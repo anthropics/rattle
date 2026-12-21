@@ -22,26 +22,3 @@ pub fn report_all(pool: &Pool) {
     }
 }
 
-fn is_same(build: impl Drop + Fn(&Pool) -> Option<Vec<u8>>) -> bool {
-    let first = build(&Pool::new(1));
-    first.is_some()
-        && [2, 8]
-            .iter()
-            .all(|threads| build(&Pool::new(*threads)) == first)
-}
-
-fn object_of(program: &whole_programs::Program, pool: &Pool) -> Option<Vec<u8>> {
-    let (policy, limits) = (
-        Policy::with_exposed(DEFAULT_FUEL),
-        CompilationConfig::default(),
-    );
-    let compiled = objects::specialize_program(
-        "app",
-        &program.bodies,
-        &[],
-        policy,
-        limits,
-        pool,
-    ).ok()?;
-    Some(compiled.object.to_chunks(pool).ok()?.concat())
-}

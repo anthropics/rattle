@@ -26,31 +26,3 @@ terms-output-clear = record {
           (now.output.old.written ≡ now.args.output.old.written)
           × (length now.output.old.indices ≡ length now.args.output.old.indices)
           × ((term index : ℕ)
-              → get_elem? now.output.old.indices term ≡ some index
-              → (index ≡ no_index)
-                ⊎ ((get_elem? now.args.output.old.indices term ≡ some index)
-                    × ¬ (IsIn term (take index-at now.args.output.old.written))));
-}
-
-abbrev pub terms-output-write_all : goal.terms-output-write_all-given {0}
-terms-output-write_all = record {
-  arguments = λ now.
-      KeepsOutput now.args.terms.old now.terms.old
-      × Writes now.args.terms.old now.terms.old
-      × CanWriteSpans now.terms.old (now.left ∷ now.outer);
-}
-
-abbrev pub terms-output-write_applied : goal.terms-output-write_applied-given {0}
-terms-output-write_applied = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          WritingArguments now.term index-at now.node.arguments now.args.terms.old now.terms.old;
-}
-
-abbrev pub terms-output-write_whole : goal.terms-output-write_whole-given {0}
-terms-output-write_whole = record {
-  tries =
-      λ now. KeepsOutput now.args.terms.old now.terms.old × Writes now.args.terms.old now.terms.old;
-}

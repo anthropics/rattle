@@ -16,21 +16,3 @@ walk-rows-copy_list-loop-index-init known = record {
   stays = grind_qf;
   holds = search bounds;
 }
-
-pub walk-rows-copy_list-value_in-value-requires :
-    goal.walk-rows-copy_list-value_in-value-requires-goal
-walk-rows-copy_list-value_in-value-requires known = grind (usual, elements)
-
-pub walk-rows-copy_list-loop-index-preserved : goal.walk-rows-copy_list-loop-index-preserved-goal
-walk-rows-copy_list-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    let index-starts = index-loop.starts in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          copies_next _ _ _ _ _ _ _ _ known.item.result index-starts
-            (as_or known.loop-index.store-lists known.loop-index.index known.item.ensures.value)
-            (rw known.value_in-value.ensures.value at known.push.ensures.items) index-holds;
-    })

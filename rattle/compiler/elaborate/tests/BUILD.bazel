@@ -30,34 +30,3 @@ rattle_library(
 LIBRARY = [
     "core",
     "os",
-    "access",
-    "heap",
-    "global",
-    "alloc",
-    "std",
-]
-
-program_test(
-    name = "cases_test",
-    size = "small",
-    args = [crate + "=" + runfile("library/%s/src" % crate) for crate in LIBRARY] + [
-        "cases=" + runfile("compiler/elaborate/tests/cases"),
-    ],
-    data = glob(["cases/*.rt"]) + ["//library/%s:%s_files" % (crate, crate) for crate in LIBRARY],
-    program = "//compiler/elaborate/tests/run:run_cases",
-)
-
-program_test(
-    name = "bare_test",
-    size = "small",
-    args = ["cases=" + runfile("compiler/elaborate/tests/bare")],
-    data = ["bare/lib.rt"],
-    program = "//compiler/elaborate/tests/run:run_cases",
-)
-
-theorem_test(
-    name = "elaborate_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":elaborate_tests",
-)

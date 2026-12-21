@@ -10,15 +10,3 @@ data Bool : Type 0 where
   true false : Bool
 data List : Type 0 where
   nil : List
-  cons : ℕ → List → List
-data Tag (A : Type 0) (a : A) : Type 0 where
-  tag : Tag A a
-data Wrap : Type 0 where
-  wrap : ℕ → Wrap
-abbrev un : (ℕ → Wrap) → Wrap → ℕ
-un g (wrap n) = elim (g n) [ wrap m ↦ m ]
-abbrev the : (g : ℕ → Wrap) (w : Wrap) → Tag ℕ (un g w) → Wrap
-the g w t = w
-
-f : (g : ℕ → Wrap) (x : ℕ) → Tag ℕ (un g (wrap x)) → Wrap
-f g x t = the g _ t

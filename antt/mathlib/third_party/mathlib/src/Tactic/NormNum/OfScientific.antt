@@ -13,17 +13,3 @@ from mathlib.Algebra.Group.Nat.Defs use Nat-monoid
 from mathlib.Algebra.Order.Ring.Unbundled.Rat use NnRatCast-to_of_scientific
 from mathlib.Core.Core use ite-eq_left
 from mathlib.Core.Data.OfScientific.Basic use OfScientific-of_scientific
-use mathlib.Data.NnRat.Defs.NnRat
-from mathlib.Data.Rat.Init use NnRat-coded, ℚ≥0↑
-from mathlib.Prelude.Base use Coded, in_refl, true, ℕ, ◌^◌
-pub mod NormNum where
-  pub from mathlib.Tactic.NormNum.Result.NormNum use IsNnRat
-
-pub mod NormNum where
-  pub mod IsNnRat where
-    pub of_scientific_of_true {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : DivisionSemiring α⦄ {m e n d : ℕ}
-        → IsNnRat (ℚ≥0↑ {R = α} (NnRat.div_nat m (10 ^ e))) n d
-        → IsNnRat (OfScientific-of_scientific {α = α} m true e) n d
-    of_scientific_of_true {m} {e} h =
-        rw (NnRatCast.of_scientific-eq-ite m true e, ite-eq_left in_refl) h

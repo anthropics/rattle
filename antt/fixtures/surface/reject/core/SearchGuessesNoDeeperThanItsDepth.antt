@@ -10,15 +10,3 @@ data ℕ : Type 0 where
 
 data Good {A B : Type 0} (f : A → B) : Type 0 where
   shown : Good f
-
-itself : {A : Type 0} → Good λ (x : A). x
-itself = shown
-
-next : {A : Type 0} {f : A → ℕ} → Good f → Good λ (x : A). suc (f x)
-next n = shown
-
-after : {A B C : Type 0} {g : B → C} → Good g → {f : A → B} → Good f → Good λ (x : A). g (f x)
-after m n = shown
-
-claim : (g : ℕ → ℕ) → Good g → Good λ (x : ℕ). g (g (g (g (g (g (g x))))))
-claim g good = search after

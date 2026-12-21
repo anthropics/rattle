@@ -33,38 +33,3 @@ fn main() {
     }
     second.reverse();
     assert!(first == second, "both orders give the same code");
-
-    for ((name, _), (_, notes)) in samples.iter().zip(&first) {
-        println!("{name}:");
-        for note in notes.iter().filter(|it| it.contains("simplif")) {
-            println!("  {note}");
-        }
-    }
-}
-
-/// After each branch, all variables merge.
-fn merges(branches: usize) -> String {
-    let mut text = String::from(START);
-    for v in 0..VARIABLES {
-        text.push_str(&format!("let mut v{v} = g({v});"));
-    }
-    for branch in 0..branches {
-        add_branch(&mut text, branch);
-    }
-    text.push_str(LOOP);
-    text.push_str("a ^ b ^ c");
-    for v in 0..VARIABLES {
-        text.push_str(&format!(" ^ v{v}"));
-    }
-    text.push_str(" }");
-    text
-}
-
-fn add_branch(text: &mut String, branch: usize) {
-    text.push_str(&format!("if g({branch}) == x {{ v0 = g(v0);"));
-    for v in 0..VARIABLES {
-        let next = (v + 1) % VARIABLES;
-        text.push_str(&format!("v{v} ^= v{next};"));
-    }
-    text.push_str("}");
-}

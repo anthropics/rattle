@@ -20,25 +20,3 @@ mod _ {u ℓ} {PROP₁ : Type u} (𝔅₁ : BiClass {u, ℓ} PROP₁) where
       → ModalityAction {u, ℓ} PROP₁ PROP₂
       → (𝔅₂ : BiClass {u, ℓ} PROP₂) → Bool
       → (PROP₁ → PROP₂)
-      → Type (u ⊔ ℓ)
-  ActionSpec {PROP₂} s =
-      elim s
-        as (λ (X : Type u) (t : ModalityAction PROP₁ X).
-          BiClass {u, ℓ} X → Bool → (PROP₁ → X) → Type (u ⊔ ℓ)) [
-            | is_empty ↦ λ 𝔅 p M. Unit
-            | forall C ↦ λ 𝔅 p M.
-                (P : PROP₁)
-                → C P
-                → 𝔅.base.Entails (BiBase.intuitionistically_if 𝔅.base p P)
-                    (M (BiBase.intuitionistically_if 𝔅₁.base p P))
-            | transform {PROP₂ = X} C ↦ λ 𝔅 p M.
-                (P : X) (Q : PROP₁)
-                → C P Q
-                → 𝔅.base.Entails (BiBase.intuitionistically_if 𝔅.base p P)
-                    (M (BiBase.intuitionistically_if 𝔅₁.base p Q))
-            | clear ↦ λ 𝔅 p M. cond p Unit ((P : PROP₁) → Absorbing 𝔅 (M P))
-            | id ↦ λ 𝔅 p M.
-                (P : PROP₁)
-                → 𝔅.base.Entails (BiBase.intuitionistically_if 𝔅.base p P)
-                    (M (BiBase.intuitionistically_if 𝔅₁.base p P))
-          ]

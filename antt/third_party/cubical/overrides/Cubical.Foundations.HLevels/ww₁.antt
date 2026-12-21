@@ -21,26 +21,3 @@ ww₁ {A = A} {A' = A'} is_set_A is_set_A' = record {
 }
   where
     self_fun : Iso {ℓ, ℓ} A A' → ◌≡◌ {ℓ + 1} {A = Type ℓ} A A'
-    self_fun = iso_to_path {ℓ} {A = A} {B = A'}
-
-    self_inv : ◌≡◌ {ℓ + 1} {A = Type ℓ} A A' → Iso {ℓ, ℓ} A A'
-    self_inv = path_to_iso {ℓ} {A = A} {B = A'}
-
-    self_right_inv :
-        Section {ℓ, ℓ + 1} {A = Iso {ℓ, ℓ} A A'} {B = ◌≡◌ {ℓ + 1} {A = Type ℓ} A A'} self_fun
-          self_inv
-    self_right_inv = λ b.
-        is_injective_transport {ℓ} {A = A} {B = A'} {p = self_fun (self_inv b)} {q = b} (
-          fun_ext {ℓ, ℓ} {A = A} {B = λ x i. A'}
-            {f = λ x.
-              transport {ℓ} {A = A'} {B = A'} (refl {ℓ + 1} {A = Type ℓ} {x = A'})
-                (transport {ℓ} {A = A} {B = A'} b x)}
-            {g = transport {ℓ} {A = A} {B = A'} b}
-            (λ x. transport_refl {ℓ} {A = A'} (transport {ℓ} {A = A} {B = A'} b x)))
-
-    self_left_inv :
-        Retract {ℓ, ℓ + 1} {A = Iso {ℓ, ℓ} A A'} {B = ◌≡◌ {ℓ + 1} {A = Type ℓ} A A'} self_fun
-          self_inv
-    self_left_inv = λ a.
-        sets_Iso≡-ext {ℓ, ℓ} {A = A} {A' = A'} is_set_A is_set_A' {a = self_inv (self_fun a)}
-          {b = a} (λ x. transport_refl {ℓ} {A = A'} (a.fun x)) (λ x i. a.inv (coe 1 i (_. A') x))

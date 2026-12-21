@@ -11,16 +11,3 @@ data ℕ : Type 0 where
 
 mutual
   data Node : Type 0 where
-    leaf : ℕ → Node
-    wrap : Chain → Node
-  data Chain : Type 0 where
-    nil : Chain
-    cons : Node → Chain → Chain
-
-abbrev mutual
-  fnode : Node → (i : 𝕀) → ℕ
-  fnode (leaf n) = λ i. n
-  fnode (wrap c) = λ i. fchain c i
-  fchain : Chain → (i : 𝕀) → ℕ
-  fchain nil = λ i. zero
-  fchain (cons n c) = fchain c

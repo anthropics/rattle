@@ -22,26 +22,3 @@ pub mod Cat where
 
 pub mod Cat where
   unfoldable abbrev pub bicategory-cast_triangle_hom {ℓ κ} :
-      {a₁ a₂ a₃ : Cat {ℓ, κ}} {a₄ : a₁ ⟶q⟨ quiver ⟩ a₂} {a₅ : a₂ ⟶q⟨ quiver ⟩ a₃}
-      (x : Functor.to_cat_hom (
-          (Hom.via_hom_of_cat_str (⇓ (Functor.to_cat_hom (
-              (⇓ a₄).to_functor
-              ⋙ (Hom.via_hom (⇓ (Functor.to_cat_hom (𝟭 (str a₂))))).to_functor)))).to_functor
-          ⋙ (⇓ a₅).to_functor)
-        ≅ₛ Functor.to_cat_hom (
-            (⇓ a₄).to_functor
-            ⋙ (Hom.via_hom_of_cat_str (⇓ (Functor.to_cat_hom (
-                  (Hom.via_hom (⇓ (Functor.to_cat_hom (𝟭 (str a₂))))).to_functor
-                  ⋙ (⇓ a₅).to_functor)))).to_functor))
-      → Quiver.Hom-cast_cat (Functor.to_cat_hom (
-          (Hom.via_hom_of_cat_str (⇓ (Functor.to_cat_hom (
-              (⇓ a₄).to_functor
-              ⋙ (Hom.via_hom (⇓ (Functor.to_cat_hom (𝟭 (str a₂))))).to_functor)))).to_functor
-          ⋙ (⇓ a₅).to_functor))
-        ≅ₛ Quiver.Hom-cast_cat (Functor.to_cat_hom (
-            (⇓ a₄).to_functor
-            ⋙ (Hom.via_hom_of_cat_str (⇓ (Functor.to_cat_hom (
-                  (Hom.via_hom (⇓ (Functor.to_cat_hom (𝟭 (str a₂))))).to_functor
-                  ⋙ (⇓ a₅).to_functor)))).to_functor))
-  unfolding Bundled-α
-  bicategory-cast_triangle_hom x = x

@@ -23,28 +23,3 @@ fn lent(list: &mut LinkedList<u8>)
 fn lent_last(items: &mut IterMut<'_, u8>)
     ensures { (items.old.rest.old ≡ []) ⊎ (items.old.rest.new ≡ items.new.rest.new ++ [ 9 ]) }
 {
-    let Some(last) = items.next_back() else { return };
-    *last = 9;
-}
-
-fn unboxed(items: Box<[u8; 2]>) -> usize
-    ensures { result ≡ length items }
-{
-    items.into_iter().len()
-}
-
-#[partial]
-fn last_value() -> u8
-    ensures { result ≡ 7 }
-{
-    let map = HashMap::from([(1u8, 5u8), (2, 6), (1, 7)]);
-    map[&1]
-}
-
-#[partial]
-fn members() -> (bool, bool)
-    ensures { result ≡ (true, false) }
-{
-    let set = HashSet::from([1u8, 2]);
-    (set.contains(&2), set.contains(&3))
-}

@@ -21,26 +21,3 @@ picks-numbers_picked = record {
         λ k-at. Unit;
 }
 
-abbrev pub picks-picked_by : goal.picks-picked_by-given {0}
-picks-picked_by = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub picks-span : goal.picks-span-given {0}
-picks-span = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub picks-wrap_for : goal.picks-wrap_for-given {0}
-picks-wrap_for = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-  loop-k-2 = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-2-at. Unit;
-}

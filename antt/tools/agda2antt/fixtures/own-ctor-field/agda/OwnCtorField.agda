@@ -10,14 +10,3 @@ open import Base
 module Sub where
   data T : Set where
     x y : T
-
-record R : Set where
-  field
-    x : Sub.T
-    c : Sub.x ≡ x
-
-f : {x : Sub.T} → x ≡ Sub.x → ℕ
-f p = zero
-
-data W : Set where
-  w : let U = W in {W : ℕ} → W ≡ zero → U

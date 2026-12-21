@@ -20,25 +20,3 @@ place-bulk-words-compare-returns known =
         let skips = known.skip_unless-same.ensures.exists in
         compares_words known.args.left known.args.right known.args.count last turns known.args.size
           known.zero-ordering.result known.begin_loop-counted.result first second
-          known.order-found.result known.skip_unless-same.result
-          (word_is_earlier known.args.left known.requires.0,
-            word_is_earlier known.args.right known.requires.1,
-            word_is_earlier known.args.count known.requires.2)
-          known.plan-last.ensures.value (word_is_earlier last known.plan-last.ensures.exists.0.1,
-            word_is_earlier turns known.plan-last.ensures.exists.1)
-          known.zero-ordering.ensures.value known.begin_loop-counted.ensures.value
-          known.load_pair-first.ensures.value
-          (rw known.test.ensures.value at known.skip_unless-same.ensures.value)
-          (word_is_earlier first (omega only (loaded, skips)),
-            word_is_earlier second (omega only (loaded, skips)))
-          known.order-found.ensures.value known.set.ensures.value
-          (known.jump.ensures.writes ▷ known.bind.ensures.value) known.end_loop.ensures.value
-
-pub place-bulk-words-compare_if_long-returns : goal.place-bulk-words-compare_if_long-returns-goal
-place-bulk-words-compare_if_long-returns known =
-    compares_if_long known.args.left known.args.right known.args.count known.args.ordering
-      known.args.done known.args.size known.compare-found.result known.skip_unless-short.result
-      (rw (known.test.ensures.value, known.number-least.ensures.value, known.bytes_of.ensures.value)
-        at known.skip_unless-short.ensures.value)
-      known.compare-found.ensures.value known.set.ensures.value known.jump.ensures.writes
-      known.bind.ensures.value

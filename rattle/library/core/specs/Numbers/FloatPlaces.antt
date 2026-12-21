@@ -20,24 +20,3 @@ magnitude_of bits =
     cond (eqb field 0) fraction (hid binary64 + fraction) * 2 ^ (field - 1)
 
 mod _ (magnitude place : ℕ) where
-  -- The float is `worth / unit` digits of this place.
-  abbrev pub worth : ℕ
-  worth = 4 * magnitude * 10 ^ place
-
-  -- A tie goes to the even digit.
-  abbrev pub rounded_at : ℕ
-  rounded_at = closest worth unit
-
-  -- Zero's only digit is at the ones.
-  abbrev pub IsFirstPlace : Type 0
-  IsFirstPlace = (magnitude ≡ 0 → place ≡ 309) × (0 < magnitude → (unit ≤ worth) × (worth < 10 * unit))
-
-  abbrev pub EndsBy : Type 0
-  EndsBy = worth % unit ≡ 0
-
-  -- It has no more digits up to this place than the longest float has in all.
-  abbrev pub HasRoom : Type 0
-  HasRoom = magnitude * 10 ^ (place - 309) ≤ 2 ^ 53 * 10 ^ 1074
-
-abbrev pub halved : (halves : ℕ) (is_exact : Bool) → ℕ
-halved halves is_exact = cond (is_exact && eqb (halves % 4) 1) (halves / 2) (halves - halves / 2)

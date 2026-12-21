@@ -20,24 +20,3 @@ pub fn print() {
 
     file("lanes/estimates/log.rt");
     let ratio = |square: Wide| {
-        let s = sqrt(square);
-        ln((one + s) / (one - s)) / s
-    };
-    numbers(
-        "ln_of",
-        &weighted_fit(ratio, |_| one, exact(0.0), exact(0.03), &[0, 1, 2, 3, 4, 5]),
-    );
-
-    file("lanes/estimates/angles.rt");
-    let ratio = |square: Wide| asin(sqrt(square)) / sqrt(square);
-    numbers(
-        "over_sine",
-        &weighted_fit(
-            ratio,
-            |_| one,
-            exact(0.0),
-            exact(0.25),
-            &[0, 1, 2, 3, 4, 5, 6, 7, 8],
-        ),
-    );
-}

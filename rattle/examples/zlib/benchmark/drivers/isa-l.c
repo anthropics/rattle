@@ -23,27 +23,3 @@ void start_decompressing(bool is_zlib) {
 }
 
 size_t compress_buffer(byte *input, size_t length, byte *output, size_t room) {
-    isal_deflate_stateless_init(compressor);
-    compressor->level = chosen_level;
-    compressor->level_buf = level_buffer;
-    compressor->level_buf_size = DEFAULT_SIZES[chosen_level];
-    compressor->gzip_flag = format;
-    compressor->end_of_stream = 1;
-    compressor->next_in = input;
-    compressor->avail_in = length;
-    compressor->next_out = output;
-    compressor->avail_out = room;
-    CHECK(isal_deflate_stateless(compressor) == COMP_OK);
-    return compressor->total_out;
-}
-
-size_t decompress_buffer(byte *input, size_t length, byte *output, size_t room) {
-    isal_inflate_init(decompressor);
-    decompressor->crc_flag = format;
-    decompressor->next_in = input;
-    decompressor->avail_in = length;
-    decompressor->next_out = output;
-    decompressor->avail_out = room;
-    CHECK(isal_inflate_stateless(decompressor) == ISAL_DECOMP_OK);
-    return decompressor->total_out;
-}

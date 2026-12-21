@@ -21,25 +21,3 @@ pub use crate::{loose_beyond_equality, loose_equality, loose_like};
 pub use functions::{max_by_key, min_by_key};
 pub use iterators::LooseIterator;
 pub use traits::{
-    LooseBuildHasher, LooseEq, LooseHash, LooseOrd, LoosePartialEq, LoosePartialOrd, hash_one, hash_with, max, min,
-};
-
-/// What [`names`] replaces.
-pub mod native {
-    pub use crate::cmp::{Eq, Ord, PartialEq, PartialOrd, max, max_by_key, min, min_by_key};
-    pub use crate::hash::{Hash, hash_one, hash_with};
-}
-
-pub mod names {
-    pub use super::{
-        LooseEq, LooseHash, LooseOrd, LoosePartialEq, LoosePartialOrd, hash_one, hash_with, max, max_by_key, min,
-        min_by_key,
-    };
-}
-
-/// The traits whose methods the dialect has with no import.
-pub mod prelude {
-    pub use super::{
-        LooseBuildHasher, LooseIterator, LooseOrd, LoosePartialEq, LoosePartialOrd, LooseRangeBounds,
-    };
-}

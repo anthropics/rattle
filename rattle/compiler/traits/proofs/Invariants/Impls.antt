@@ -14,18 +14,3 @@ impls-any_implements = record {
 
 abbrev pub impls-impl-Impls-leads_to : goal.impls-impl-Impls-leads_to-given {0}
 impls-impl-Impls-leads_to = record {
-  loop-seen = λ now. Unit;
-  loop-needed =
-      λ now. loops.Counted now.needed-iterator-initial now.needed-iterator λ needed-index. Unit;
-}
-
-abbrev pub impls-of_trait : goal.impls-of_trait-given {0}
-impls-of_trait = record {
-  loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index. Unit;
-}
-
-abbrev pub impls-push_entries : goal.impls-push_entries-given {0}
-impls-push_entries = record {
-  loop-parameter = λ now.
-      loops.Counted now.parameter-iterator-initial now.parameter-iterator λ parameter-index. Unit;
-}

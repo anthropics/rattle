@@ -6,11 +6,3 @@ enum Kind {
     Low,
     High,
 }
-
-#[derive(Clone, Copy, PartialEq)]
-pub struct Level(Kind);
-
-impl Level {
-    pub const LOW: Level = Level(Kind::Low);
-    pub const HIGH: Level = Self(Kind::High);
-}

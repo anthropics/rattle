@@ -21,26 +21,3 @@ pub mod DList where
 mod Equiv where
   pub from mathlib.Control.Traversable.Equiv.Equiv use is_lawful_traversable, traversable
   pub from mathlib.Logic.Equiv.Defs.Equiv use mk
-
-pub mod DList where
-  -- The natural equivalence between lists and difference lists, using
-  -- `DList.of_list` and `DList.to_list`.
-  unfoldable pub list_equiv_dlist {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ → List α ≃ DList α
-  list_equiv_dlist α =
-      Equiv.mk of_list to_list (in_all λ x. in_eq (to_list-of_list x))
-        (in_all λ x. in_eq (of_list-to_list x))
-
-  instance abbrev pub traversable {ℓ} :
-      Traversable (λ a. DList a.carrier) ⦃ct = λ a. coded ⦃cα = a.coded⦄⦄
-  traversable =
-      Equiv.traversable {ℓ} {t = λ a. List a.carrier} ⦃ct = λ a. List.coded ⦃cα = a.coded⦄⦄
-        {t' = λ a. DList a.carrier} ⦃ct' = λ a. coded ⦃cα = a.coded⦄⦄
-        λ α. list_equiv_dlist α.carrier ⦃cα = α.coded⦄
-
-  instance pub lawful_traversable {ℓ} :
-      LawfulTraversable {ℓ} (λ a. DList a.carrier) ⦃ct = λ a. coded ⦃cα = a.coded⦄⦄
-  lawful_traversable =
-      Equiv.is_lawful_traversable ⦃ct = λ a. List.coded ⦃cα = a.coded⦄⦄ ⦃ct' = _⦄
-        λ α. list_equiv_dlist α.carrier ⦃cα = α.coded⦄
-
-pub from DList use traversable as DList-traversable, lawful_traversable as DList-lawful_traversable

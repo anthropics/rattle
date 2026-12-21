@@ -31,36 +31,3 @@ impl String {
     #[inline]
     pub unsafe fn from_utf8_unchecked(bytes: Vec<u8>) -> String
         requires { specs.utf8.IsUtf8 bytes }
-        ensures { result ≡ bytes }
-    {
-        String { bytes }
-    }
-
-    #[partial]
-    #[never_panics]
-    pub fn from_utf16(units: &[u16]) -> Result<String, FromUtf16Error> {
-        let mut text = String::with_capacity(units.len());
-        for decoded in decode_utf16(units.iter().copied()) {
-            text.push(decoded.ok().ok_or(FromUtf16Error(()))?);
-        }
-        Ok(text)
-    }
-
-    #[partial]
-    #[never_panics]
-    pub fn from_utf16_lossy(units: &[u16]) -> String {
-        let mut text = String::with_capacity(units.len());
-        for decoded in decode_utf16(units.iter().copied()) {
-            text.push(decoded.unwrap_or(char::REPLACEMENT_CHARACTER));
-        }
-        text
-    }
-}
-
-impl FromUtf8Error {
-    pub fn into_bytes(self) -> Vec<u8>
-        ensures { result ≡ self.bytes }
-    {
-        self.bytes
-    }
-}

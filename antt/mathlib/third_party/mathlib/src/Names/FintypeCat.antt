@@ -22,27 +22,3 @@ unfoldable pub from mathlib.Topology.Category.LightProfinite.Basic.FintypeCat us
 pub from mathlib.Topology.Category.Profinite.Basic.FintypeCat use
     bot_topology, discrete_topology, to_profinite, to_profinite-map-hom-hom_apply, to_profinite-obj
 unfoldable pub from mathlib.Topology.Category.Profinite.Basic.FintypeCat use
-    to_profinite_fully_faithful
-pub mod Skeleton where
-  pub from mathlib.CategoryTheory.FintypeCat.FintypeCat.Skeleton use
-      ess_surj_incl, ext, ext_iff, faithful_incl, full_incl, incl-mk-Nat-card, inhabited,
-      is_Skeletal, is_equivalence_incl, small_category
-  unfoldable pub from mathlib.CategoryTheory.FintypeCat.FintypeCat.Skeleton use
-      coded, equivalence, incl, len, mk, unwrap, wrap
-
--- ── rulesets
-pub ruleset simps = (mathlib.CategoryTheory.FintypeCat.FintypeCat.Skeleton.incl-mk-Nat-card,
-    mathlib.CategoryTheory.FintypeCat.FintypeCat.comp-hom,
-    mathlib.CategoryTheory.FintypeCat.FintypeCat.comp_apply,
-    mathlib.CategoryTheory.FintypeCat.FintypeCat.equiv_equiv_iso_apply_hom,
-    mathlib.CategoryTheory.FintypeCat.FintypeCat.equiv_equiv_iso_apply_inv,
-    mathlib.CategoryTheory.FintypeCat.FintypeCat.equiv_equiv_iso_symm_apply_apply,
-    mathlib.CategoryTheory.FintypeCat.FintypeCat.equiv_equiv_iso_symm_apply_symm_apply,
-    mathlib.CategoryTheory.FintypeCat.FintypeCat.hom_mk-eq-comp_iff,
-    mathlib.CategoryTheory.FintypeCat.FintypeCat.hom_mk-eq-id_iff,
-    mathlib.CategoryTheory.FintypeCat.FintypeCat.hom_mk-eq-id_iffᵖ,
-    mathlib.CategoryTheory.FintypeCat.FintypeCat.hom_mk_apply,
-    mathlib.CategoryTheory.FintypeCat.FintypeCat.id-hom,
-    mathlib.CategoryTheory.FintypeCat.FintypeCat.id_apply)
-
-pub ruleset unmarked = (mathlib.CategoryTheory.FintypeCat.FintypeCat.finite_obj)

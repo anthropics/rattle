@@ -31,35 +31,3 @@ fn main() {
     let (id, pool) = (ItemId::root("program"), Pool::new(2));
     let lent = library.lend();
     let result = rewrite(id, &crates[0], lent, lent, Budget::large(), &pool);
-    for it in result.changed() {
-        println!("{}", it.name().as_str());
-    }
-}
-
-/// Calls these in turn, and is never inlined.
-fn function(name: &str, callees: &[&str]) -> Defined {
-    let mut body = BodyBuf::new();
-    for callee in callees {
-        let named = FunctionRef::Function(ItemId::root(callee), List::empty());
-        body.push(&Statement::Call(0, named, List::empty()));
-    }
-    body.push(&Statement::Return(Operand::Constant(BYTE, 0)));
-
-    let packed = PackedFunction::new(&Function {
-        generics: Generics {
-            parameter_count: 0,
-            terms: List::empty(),
-        },
-        parameters: List::empty(),
-        result: BYTE,
-        variables: List::new(&[BYTE]),
-        entry: Entry::Start,
-        body: body.as_body(),
-    });
-    Defined {
-        id: ItemId::root(name),
-        name: Name::new(name),
-        header: None,
-        source: Some(Source::new(packed, Hint::NEVER)),
-    }
-}

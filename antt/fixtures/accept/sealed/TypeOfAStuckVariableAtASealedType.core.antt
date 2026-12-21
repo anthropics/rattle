@@ -13,18 +13,3 @@ symbol υT
 
 δT : Type 0
 δT = Path ℕ zero (suc zero)
-
-sealed T : Sub (Type 0) [Υ υT ↦ δT]
-
-a-variable : (x : T) → [Υ υT] → Path ℕ (x @ 1) (suc zero)
-a-variable = λ x. λ [Υ υT]. ⟨_⟩ suc zero
-
-symbol υq
-
-δq : Path ℕ zero zero
-δq = ⟨_⟩ zero
-
-sealed q : Sub (Path ℕ zero zero) [Υ υq ↦ δq]
-
-a-reference-outside-its-face : Path ℕ (q @ 0) zero
-a-reference-outside-its-face = ⟨_⟩ zero

@@ -23,27 +23,3 @@ sweep-rows-pass = record {
           × IsSettling (program_of now.args.b.now) (fixed_of now.args.b.now)
               (tables now.args.s.old).rows (length now.args.b.now.ops + 1 - later-at)
               (pass_of now.s.old now.has_changed now.depth);
-}
-
-abbrev pub sweep-rows-settle : goal.sweep-rows-settle-given {0}
-sweep-rows-settle = record {
-  loop-round = λ now.
-      loops.Ranged now.round-initial (λ at. now.round-initial ≤ now.round-end → at ≤ now.round-end)
-        now.round
-        λ round-at.
-          (sizes_of now.s.old ≡ sizes_of now.args.s.old)
-          × (now.s.old ≡ record now.args.s.old { live = now.s.old.live });
-}
-
-abbrev pub sweep-rows-widen : goal.sweep-rows-widen-given {0}
-sweep-rows-widen = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at.
-          (sizes_of now.s.old ≡ sizes_of now.args.s.old)
-          × (now.s.old ≡ record now.args.s.old { live = now.s.old.live })
-          × ((index : ℕ)
-              → index < length now.outer
-              → get_or now.outer index 0 < length now.args.b.now.targets);
-}

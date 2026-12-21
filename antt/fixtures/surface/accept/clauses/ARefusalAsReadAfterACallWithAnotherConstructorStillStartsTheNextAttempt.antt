@@ -22,27 +22,3 @@ T (seg i) = ℕ
 
 data P : Type 0 where
   mk : (n : S) → T n → P
-
-abbrev pn : P → S
-pn (mk n g) = n
-
-data K : Type 0 where
-  ks : K → K
-  kz : K
-
-data P2 : Type 0 where
-  mk2 : ℕ → ℕ → P2
-
-abbrev f : P2 → K → ℕ
-f (mk2 zero y) (ks k) = zero
-f (mk2 zero y) kz = zero
-f (mk2 (suc a) y) (ks k) = f (mk2 zero zero) k
-f (mk2 (suc a) y) kz = g (mk (p1 zero) zero) zero zero
-  where
-    g : (p : P) → T (pn p) → ℕ → ℕ
-    g (mk (p1 n) h) q zero = zero
-    g (mk (p1 n) h) q (suc k) = zero
-    g (mk (seg i) h) q zero = zero
-    g (mk (seg i) h) q (suc k) = zero
-    g (mk p0 y) (u , v) zero = zero
-    g (mk p0 y) (u , v) (suc k) = g (mk (seg 0) zero) zero k

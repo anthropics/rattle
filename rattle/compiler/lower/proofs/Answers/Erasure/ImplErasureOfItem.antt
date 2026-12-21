@@ -25,29 +25,3 @@ erasure-impl-Erasure-of_item-returns-in_err-start_declaration-clause-fills known
       (_, refl) (rw (known.table.ensures.value, parameters) at stopped)
 
 pub erasure-impl-Erasure-of_item-returns-in_err-visit_all-clause-fills :
-    goal.erasure-impl-Erasure-of_item-returns-in_err-visit_all-clause-fills-goal
-erasure-impl-Erasure-of_item-returns-in_err-visit_all-clause-fills known =
-    let item = known.args.item.now in
-    let parameters = rw known.generics-2.ensures.value at known.parameters.ensures.value in
-    let started =
-      (rw known.in_ok-start_declaration.is at known.start_declaration.ensures.fills) item.generics
-        (sym parameters) in
-    elim (fails_after item.generics (bounds_of (known_by known.args.cx.now) item)
-      (rw (known.in_err-visit_all.is, known.table-2.ensures.value) at
-        known.visit_all.ensures.visits)
-      (rw (known.table.ensures.value, parameters) at started)) [
-        | inl explained ↦ explained
-        | inr other ↦ absurd other
-      ]
-
-pub erasure-impl-Erasure-of_item-returns-clause-fills :
-    goal.erasure-impl-Erasure-of_item-returns-clause-fills-goal
-erasure-impl-Erasure-of_item-returns-clause-fills known =
-    let item = known.args.item.now in
-    let parameters = rw known.generics-2.ensures.value at known.parameters.ensures.value in
-    let started =
-      (rw known.in_ok-start_declaration.is at known.start_declaration.ensures.fills) item.generics
-        (sym parameters) in
-    fills_then item.generics (bounds_of (known_by known.args.cx.now) item)
-      (rw (known.in_ok-visit_all.is, known.table-2.ensures.value) at known.visit_all.ensures.visits)
-      (rw (known.table.ensures.value, parameters) at started)

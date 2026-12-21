@@ -21,25 +21,3 @@ pub from mathlib.Combinatorics.Quiver.Symmetric.Prefunctor use
     symmetrify-map, symmetrify-obj, symmetrify_map_reverse
 pub mod IsCovering where
   pub from mathlib.Combinatorics.Quiver.Covering.Prefunctor.IsCovering use
-      comp, costar-Bijective, encodes, map-Injective, mere, mk, of_Bijective-costar,
-      of_Bijective-star, of_comp_left, of_comp_right, path_star-Bijective, star-Bijective,
-      symmetrify
-pub mod MapReverse where
-  pub from mathlib.Combinatorics.Quiver.Symmetric.Prefunctor.MapReverse use
-      encodes, intro, map-reverse', mere, mk
-
--- ── rulesets
-pub ruleset simps = (mathlib.Combinatorics.Quiver.Covering.Prefunctor.IsCovering.map-Injective,
-    mathlib.Combinatorics.Quiver.Covering.Prefunctor.path_star_apply,
-    mathlib.Combinatorics.Quiver.Path.Prefunctor.map_path-comp,
-    mathlib.Combinatorics.Quiver.Path.Prefunctor.map_path-comp_apply,
-    mathlib.Combinatorics.Quiver.Path.Prefunctor.map_path-cons,
-    mathlib.Combinatorics.Quiver.Path.Prefunctor.map_path-id,
-    mathlib.Combinatorics.Quiver.Path.Prefunctor.map_path-nil,
-    mathlib.Combinatorics.Quiver.Path.Prefunctor.map_path-to_path,
-    mathlib.Combinatorics.Quiver.Prefunctor.Prefunctor.hom_of_eq-map,
-    mathlib.Combinatorics.Quiver.Symmetric.Prefunctor.map-reverse,
-    mathlib.Combinatorics.Quiver.Symmetric.Prefunctor.symmetrify-map,
-    mathlib.Combinatorics.Quiver.Symmetric.Prefunctor.symmetrify-obj)
-
-pub ruleset unmarked = (mathlib.Combinatorics.Quiver.Symmetric.Prefunctor.map_reverse_comp)

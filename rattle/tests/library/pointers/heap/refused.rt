@@ -12,16 +12,3 @@ fn room() -> usize {
             break;
         }
         blocks.push(block);
-    }
-    blocks.len()
-}
-
-/// Memory that is kept for small blocks is given up when a larger one doesn't fit.
-fn main() {
-    let before = room();
-    for _ in 0..2 {
-        let small: Vec<Vec<u8>> = (0..12000).map(|_| Vec::with_capacity(8000)).collect();
-        println!("{}", small.len());
-    }
-    println!("{}", room() * 10 > before * 9);
-}

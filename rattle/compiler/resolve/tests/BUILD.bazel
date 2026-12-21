@@ -18,23 +18,3 @@ rattle_library(
         "//compiler/pool",
         "//compiler/resolve",
         "//compiler/syntax",
-        "//compiler/types",
-        "//compiler/types/tests/expecting",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "resolve_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":resolve_tests.tests",
-)
-
-rattle_test(
-    name = "resolve_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":resolve_tests",
-    proved = False,
-)

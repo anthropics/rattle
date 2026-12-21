@@ -19,23 +19,3 @@ def _with_ghosts(name):
         return {}
 
     srcs = native.glob(["src/**"])
-    copies = ["safe/" + file for file in srcs]
-    native.genrule(
-        name = name + "_source",
-        srcs = srcs + patches,
-        outs = copies,
-        cmd = "cp -RL %s/src $(RULEDIR)/safe && patch -s -p1 -d $(RULEDIR)/safe < $(location %s)" % (native.package_name(), patches[0]),
-        tags = ["manual"],
-    )
-    return {"root": "safe/src/lib.rt", "srcs": copies}
-
-def _with_proof(rule, name, deps = [], **kwargs):
-    rule(name = name, proved = False, deps = deps, **kwargs)
-    kwargs |= _with_ghosts(name + ".safe")
-    rule(name = name + ".safe", tags = ["manual"], threads = _THREADS, deps = [_safe(dep) for dep in deps], **kwargs)
-
-def provable_library(name, **kwargs):
-    _with_proof(rattle_library, name, **kwargs)
-
-def provable_binary(name, **kwargs):
-    _with_proof(rattle_binary, name, **kwargs)

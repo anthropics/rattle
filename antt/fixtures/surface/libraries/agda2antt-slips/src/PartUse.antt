@@ -17,21 +17,3 @@ if◌then◌else◌ false x y = y
 -- @generated e
 abbrev pub e : ℕ
 e = PartName⋅.then (if◌then◌else◌ true zero (suc zero))
-
--- @generated e-it
-abbrev pub e-it : Base⋅.◌≡◌ {A = ℕ} e (suc zero)
-e-it = refl
-
--- @generated pick
-abbrev pub pick : (x : D) → ℕ
-pick PartName⋅.else = zero
-pick other = suc zero
-
--- @generated pick-it
-abbrev pub pick-it : Base⋅.◌≡◌ {A = ℕ} (pick PartName⋅.else) zero
-pick-it = refl
-
--- @generated pick-it'
-abbrev pub pick-it' : Base⋅.◌≡◌ {A = ℕ} (pick other) (suc zero)
-pick-it' = refl
-

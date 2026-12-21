@@ -7,12 +7,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-abbrev mutual
-  mh : ℕ → ℕ
-  mh zero = zero
-  mh (suc zero) = zero
-  mh (suc (suc n)) = suc (mh n)
-
-abbrev five : ℕ
-five = mh (suc (suc (suc (suc (suc zero)))))

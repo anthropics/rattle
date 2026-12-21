@@ -9,13 +9,3 @@ use Rattle.statements.crate.given {𝓁} as goal
 
 abbrev pub data-derived-recursive-impl-Deriving-w-a-by_induction :
     goal.data-derived-recursive-impl-Deriving-w-a-by_induction-given {0}
-data-derived-recursive-impl-Deriving-w-a-by_induction = record { loop-part = λ now. Unit }
-
-abbrev pub data-derived-recursive-impl-Deriving-w-a-with_positions :
-    goal.data-derived-recursive-impl-Deriving-w-a-with_positions-given {0}
-data-derived-recursive-impl-Deriving-w-a-with_positions = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. Unit;
-}

@@ -30,35 +30,3 @@ function emit(name,    count, fields, i, words, n, j, line, used) {
       else line = line " " antt_type(words[j]) " →"
     }
     print line, named[name]
-  }
-}
-
-/^#file / { prefix = substr($2, 1, length($2) - 1); wanted = "^(" $3 ")$"; next }
-{ sub(/ *\/\/.*/, ""); gsub(/pub(\(crate\))? /, "") }
-/^}/ { name = "" }
-/^(enum|struct) / {
-  split($2, head, /[<>]/)
-  if (head[1] !~ wanted) next
-  name = head[1]; order[++total] = name; kind[name] = $1; named[name] = prefix name
-  if (head[2] != "") parameter[name] = " (" head[2] " : Type 0)"
-  next
-}
-!name || /^ *(#|$)/ { next }
-# A variant may take several lines.
-{ held = held " " $0 }
-kind[name] == "enum" && held ~ /{[^}]*$/ { next }
-{
-  gsub(/[(){},]|= [0-9]+/, " ", held)
-  if (kind[name] == "struct") sub(/:/, "", held)
-  n = split(held, words, " ")
-  if (kind[name] == "enum") variant[words[1]] = 1
-  for (j = 2; j <= n; j++) { word = words[j]; gsub(/Vec<|>/, "", word); uses_of[name, word] = 1 }
-  body[name] = body[name] held "\n"; held = ""
-}
-
-END {
-  for (pair in uses_of) { split(pair, both, SUBSEP); if (both[2] in kind) uses[both[2]] = uses[both[2]] " " both[1] " " }
-  # A type of the crate's root that shares its name with a variant gets a suffix.
-  for (i = 1; i <= total; i++) if (named[order[i]] in variant) named[order[i]] = named[order[i]] "-Type"
-  for (i = 1; i <= total; i++) emit(order[i])
-}

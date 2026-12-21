@@ -18,22 +18,3 @@ mod _ {κ} {C : I → Type κ} (c : (i : I) → C i → F C i) (f : (i : I) → 
     | k = 1 ↦ j. ((c i x).0, λ p. al n (next i (c i x).0 p) ((c i x).1 p) j)
   ]
 
-  abbrev be : (n : ℕ) (i : I) (x : C i)
-      → PathP (λ k. cut n i (al (suc n) i x k) ≡ al n i x k) ((f i x).1 n) (co_coh c n i x)
-  be zero i x = λ k l. tt
-  be (suc n) i x = λ k l. hcom 0 1 ((e i x k).1 (suc n) l) [
-    | k = 0 ↦ _. (f i x).1 (suc n) l
-    | k = 1 ↦ j. ((c i x).0, λ p. be n (next i (c i x).0 p) ((c i x).1 p) j l)
-    | l = 0 ↦ j. cut (suc n) i (
-        hcom 0 j ((e i x k).0 (suc (suc n))) [
-          | k = 0 ↦ _. (f i x).0 (suc (suc n))
-          | k = 1 ↦ j'. ((c i x).0, λ p. al (suc n) (next i (c i x).0 p) ((c i x).1 p) j')
-        ])
-    | l = 1 ↦ j. hcom 0 j ((e i x k).0 (suc n)) [
-      | k = 0 ↦ _. (f i x).0 (suc n)
-      | k = 1 ↦ j'. ((c i x).0, λ p. al n (next i (c i x).0 p) ((c i x).1 p) j')
-    ]
-  ]
-
-  pub unique : (i : I) (x : C i) → f i x ≡ corec c i x
-  unique i x = λ k. (λ n. al n i x k, λ n. be n i x k)

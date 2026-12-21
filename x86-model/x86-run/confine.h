@@ -18,23 +18,3 @@ void confine(const char *folder, const char *file, long stack, int net, int cpus
 int in_box(const char *link);
 
 // Makes a call. An error is negative.
-long perform(long number, const long *args);
-
-// Works in a thread with a copy of the descriptors, so that the guest's numbers stay free.
-long apart(long (*work)(const long *), const long *args);
-
-// The guest's own calls with these numbers are not passed on.
-enum {
-  FETCH = SYS_fork,         // a path to run, room for its bytes, their count and an offset
-  CHOOSE = SYS_arch_prctl,  // the path of the caller's next program
-  LIST = SYS_rt_sigreturn,  // room for the descriptors that a new program keeps, and their most
-  BECOME = SYS_execve,      // those, and how many: the change of program outside memory
-  SHOW = SYS_vfork,         // the text of a file to open, its size and the flags
-  REAP = SYS_rt_sigaction,  // the handler and flags for SIGCHLD
-};
-
-// A signal for a thread of a guest has the thread as its error, and this code for SI_TKILL.
-enum { AIMED = -8 };
-
-// Makes or refuses one of these, or a call that Signature.external lists.
-long answer(long number, const long *args);

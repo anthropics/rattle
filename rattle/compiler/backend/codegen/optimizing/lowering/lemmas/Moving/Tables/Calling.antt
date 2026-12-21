@@ -22,27 +22,3 @@ from RattleTables.Table use IsIn
 from std.List use []
 from std.Path use refl
 
-pub required_lays_out : {old new : Lowering} {table : Word} (term : ℕ)
-    → IsIn term (required old.slots)
-    → FindsTerm old new table term
-    → LaysOut old new term table
-required_lays_out term among finds = finds_after _ finds λ _ _ _ _ fits finding.
-    required_is_laid_out term (of_needs fits _ (fits.has_slots.required term among)) finding
-
-pub lays_out_here : {old middle : Lowering} {read out : Builder} {table info : Word} (term : ℕ)
-    → FindsSlot old middle table (field_request term [])
-    → LoadsSlot middle.out read table (negsuc 15) info
-    → StopsAt read out (is_equal info 0)
-    → LaysOut old (record middle { out = out }) term table
-lays_out_here {middle = middle} {read} {out} {table} {info} term finds loads stops =
-    let is_there =
-      still_there table (count middle.out) (count out)
-        (omega only (loads.acts.advances.registers, stops.advances.registers)) finds.is_there in
-    finds_so _
-      (finds
-        ▸▸▸ finds_by_acting middle loads
-        ▸▸▸ finds_by_acting (record middle { out = read }) {result = table}
-            (record { acts = stops; is_there = is_there }))
-      λ _ _ _ _ _ (_, finding, (_, loading, testing, (second, has_info, _)), (grows, early, _)).
-        lays_out term (grows, second) (early, has_info) finding (loading early)
-          (testing info 0 refl (omega only) has_info)

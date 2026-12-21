@@ -23,27 +23,3 @@ ClearAt k b A by s n t o =
     → ⊥
 
 -- and the same with no regard to which comes first
-abbrev pub ClearAny : ℕ → ℕ → (ℕ → ℕ) → (ℕ → ℕ) → ℕ → ℕ → ℕ → ℕ → Type 0
-ClearAny k b A by s n t o =
-    (i j z : ℕ)
-    → i < k
-    → j < k
-    → Within (reach (A s) (by s) (b + i)) n z
-    → Within (reach (A t) (by t) (b + j)) o z
-    → ⊥
-
--- the n bytes at x, and the o bytes at y, from one start: either comes first, and the other does
--- not go round to it
-abbrev pub Sep : ℕ → ℕ → ℕ → ℕ → Type 0
-Sep x n y o = ((x + n ≤ y) × (y + o ≤ x + 2 ^ 64)) ⊎ ((y + o ≤ x) × (x + n ≤ y + 2 ^ 64))
-
--- turn i of the window lies e i past D, round the end of memory
-abbrev pub Sweeps : ℕ → ℕ → ℕ → ℕ → (ℕ → ℕ) → Type 0
-Sweeps k b by D e = (i : ℕ) → i < k → (b + i) * by % 2 ^ 64 ≡ (D + e i) % 2 ^ 64
-
--- going up by st, and coming down by st to the last turn's place
-abbrev pub rising : ℕ → ℕ → ℕ
-rising st i = i * st
-
-abbrev pub falling : ℕ → ℕ → ℕ → ℕ
-falling k st i = (k - 1 - i) * st

@@ -31,35 +31,3 @@ pub mod Nodup where
       Nontrivial-iff, coe_iff, decidable, nil, reverse_iff
 pub mod Nontrivial where
   pub from mathlib.Data.List.Cycle.Cycle.Nontrivial use
-      coe-Nodup_iff, decidable, fold, reverse_iff, «unfold»
-pub mod Subsingleton where
-  pub from mathlib.Data.List.Cycle.Cycle.Subsingleton use
-      congr, fold, nil, nodup, reverse_iff, «unfold»
-
--- ── rulesets
-pub ruleset simps = (mathlib.Data.List.Cycle.Cycle.Chain.coe-cons,
-    mathlib.Data.List.Cycle.Cycle.Chain.nil, mathlib.Data.List.Cycle.Cycle.Nodup.coe_iff,
-    mathlib.Data.List.Cycle.Cycle.Nodup.nil, mathlib.Data.List.Cycle.Cycle.Nodup.reverse_iff,
-    mathlib.Data.List.Cycle.Cycle.Nontrivial.coe-Nodup_iff,
-    mathlib.Data.List.Cycle.Cycle.Nontrivial.reverse_iff,
-    mathlib.Data.List.Cycle.Cycle.Subsingleton.reverse_iff,
-    mathlib.Data.List.Cycle.Cycle.card-to_multiset, mathlib.Data.List.Cycle.Cycle.coe-eq-coe,
-    mathlib.Data.List.Cycle.Cycle.coe-eq-coeᵖ, mathlib.Data.List.Cycle.Cycle.coe-eq-nil,
-    mathlib.Data.List.Cycle.Cycle.coe-nil, mathlib.Data.List.Cycle.Cycle.coe-to_finset,
-    mathlib.Data.List.Cycle.Cycle.coe-to_multiset, mathlib.Data.List.Cycle.Cycle.length-coe,
-    mathlib.Data.List.Cycle.Cycle.length-nil, mathlib.Data.List.Cycle.Cycle.length-reverse,
-    mathlib.Data.List.Cycle.Cycle.lists-coe, mathlib.Data.List.Cycle.Cycle.lists-nil,
-    mathlib.Data.List.Cycle.Cycle.map-coe, mathlib.Data.List.Cycle.Cycle.map-eq-nil,
-    mathlib.Data.List.Cycle.Cycle.map-nil, mathlib.Data.List.Cycle.Cycle.mem-coe_iff,
-    mathlib.Data.List.Cycle.Cycle.mem-lists_iff_coe-eq, mathlib.Data.List.Cycle.Cycle.mem-map,
-    mathlib.Data.List.Cycle.Cycle.mem-reverse_iff, mathlib.Data.List.Cycle.Cycle.mk''-eq-coe,
-    mathlib.Data.List.Cycle.Cycle.mk-eq-coe, mathlib.Data.List.Cycle.Cycle.next-mem,
-    mathlib.Data.List.Cycle.Cycle.next-prev, mathlib.Data.List.Cycle.Cycle.next-reverse-eq-prev',
-    mathlib.Data.List.Cycle.Cycle.nil-to_finset, mathlib.Data.List.Cycle.Cycle.nil-to_multiset,
-    mathlib.Data.List.Cycle.Cycle.not_mem-nil, mathlib.Data.List.Cycle.Cycle.prev-next,
-    mathlib.Data.List.Cycle.Cycle.prev-reverse-eq-next', mathlib.Data.List.Cycle.Cycle.reverse-coe,
-    mathlib.Data.List.Cycle.Cycle.reverse-nil, mathlib.Data.List.Cycle.Cycle.reverse-reverse,
-    mathlib.Data.List.Cycle.Cycle.to_finset-eq-nil,
-    mathlib.Data.List.Cycle.Cycle.to_finset-to_multiset,
-    mathlib.Data.List.Cycle.Cycle.to_multiset-eq-nil,
-    mathlib.GroupTheory.Perm.Cycle.Concrete.Cycle.form_perm-coe)

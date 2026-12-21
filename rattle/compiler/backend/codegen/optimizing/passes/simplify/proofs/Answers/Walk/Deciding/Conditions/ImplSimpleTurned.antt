@@ -15,20 +15,3 @@ from std.Path use refl, ◌∙◌
 
 pub walk-deciding-conditions-impl-Simple-turned-returns :
     goal.walk-deciding-conditions-impl-Simple-turned-returns-goal
-walk-deciding-conditions-impl-Simple-turned-returns known = elim known.after-match-test.branch [
-  | inl way ↦
-      let base = way.in-Int.is in
-      let I = way.int.ensures.value in
-      let Fp = way.flip.ensures.value in
-      bridge.but (way.value-is 0) (
-        simp way.value-is
-          (Alike-turned known.args.self way.flip.result way.in-Int.cond way.in-Int.w way.in-Int.lhs
-              way.in-Int.rhs base
-              (false_of_not _ let said = way.if-not-flipped.is in first_of (grind_qf, grind usual))
-              (Fp.0 ∙ rw way.negated.ensures.value at I.0) (rw I.1 at Fp.1),
-            refl))
-  | inr way ↦ elim way.not-in-Int.branch [
-    | inl way_2 ↦ bridge.but (way.value-is 0) (simp way.value-is (Alike-self known.args.self, refl))
-    | inr way_2 ↦ bridge.but (way.value-is 0) (simp way.value-is (Alike-self known.args.self, refl))
-  ]
-]

@@ -30,35 +30,3 @@ from mathlib.Prelude.Topology use
     ContinuousMul-to_continuous_smul, ContinuousMul-to_continuous_smul_op,
     IsSemitopologicalRing-to_is_topological_add_group, IsTopologicalRing, T2Space, UniformSpace,
     UniformSpace-to_topological_space
-from mathlib.Topology.Instances.TrivSqZeroExt use
-    TrivSqZeroExt-is_topological_ring, TrivSqZeroExt-topological_space
-pub mod DualNumber where
-  unfoldable pub from mathlib.Algebra.DualNumber.DualNumber use eps
-mod TrivSqZeroExt where
-  pub from mathlib.Algebra.TrivSqZeroExt.Basic.TrivSqZeroExt use inr-smul, ring
-  pub from mathlib.Analysis.Normed.Algebra.TrivSqZeroExt.TrivSqZeroExt use exp-inr
-  pub from mathlib.Topology.Instances.TrivSqZeroExt.TrivSqZeroExt use is_topological_ring
-
-pub mod DualNumber where
-  pub exp-eps-is_topological_ring {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃uR : UniformSpace R⦄
-      ⦃trR : IsTopologicalRing R⦄
-      → let instance irR' = TrivSqZeroExt.ring {R = R} {M = R} in IsTopologicalRing (R [ε])
-  exp-eps-is_topological_ring R = TrivSqZeroExt.is_topological_ring
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃algR : Algebra ℚ R⦄ ⦃uR : UniformSpace R⦄
-      ⦃trR : IsTopologicalRing R⦄ ⦃t2R : T2Space R⦄ where
-    pub exp-eps :
-        NormedSpace.exp ⦃r𝔸 = TrivSqZeroExt.ring⦄ ⦃tr𝔸 = exp-eps-is_topological_ring R⦄ eps
-        ≡ 𝟙 + eps
-    unfolding eps
-    exp-eps = TrivSqZeroExt.exp-inr 𝟙
-
-    pub exp-smul-eps : (r : R)
-        → NormedSpace.exp ⦃r𝔸 = TrivSqZeroExt.ring⦄ ⦃tr𝔸 = exp-eps-is_topological_ring R⦄ (r • eps)
-          ≡ 𝟙 + r • eps
-    unfolding eps
-    exp-smul-eps r = rw (← TrivSqZeroExt.inr-smul R r 𝟙) (TrivSqZeroExt.exp-inr (r • 𝟙))
-
--- ── rulesets
-pub ruleset simps = (DualNumber.exp-eps, DualNumber.exp-smul-eps)

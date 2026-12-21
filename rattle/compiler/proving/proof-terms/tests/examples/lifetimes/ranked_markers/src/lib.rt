@@ -22,27 +22,3 @@ where
     for<'b> &'b T: Copy,
 {
     (it, it)
-}
-
-fn shared<T>(_it: &T)
-where
-    for<'a> &'a T: Sync,
-{
-}
-
-pub struct Held<T>(pub T);
-
-unsafe impl<T> Sync for Held<T> where for<'a> &'a T: Sync {}
-
-fn sent<T: Sync>(_it: &T) {}
-
-fn through_bound<V: Visit>(visitor: &V) {
-    visitor.visit(&1u8)
-}
-
-pub fn all() -> u8 {
-    shared(&1u8);
-    sent(&Held(1u8));
-    through_bound(&2u8);
-    *twice(&3u8).0
-}

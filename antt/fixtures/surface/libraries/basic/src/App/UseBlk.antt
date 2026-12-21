@@ -7,12 +7,3 @@
 -- file's `z` is no parameter of `Data.Blk`'s block (docs/elaborator/s4 §4.12; block identity
 -- carries the file).
 from basic.Data.Nat use ℕ, zero, suc
-use basic.Data.Blk as B
-from basic.Data.Blk use Tagged, tag
-
-mod _ (z : ℕ) where
-  abbrev atTwo : ℕ
-  atTwo = B.untag (suc (suc zero)) (tag z)
-
-abbrev probe : ℕ
-probe = atTwo (suc zero)

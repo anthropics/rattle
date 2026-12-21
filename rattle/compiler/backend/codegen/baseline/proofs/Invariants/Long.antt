@@ -23,27 +23,3 @@ long-add_row = record {
           ForEach j-at (
             AddPartialProduct now.args.carries now.args.factors.0 now.args.factors.1 now.args.total
               now.args.part now.args.i));
-}
-
-abbrev pub long-add_rows : goal.long-add_rows-given {0}
-long-add_rows = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial
-        (λ at.
-          now.i-initial ≤ (factor_words now.args.carries) → at ≤ (factor_words now.args.carries))
-        now.i
-        λ i-at. Adds now.args.pass.old now.pass.old (
-          ForEach i-at (
-            AddRow now.args.carries now.args.factors.0 now.args.factors.1 now.args.total
-              now.args.part));
-}
-
-abbrev pub long-on_words : goal.long-on_words-given {0}
-long-on_words = record {
-  loop-word = λ now.
-      loops.Ranged now.word-initial (λ at. now.word-initial ≤ now.word-end → at ≤ now.word-end)
-        now.word
-        λ word-at.
-          Adds now.args.pass.old now.pass.old
-            (ForEach word-at (OnWord now.args.first now.args.rest now.args.to now.args.from));
-}

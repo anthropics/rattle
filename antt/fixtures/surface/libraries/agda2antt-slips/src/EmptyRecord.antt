@@ -16,20 +16,3 @@ pub record Tag (A : Type 0) : Type 0 where
 -- @generated el
 abbrev pub el : One
 el = record {  }
-
--- @generated eta
-abbrev pub eta : (x : One) → Base⋅.◌≡◌ {A = One} x record {  }
-eta x = refl
-
--- @generated pick
-abbrev pub pick : (x : One) → (x' : ℕ) → ℕ
-pick _ n = suc n
-
--- @generated pick-it
-abbrev pub pick-it : Base⋅.◌≡◌ {A = ℕ} (pick el (suc zero)) (suc (suc zero))
-pick-it = refl
-
--- @generated untag
-abbrev pub untag : {A : Type 0} → (x : Tag A) → ℕ
-untag {A = A} _ = zero
-

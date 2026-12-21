@@ -23,27 +23,3 @@ half (cons x (cons y r)) = suc (half r)
 
 abbrev take : ℕ → List → List
 take zero l = nil
-take (suc n) nil = nil
-take (suc n) (cons x r) = cons x (take n r)
-
-data Box : Type 0 where
-  box : ℕ × List → Box
-
-abbrev inside : Box → ℕ
-inside (box (a, nil)) = zero
-inside (box (a, cons x r)) = suc a
-
-abbrev taken : (n : ℕ) (l : List) → Tag List (take n l) → ℕ × List
-taken n l t = (n, l)
-
-abbrev two-deep : (l : List) → Tag ℕ (half l) → List
-two-deep l t = by half _ t
-
-abbrev two-blanks : (n : ℕ) (l : List) → Tag List (take n l) → ℕ × List
-two-blanks n l t = taken _ _ t
-
-abbrev in-a-pair : (b : Box) → Tag ℕ (inside b) → Box
-in-a-pair b t = by inside _ t
-
-found : (n : ℕ) (l : List) (b : Box) → Tag List (two-deep l tag) → Tag (ℕ × List) (two-blanks n l tag) → Tag Box (in-a-pair b tag) → Tag List l × Tag (ℕ × List) (n, l) × Tag Box b
-found n l b t u v = (t, u, v)

@@ -9,14 +9,3 @@ struct Code([u8; 2]);
 #[derive(Clone, Copy)]
 enum Kind {
     Get,
-    Other(Code),
-}
-
-#[derive(Clone, Copy)]
-pub struct Verb(Kind);
-
-pub const GET: Verb = Verb(Kind::Get);
-
-pub const fn other(code: [u8; 2]) -> Verb {
-    Verb(Kind::Other(Code(code)))
-}

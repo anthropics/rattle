@@ -14,18 +14,3 @@ from std.Path use ◌≡◌
 
 abbrev pub roles-kept-clear_held : goal.roles-kept-clear_held-given {0}
 roles-kept-clear_held = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at.
-          (row-at ≤ 512)
-          × Wf now.r.old
-          × ((u : ℕ) (h : Reg) → u < row-at → held_at now.r.old u ≡ Option.some h → ⊥);
-}
-
-abbrev pub roles-kept-keep_loads : goal.roles-kept-keep_loads-given {0}
-roles-kept-keep_loads = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at.
-          KeepInv now.f.now now.t.now now.row-end now.out-initial.old now.r.old now.out.old row-at;
-}

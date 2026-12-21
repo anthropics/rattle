@@ -34,39 +34,3 @@ BeginsEncoding ty known (Begun.Fields it) = (it.ty ≡ ty) × IsEncoding known i
 
 abbrev pub encoding : Contract {0} Evaluator Encoding (Encoding × ℕ) (Result (Vec Byte) Outcome)
 encoding = record {
-  Pre = λ old task. IsEncoding old.types task;
-  Post = λ old task new result.
-      Gives old.types new.types (λ known it. Sized known task.ty (length it)) result;
-  Awaits = λ frame old task middle inner.
-      Grows old.types middle.types
-      × (task.ty ≡ frame.0.ty)
-      × IsEncoding middle.types frame.0
-      × (frame.0.index < length frame.0.fields.now)
-      × Sized middle.types inner.ty (length inner.encoded)
-      × (frame.1 + length inner.encoded ≤ length frame.0.encoded);
-}
-
--- A partly decoded variant, with at least `more` fields left.
-pub record Decodes (known : Known) (frame : Decoding) (more : ℕ) : Type 0 where
-  pub owned : Owns known frame.ty
-  pub shaped : HasShape known frame.ty
-  pub sized : Sized known frame.ty (length frame.encoded.now)
-  pub fit : AllFit known frame.fields
-  pub settled : All (IsSettled known) frame.fields
-  pub counted : HasCount known frame.ty frame.variant (frame.listed + frame.repeats)
-  pub within : length frame.fields + more ≤ frame.listed
-
-abbrev pub IsDecoding : Known → Decoding → Type 0
-IsDecoding known frame = Decodes known frame 0
-
-abbrev pub BeginsDecoding : Known → Begun Value Decoding → Type 0
-BeginsDecoding known (Begun.Done it) = Fits known it × IsSettled known it
-BeginsDecoding known (Begun.Fields it) = IsDecoding known it
-
-abbrev pub decoding : Contract {0} Evaluator Decoding Decoding (Result Value Outcome)
-decoding = record {
-  Pre = λ old task. IsDecoding old.types task;
-  Post =
-      λ old _ new result. Gives old.types new.types Fits result × IfOk result (IsSettled new.types);
-  Awaits = λ frame old _ middle _. Grows old.types middle.types × Decodes middle.types frame 1;
-}

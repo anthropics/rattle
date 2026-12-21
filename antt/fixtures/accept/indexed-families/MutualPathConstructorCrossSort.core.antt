@@ -18,23 +18,3 @@ data Tree (A : Type 0) : Type 0 | Forest : ℕ → Type 0 where
   fnil  : Forest A zero
   fcons : (n : ℕ) → Tree A → Forest A n → Forest A (suc n)
   fpath : (n : ℕ) → (t : Tree A) → (f : Forest A n) → (i : 𝕀) → Forest A (suc n) [i = 0 ↦ fcons n t f | i = 1 ↦ fcons n t f]
-
-E : (A : Type 0) (P0 : Tree A → Type 0) (P1 : (n : ℕ) → Forest A n → Type 0)
-  → (m0 : (a : A) (n : ℕ) (f : Forest A n) → P1 n f → P0 (node a n f))
-  → (m1 : P1 zero fnil)
-  → (m2 : (n : ℕ) (t : Tree A) (td : P0 t) (f : Forest A n) (fd : P1 n f) → P1 (suc n) (fcons n t f))
-  → (m3 : (n : ℕ) (t : Tree A) (td : P0 t) (f : Forest A n) (fd : P1 n f)
-          → PathP (i. P1 (suc n) (fpath A n t f i)) (m2 n t td f fd) (m2 n t td f fd))
-  → (n : ℕ) (f : Forest A n) → P1 n f
-E = λ A. elim Forest {0} A
-
-add : ℕ → ℕ → ℕ
-add = λ m n. elim ℕ {0} (λ _. ℕ) n (λ _ k. suc k) m
-
-fsize : (A : Type 0) (n : ℕ) → Forest A n → ℕ
-fsize = λ A n f. elim Forest {0} A (λ _. ℕ) (λ _ _. ℕ)
-  (λ a n f sf. suc sf) zero (λ n t st f sf. add st sf) (λ n t st f sf. ⟨_⟩ add st sf) n f
-
-fpath-β : (A : Type 0) (n : ℕ) (t : Tree A) (f : Forest A n) (i : 𝕀)
-        → Path ℕ (fsize A (suc n) (fpath A n t f i)) (fsize A (suc n) (fcons n t f))
-fpath-β = λ A n t f (i : 𝕀). ⟨_⟩ fsize A (suc n) (fpath A n t f i)

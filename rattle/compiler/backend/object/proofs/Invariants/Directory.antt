@@ -17,22 +17,3 @@ directory-impl-Targets-add_code = record {
   loop-relocation = λ now.
       loops.Counted now.relocation-iterator-initial now.relocation-iterator λ relocation-index.
         Gains now.self-initial.old.ids
-          (filter_map item_of (map (λ it. it.target) (take relocation-index now.relocations.now)))
-          now.self.old.ids;
-}
-
-abbrev pub directory-impl-Targets-add_data : goal.directory-impl-Targets-add_data-given {0}
-directory-impl-Targets-add_data = record {
-  loop-pointer = λ now.
-      loops.Counted now.pointer-iterator-initial now.pointer-iterator λ pointer-index.
-        Gains now.self-initial.old.ids
-          (filter_map item_of (map (λ it. it.target) (take pointer-index now.pointers.now)))
-          now.self.old.ids;
-}
-
-abbrev pub directory-targets_of : goal.directory-targets_of-given {0}
-directory-targets_of = record {
-  loop-definition = λ now.
-      loops.Counted now.definition-iterator-initial now.definition-iterator λ definition-index.
-        Gains [] (flat_map targets_of (take definition-index now.definitions.now)) now.targets.ids;
-}

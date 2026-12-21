@@ -22,27 +22,3 @@ impl Native for Constant {
 }
 
 #[derive(Drop)]
-struct Table {
-    near: Rc<dyn Native + Drop>,
-    far: Arc<dyn Native + Drop>,
-    ghost calm: { CallsNeverPanic near × CallsNeverPanic far },
-}
-
-#[total]
-fn install() -> Table {
-    Table { near: Rc::new(Constant(3)), far: Arc::new(Constant(4)) }
-}
-
-#[never_panics]
-fn copy(table: &Table) -> Table {
-    Table { near: table.near.clone(), far: table.far.clone() }
-}
-
-#[never_panics]
-fn sum(table: &Table) -> u8 {
-    table.near.call().wrapping_add(table.far.call())
-}
-
-fn main() -> u8 {
-    sum(&copy(&install()))
-}

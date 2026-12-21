@@ -19,24 +19,3 @@ Something that a tactic's call goes by.
 What a call rewrites.
 
 | Form | Variant | What it says | Fields |
-|---|---|---|---|
-| `the-goal` | `TheGoal` | the goal: `rw L t`, `rw L`; `simp L t`, `simp L` | none |
-| `the-type-of-a-hypothesis` | `TheTypeOfAHypothesis` | the type of a term in hand: `rw L at h`, `simp L at h` | none |
-
-## `StuckForm`
-
-A stuck form beneath which the walk does not abstract an occurrence.
-
-| Form | Variant | What it says | Fields |
-|---|---|---|---|
-| `tcoe` | `Tcoe` | a total-space coercion | none |
-| `vproj-or-cap` | `VprojOrCap` | a `vproj` or a `cap` | none |
-
-## `TypeOrValue`
-
-A variable's type, or the value that a `let` has bound it to.
-
-| Form | Variant | What it says | Fields |
-|---|---|---|---|
-| `type` | `Type` | its type | none |
-| `value` | `Value` | its value | none |

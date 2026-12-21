@@ -13,18 +13,3 @@ pub data Repeats {S A : Type 0} (Once : S → A → S → Type 0) (first : S) : 
       → Once before item after
       → Repeats Once first (items ++ [ item ]) after
 
-abbrev pub times : {S : Type 0} → (S → ℕ → S) → S → ℕ → S
-times _ first zero = first
-times once first (suc count) = once (times once first count) count
-
-pub data Reaches {S : Type 0} (Once : S → S → Type 0) (first : S) : S → Type 0 where
-  stays : Reaches Once first first
-  goes_on :
-      {before after : S} → Reaches Once first before → Once before after → Reaches Once first after
-
-pub data Pairs {A B : Type 0} (Each : A → B → Type 0) : List A → List B → Type 0 where
-  no_pairs : Pairs Each [] []
-  one_more : {a : A} {b : B} {firsts : List A} {seconds : List B}
-      → Each a b
-      → Pairs Each firsts seconds
-      → Pairs Each (a ∷ firsts) (b ∷ seconds)

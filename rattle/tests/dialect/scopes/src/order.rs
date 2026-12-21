@@ -16,20 +16,3 @@ mod open {
         () => { 20 };
     }
 }
-
-mod closed {
-    macro_rules! inner {
-        () => { 30 };
-    }
-
-    pub const OWN: u8 = inner!();
-}
-
-macro_rules! matches {
-    () => { 40 };
-}
-
-pub fn check() {
-    assert!(before() == 10 && inner!() == 20 && closed::OWN == 30 && matches!() == 40);
-    assert!(shelf::outer!() == 1);
-}

@@ -6,10 +6,3 @@
 -- docs/kernel/theory.md, J9: equals for equals. Each method counts.
 
 data Bool : Type 0 where
-  true : Bool
-  false : Bool
-
-claim : (A : Type 0) (x y z : A) (n : Bool) →
-  Path A (elim Bool {0} (λ _. A) x y n)
-    (elim Bool {0} (λ _. the (Type 0) A) (the A z) (the A y) (the Bool n))
-claim = λ A x y z n. ⟨_⟩ elim Bool {0} (λ _. A) x y n

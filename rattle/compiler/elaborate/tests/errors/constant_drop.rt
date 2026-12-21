@@ -25,29 +25,3 @@ struct Holder<'a>(Sets<'a>);
 
 impl Drop for Holder<'_> {
     fn drop(&mut self);
-}
-
-enum Lone<'a> {
-    Only(Sets<'a>),
-}
-
-impl Drop for Lone<'_> {
-    fn drop(&mut self);
-}
-
-const IN_A_STRUCT: () = {
-    let _held = Holder(Sets(&mut 0));
-};
-
-const IN_AN_ENUM: () = {
-    let _held = Lone::Only(Sets(&mut 0));
-};
-
-const IN_A_CELL: () = {
-    let mut number = 0;
-    let _held = core::cell::Cell::new(Sets(&mut number));
-};
-
-fn main() -> u8 {
-    SET
-}

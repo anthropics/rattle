@@ -33,38 +33,3 @@ impl Out {
         Out {
             bytes: bytes.to_vec(),
         }
-    }
-
-    pub fn len(&self) -> usize {
-        self.bytes.len()
-    }
-
-    pub fn raw(&mut self, bytes: &[u8]) {
-        self.bytes.extend_from_slice(bytes);
-    }
-
-    pub fn number(&mut self, size: usize, number: usize) {
-        self.raw(&number.to_le_bytes()[..size]);
-    }
-
-    pub fn set(&mut self, at: usize, size: usize, number: usize) {
-        self.bytes[at..at + size].copy_from_slice(&number.to_le_bytes()[..size]);
-    }
-
-    /// As an unsigned LEB128.
-    pub fn varying(&mut self, mut number: usize) {
-        while number >= 0x80 {
-            self.bytes.push((number % 0x80 + 0x80) as u8);
-            number /= 0x80;
-        }
-        self.bytes.push(number as u8);
-    }
-
-    /// Gives where it starts.
-    pub fn string(&mut self, text: &str) -> usize {
-        let start = self.len();
-        self.raw(text.as_bytes());
-        self.bytes.push(0);
-        start
-    }
-}

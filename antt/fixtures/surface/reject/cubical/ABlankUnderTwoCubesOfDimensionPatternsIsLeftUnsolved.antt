@@ -8,12 +8,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 abbrev Path : (A : Type 0) → A → A → Type 0
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
--- `idw b x` is `x`, whatever `b` is, but does not compute until `b` is known
-abbrev idw : ℕ → ℕ → ℕ
-idw zero x = x
-idw (suc b) x = x
-
-abbrev sq : Path (Path ℕ zero zero) (λ j. zero) (λ j. zero)
-sq i j = idw _ zero

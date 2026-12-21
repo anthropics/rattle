@@ -30,34 +30,3 @@ Same-upper w l a b e at p q = record {
 
 pub Same-zip_low : (w : Walk) (l : Line) (up a b : Operand)
     → l.op ≡ LaneOp.Each BinOp.Or
-    → MovedFrom w l.lhs (LaneOp.Vector VectorOp.Shl) (Option.some up)
-    → Spread w VectorOp.ZipLow Width.W32 l.rhs (Option.some a)
-    → Spread w VectorOp.ZipLow Width.W32 up (Option.some b)
-    → SameWord w l (record { op = LaneOp.Vector VectorOp.ZipLow; w = Width.W32; lhs = a; rhs = b })
-Same-zip_low w l up a b e p q r = record {
-  left = q.0.0;
-  right = r.0.0;
-  scope = λ fs sc told pre. (q.0.1 fs sc told pre.1, r.0.1 fs sc told (p.0.1 fs sc told pre.0));
-  word = λ fs sc told pre area ρ ρ' ε m under.
-      let z = r.1 fs sc told (p.0.1 fs sc told pre.0) area ρ ρ' ε m under in
-      let x = rw z at (p.1 fs sc told pre.0 area ρ ρ' ε m under) in
-      let y = q.1 fs sc told pre.1 area ρ ρ' ε m under in
-      rw (e, x, y) (ap some (joined_low m.space.floats l.w _ _));
-}
-
-pub Same-zip_high : (w : Walk) (l : Line) (up a b : Operand)
-    → l.op ≡ LaneOp.Each BinOp.Or
-    → MovedFrom w l.lhs (LaneOp.Vector VectorOp.Shl) (Option.some up)
-    → Spread w VectorOp.ZipHigh Width.W32 l.rhs (Option.some a)
-    → Spread w VectorOp.ZipHigh Width.W32 up (Option.some b)
-    → SameWord w l (record { op = LaneOp.Vector VectorOp.ZipHigh; w = Width.W32; lhs = a; rhs = b })
-Same-zip_high w l up a b e p q r = record {
-  left = q.0.0;
-  right = r.0.0;
-  scope = λ fs sc told pre. (q.0.1 fs sc told pre.1, r.0.1 fs sc told (p.0.1 fs sc told pre.0));
-  word = λ fs sc told pre area ρ ρ' ε m under.
-      let z = r.1 fs sc told (p.0.1 fs sc told pre.0) area ρ ρ' ε m under in
-      let x = rw z at (p.1 fs sc told pre.0 area ρ ρ' ε m under) in
-      let y = q.1 fs sc told pre.1 area ρ ρ' ε m under in
-      rw (e, x, y) (ap some (joined_high m.space.floats l.w _ _));
-}

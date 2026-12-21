@@ -19,24 +19,3 @@ finds_inserted-returns it =
       lookup-inserted nat_total it.args.key it.args.value it.args.key (entries it.args.map.old)
         (alters.0).0.ascends in
     grind_qf only (finds, alters.1, it.get.ensures.value, it.copied.ensures.value)
-
-pub keeps_the_others-returns : needs.keeps_the_others-returns-goal
-keeps_the_others-returns it =
-    let alters = it.remove.ensures.removes.1 in
-    let finds =
-      lookup-removed nat_total it.args.key it.args.other (entries it.args.map.old)
-        (alters.0).0.ascends in
-    grind_qf only (finds, alters.1, it.requires, it.contains_key-had.ensures.value,
-      it.contains_key.ensures.value)
-
-pub finds_written-returns : needs.finds_written-returns-goal
-finds_written-returns it =
-    let lent = it.in_ok-get_mut.field-0 in
-    let (found, alters) =
-      subst (Lends nat_cmp it.args.map.old it.borrow-get_mut.new (nat_cmp it.args.key))
-        it.in_ok-get_mut.is it.get_mut.ensures.value in
-    let finds =
-      lookup-replaced nat_total it.args.key lent.old lent.new it.args.key (entries it.args.map.old)
-        (alters.0).0.ascends found in
-    inr
-      (grind_qf only (finds, alters.1, it.end-value, it.get.ensures.value, it.copied.ensures.value))

@@ -5,9 +5,3 @@ from Prim.Native.Nat use ℕ
 from Rattle.std_lemmas.specs.Tagged use Tagged
 from Rattle.x64.types use Narrow as Own, Narrow as Values
 
-abbrev pub the_tag : Values → ℕ
-the_tag Own.N8 = 0
-the_tag Own.N16 = 1
-
-abbrev pub the_type {𝓁} : Tagged
-the_type = record { Denot = Values; tag = the_tag }

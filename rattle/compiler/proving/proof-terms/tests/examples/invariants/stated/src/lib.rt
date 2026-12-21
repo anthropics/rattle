@@ -29,34 +29,3 @@ impl Digit {
     }
 
     pub fn reset(&mut self) {
-        self.count = self.carried;
-    }
-}
-
-#[derive(Drop)]
-pub struct Dial {
-    low: Digit,
-    turns: u8,
-}
-
-impl Model for Dial {
-    ghost Value = { ℕ };
-    ghost Dial = { λ low turns. (low + turns) % 100 };
-    ghost facts = { λ reading. reading < 100 };
-}
-
-impl Dial {
-    pub fn reset(&mut self) -> Digit
-        ensures before { self.old < 100 }
-        ensures low { result < 10 }
-    {
-        self.low.reset();
-        self.low
-    }
-
-    pub fn carried(self) -> u8
-        ensures { self < 100 }
-    {
-        self.low.carried
-    }
-}

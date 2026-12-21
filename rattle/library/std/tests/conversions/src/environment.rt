@@ -27,32 +27,3 @@ fn all(arguments: ArgsOs) -> Vec<OsString>
 }
 
 fn count(arguments: &Args) -> usize
-    ensures { result ≡ length arguments.now }
-{
-    arguments.len()
-}
-
-#[partial]
-fn first(variables: &mut Vars) -> Option<(String, String)>
-    ensures { variables.old ≡ [] → result ≡ None }
-{
-    variables.next()
-}
-
-fn has_a_path(list: &str) -> bool
-    ensures { result ≡ true }
-{
-    split_paths(list).next().is_some()
-}
-
-fn by_reference(name: &str) -> Result<String, VarError>
-    ensures { specs.env.found result ≡ specs.env.first_value name.now (specs.env.environment this-call.ends) }
-{
-    var(name)
-}
-
-fn by_value(name: String) -> Option<OsString>
-    ensures { result ≡ specs.env.first_value name (specs.env.environment this-call.ends) }
-{
-    var_os(name)
-}

@@ -22,26 +22,3 @@
 use antt_terms::native::ExtensionRef;
 
 pub mod char;
-pub mod list;
-pub mod nat;
-pub mod string;
-
-/// Every extension this build offers, in the order `--help` lists them and a session's enabled
-/// set iterates them — an immutable list of which a program builds its registry
-/// (`NativeRegistry::new(ALL)`).
-pub const ALL: &[ExtensionRef] = &[&nat::Nat, &list::List, &char::Char, &string::Text];
-
-#[cfg(test)]
-mod tests {
-    use antt_terms::native::NativeRegistry;
-
-    #[test]
-    fn the_shipped_list_is_a_valid_registry() {
-        // unique, well-spelled names and satisfiable requirements — NativeRegistry::new panics
-        // otherwise, and this is where that should surface
-        let r = NativeRegistry::new(super::ALL);
-        assert_eq!(r.names(), ["nat", "list", "char", "string"]);
-        assert_eq!(r.select("nat,list").unwrap().names(), ["nat", "list"]);
-        assert!(r.select("list").is_err(), "list requires nat");
-    }
-}

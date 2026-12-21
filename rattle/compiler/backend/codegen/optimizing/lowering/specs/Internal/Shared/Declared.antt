@@ -15,20 +15,3 @@ from Rattle.x64_refinement.specs.Internal.Layouts use shapes_of
 from std.List use List, [], ◌∷◌
 from std.Option use some as Some
 from std.Path use ◌≡◌
-
-mod _ (layouts : Layouts) where
-  abbrev pub IsDeclared : Ty → Type 0
-  IsDeclared ty =
-      (shape : ShapeId)
-      → (answers_of layouts).shape ty ≡ Some shape
-      → direct_at layouts shape ≡ passing_for (shapes_of layouts) (ty_of ty)
-
-  abbrev pub IsDeclaredResult : Ty → Type 0
-  IsDeclaredResult ty =
-      (shape : ShapeId)
-      → (answers_of layouts).shape ty ≡ Some shape
-      → direct_result_at layouts shape ≡ returning_of (repr_of (shapes_of layouts) (ty_of ty))
-
-  abbrev pub AreDeclared : List Ty → Type 0
-  AreDeclared [] = Unit
-  AreDeclared (first ∷ rest) = IsDeclared first × AreDeclared rest

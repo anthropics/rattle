@@ -5,10 +5,3 @@
 -- copies, so the copy and the original are emitted as two types (the converter's report names
 -- the pair). To Agda they are one type; nothing here relies on that.
 module EmptyCopy where
-
-open import Base
-import Param
-open Param ℕ
-
-pick : Param.Empty ℕ → Empty → Empty
-pick a b = b

@@ -7,12 +7,3 @@
 -- its field (matches §11.8; surface-syntax §2.3's "one constructor deep per split").
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev deep : ℕ → ℕ
-deep zero = zero
-deep (suc zero) = suc zero
-deep (suc (suc n)) = suc (deep (suc n))
-
-abbrev d : ℕ
-d = deep (suc (suc (suc zero)))

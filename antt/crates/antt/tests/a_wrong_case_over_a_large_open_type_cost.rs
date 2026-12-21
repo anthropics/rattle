@@ -20,24 +20,3 @@ data P : Tr → Type 0 where
 data Pin : (Tr → Tr → Tr) → Type 0 where
   pin : (f : Tr → Tr → Tr) → Pin f
 
-abbrev Tel : ℕ → (Tr → Tr → Tr) → Tr → Type 0
-Tel zero f s = ℕ
-Tel (suc n) f s = P s → Tel n f (f s s)
-
-via : {f : Tr → Tr → Tr} → (s : Tr) → (n : ℕ) → Tel n f s → Pin f → ℕ
-via s n h p = zero
-
-t : (s : Tr) → ℕ
-t s = via s 30 (λ BINDERS h. elim h [ zero ↦ zero ]) (pin node)
-";
-
-#[test]
-fn the_wrong_constructor_is_told() {
-    antt_terms::with_large_stack(|stack| {
-        let text = TEXT.replace("BINDERS", &"_ ".repeat(29));
-        let checked = check_file_with(&text, CheckOptions::on(stack));
-        let t = (checked.decls.iter().find(|d| d.name == "t")).expect("declared");
-        assert_eq!(t.errors[0].kind, ElabErrorKind::ConstructorOfWrongType);
-        assert!(t.steps.elaboration < 200_000, "{:?}", t.steps);
-    });
-}

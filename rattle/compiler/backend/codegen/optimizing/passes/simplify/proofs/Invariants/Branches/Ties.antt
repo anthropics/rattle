@@ -18,22 +18,3 @@ branches-ties-comes_to = record {
 abbrev pub branches-ties-meet : goal.branches-ties-meet-given {0}
 branches-ties-meet = record {
   loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. Unit;
-}
-
-abbrev pub branches-ties-stops_unordered : goal.branches-ties-stops_unordered-given {0}
-branches-ties-stops_unordered = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. Unit;
-}
-
-abbrev pub branches-ties-work_in : goal.branches-ties-work_in-given {0}
-branches-ties-work_in = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
-}

@@ -13,18 +13,3 @@ if [ "${1:-}" = ubuntu ]; then
   kernel=work/root/boot/vmlinuz-7.0.0-14-generic memory=256 expected=expected-ubuntu
 fi
 boot() {
-  "$runner" --boot $kernel --memory $memory --initrd work/initrd --cores 4 --append retain_initrd "$@"
-}
-if [ "${1:-}" = shell ]; then
-  shift
-  echo "Booting. The prompt takes minutes. Ctrl-] stops the machine."
-  boot "$@"
-  exit
-fi
-echo "Booting."
-
-status boot "$@" < session | sed -uE 's/\r|\x1B\[6n//g' | tee work/console
-# Boot messages that report no trouble are left out, and times and counts are masked, because they
-# depend on the compiler that built the kernel.
-sed -E "1,/^BusyBox/{/$trouble/!d}; s/^\[.{12}\] //; /^ *(4|[A-Z]{3}):/s/ +[1-9][0-9]* / N /g" \
-  work/console | compare

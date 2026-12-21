@@ -25,29 +25,3 @@ pub RulesOutSign-at_least : (w : Width) (n : ℕ)
 RulesOutSign-at_least w n small ρ l e =
     ((at_least_is (width w) _ _ small (cut_word (width w) (operand ρ l)) e).0, small)
 
-pub RulesOutSign-above : (w : Width) (n : ℕ)
-    → truncate (width w) n < half (width w)
-    → RulesOutSign Cond.Sgt w (Operand.Imm n)
-RulesOutSign-above w n small ρ l e =
-    ((above_is (width w) _ _ small (cut_word (width w) (operand ρ l)) e).0, small)
-
-under : (x y z : Bool) → (x ≡ true → y ≡ z) → (x && y) ≡ (x && z)
-under true y z h = h refl
-under false y z h = refl
-
-pub Narrowed-signed : (a b b' : Cond) (w : Width) (l r : Operand) (q : Way)
-    → RulesOutSign a w r
-    → unsigned b' ≡ unsigned b
-    → Narrowed a b' w l r q
-    → Narrowed a b w l r q
-Narrowed-signed a b b' w l r q rules alike h = (h.0,
-    λ ρ.
-      let x = truncate (width w) (operand ρ l) in
-      let y = truncate (width w) (operand ρ r) in
-      Way-as q ρ _ _
-        (under _ _ _ λ e.
-          let clear = rules ρ l e in
-          sym (compare-unsigned b' (width w) x y clear.0 clear.1)
-          ∙ ap (λ c. compare c (width w) x y) alike
-          ∙ compare-unsigned b (width w) x y clear.0 clear.1)
-        (h.1 ρ))

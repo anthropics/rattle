@@ -24,28 +24,3 @@ heuristics-frame-excess_of_spares = record {
 
 abbrev pub heuristics-spares-note_others : goal.heuristics-spares-note_others-given {0}
 heuristics-spares-note_others = record {
-  loop-named = λ now.
-      (length now.uses.old ≡ length now.args.uses.old)
-      × Lists (below (length now.args.uses.old)) now.named.old;
-}
-
-abbrev pub heuristics-spares-spare_types : goal.heuristics-spares-spare_types-given {0}
-heuristics-spares-spare_types = record {
-  loop-pointer = λ now.
-      loops.Counted now.pointer-iterator-initial now.pointer-iterator λ pointer-index.
-        (count : ℕ) → IsTyped count (body_of now.args.body) → All (below count) now.wanted;
-}
-
-abbrev pub heuristics-spares-survey : goal.heuristics-spares-survey-given {0}
-heuristics-spares-survey = record {
-  loop-walk = λ now. record {
-    same : length now.uses.old ≡ length now.args.uses.old;
-    names : AllWhole (NamesOnly (below (length now.args.uses.old))) (tagged_left now.walk);
-    listed : All (λ it. it.0 < length now.args.uses.old) now.storages;
-    typed :
-        (count : ℕ)
-        → IsTyped count (body_of now.args.body)
-        → AllWhole (StatementIn count) (tagged_left now.walk)
-          × All (λ it. it.1 < count) now.storages;
-  };
-}

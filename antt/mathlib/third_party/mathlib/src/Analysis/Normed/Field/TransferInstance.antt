@@ -18,23 +18,3 @@ from mathlib.Prelude.Algebra use
     RingEquiv-ring_equiv_class, RingEquivClass-to_non_unital_ring_hom_class,
     Semifield-to_comm_semiring, distrib_of_semiring
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, El-mere, ×_encodes, Π_encodes, Π_mere, Σ_coded, ℚ_coded, →_encodes,
-    ∃_encodes, ≡_encodes, ⟦◌⟧
-from mathlib.Prelude.Basic use EquivLike-to_fun_like, Injective
-from std.Equiv use ◌≃◌
-pub mod Equiv where
-  pub from mathlib.Algebra.Field.TransferInstance.Equiv use field
-  pub from mathlib.Logic.Equiv.Defs.Equiv use injective
-  unfoldable pub from mathlib.Algebra.Ring.TransferInstance.Equiv use ring_equiv
-
-pub mod Equiv where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃fβ : NormedField β⦄
-      (e : α ≃ β) where
-    pub normed_field-Injective : Injective ⟦ ring_equiv e ⟧
-    unfolding DFunLike.coe ring_equiv
-    normed_field-Injective = injective e
-
-    -- Transfer a `NormedField` across an `Equiv`
-    abbrev pub normed_field : NormedField α
-    normed_field =
-        let instance ie = field e in NormedField.induced α β (ring_equiv e) normed_field-Injective

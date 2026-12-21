@@ -22,27 +22,3 @@ abbrev pub without : Set → ℕ → Set
 without set k = λ j. cond (eqb j k) false (set j)
 
 abbrev pub Yields : Set → Option ℕ → (rest : Set) → Type 0
-Yields set none _ = IsEmpty set
-Yields set (some k) rest = Has set k × (rest ≡ without set k)
-
--- ---- A loop ends if each turn takes a member away.
-
-unfoldable pub absent : Set → (end : ℕ) → ℕ
-absent set zero = 0
-absent set (suc k) = cond (set k) 0 1 + absent set k
-
-abbrev pub size : Set → ℕ
-size set = 32 - absent set 32
-
-mod _ (set rest : Set) (k : ℕ) (fewer : (j : ℕ) → rest j ≡ true → set j ≡ true)
-    (taken : Has set k × (rest k ≡ false)) where
-  counted : (n : ℕ)
-      → (absent set n ≤ absent rest n)
-        × (absent rest n ≤ n)
-        × (k < n → absent set n < absent rest n)
-  unfolding absent
-  counted zero = grind_qf
-  counted (suc n) = grind_qf (counted n, fewer n)
-
-  pub size-shrinks : size rest < size set
-  size-shrinks = grind_qf (counted 32)

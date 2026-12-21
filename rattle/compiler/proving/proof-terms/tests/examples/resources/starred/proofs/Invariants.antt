@@ -15,19 +15,3 @@ from std.Bool use true
 from std.Path use ◌≡◌
 
 abbrev pub finish {𝓁} : finish-given {𝓁, _}
-finish = record { join*-ensures = λ now. now.result ≡ true; returns*-requires = λ _. Unit {0} }
-
-abbrev pub finish-join*-rest {𝓁} : ⦃D : Declarations⦄ → RestAfterCall (finish-contract {𝓁})
-finish-join*-rest _ _ _ = ftrue
-
-abbrev pub on_a_thread {𝓁} : on_a_thread-given {𝓁, _}
-on_a_thread = record {
-  spawn-worker*-ensures = λ now. handle_of now.rest ≡ now.result;
-  finish*-ensures = λ _. Unit {0};
-}
-
-abbrev pub on_a_thread-spawn-worker*-rest {𝓁} : ⦃D : Declarations⦄ → RestAfterCall (on_a_thread-contract {𝓁})
-on_a_thread-spawn-worker*-rest _ _ = will_be_true
-
-abbrev pub on_a_thread-finish*-rest {𝓁} : ⦃D : Declarations⦄ → RestAfterCall (on_a_thread-contract {𝓁})
-on_a_thread-finish*-rest _ _ _ = ftrue

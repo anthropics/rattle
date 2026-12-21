@@ -21,25 +21,3 @@ variants = [ fail, fail, return reason.IllTyped, return reason.MissingSignature,
     return reason.Unproved, return reason.Unsupported, return reason.LargeFrame,
     return reason.LargeType, return reason.LargeCode, return reason.LargeStatic,
     return reason.LargeRecipe, return reason.LargeTable, return reason.TooManyMembers,
-    return reason.BadRepr ]
-
-no_variant : (input rest : Bytes) (tag : ℕ)
-    → (1 < tag → 13 < tag)
-    → (little_endian w8).read input ≡ Some (tag, rest)
-    → (one_of variants).read input ≡ None
-no_variant input rest zero _ reads = read-one_of variants input rest 0 reads ∙ read-fail rest
-no_variant input rest (suc zero) _ reads = read-one_of variants input rest 1 reads ∙ read-fail rest
-no_variant input rest (suc (suc n)) is_unknown reads =
-    read-one_of_unknown variants input rest _ reads (omega only (is_unknown (omega only)))
-
-pub refusal-impl-Encode-for-Refusal-decode-returns-in_err-decode :
-    goal.refusal-impl-Encode-for-Refusal-decode-returns-in_err-decode-goal
-refusal-impl-Encode-for-Refusal-decode-returns-in_err-decode known = grind formats
-
-pub refusal-impl-Encode-for-Refusal-decode-returns :
-    goal.refusal-impl-Encode-for-Refusal-decode-returns-goal
-refusal-impl-Encode-for-Refusal-decode-returns known = grind formats
-
-pub refusal-impl-Encode-for-Refusal-encode-returns :
-    goal.refusal-impl-Encode-for-Refusal-encode-returns-goal
-refusal-impl-Encode-for-Refusal-encode-returns known = grind formats

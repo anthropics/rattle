@@ -23,27 +23,3 @@ pub fn rows() -> &'static [u8; 3]
     &ROWS
 }
 
-pub fn row(index: usize) -> u8
-    requires { index < 3 }
-    ensures { at types.ROWS index ≡ Some result }
-{
-    ROWS[index]
-}
-
-pub fn steps() -> [i8; 2]
-    ensures { result ≡ types.STEPS }
-{
-    STEPS
-}
-
-pub fn flags() -> [bool; 4]
-    ensures { result ≡ types.FLAGS }
-{
-    FLAGS
-}
-
-pub fn primes() -> [u32; 3]
-    ensures { result ≡ specs.primes }
-{
-    PRIMES
-}

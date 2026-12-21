@@ -19,23 +19,3 @@ from RattleTriples.Memory {𝓁} use Machine, bytes_at
 from RattleTriples.Rule {𝓁} use Claim, Logic
 from RattleTriples.Triple {𝓁} use Triple
 from std.Path use ◌≡◌
-
-mod _ ⦃R : Resources⦄ ⦃D : Declarations⦄ ⦃M : Machine⦄ ⦃L : Logic⦄ where
-  pub load_rule : {c : Claim} (q : Share) (p : Pointer) (size align : ℕ) (xs : Bytes)
-      → p.address % align ≡ 0
-      → Triple c
-          (bytes_at q p size xs)
-          (requesting (plain (load p size align)))
-          λ answer. given (trimmed size xs ≡ answer) (bytes_at q p size xs)
-  load_rule {c} q p size align xs aligned =
-      by_heap (plain (load p size align)) _ λ w _. heap_load c.thread w q p size align xs aligned
-
-  pub store_rule : {c : Claim} (p : Pointer) (size align : ℕ) (old new : Bytes)
-      → p.address % align ≡ 0
-      → Triple c
-          (bytes_at whole p size old)
-          (requesting (plain (store p size align new)))
-          λ _. bytes_at whole p size new
-  store_rule {c} p size align old new aligned =
-      by_heap (plain (store p size align new)) _
-        λ w _. heap_store c.thread w p size align old new aligned

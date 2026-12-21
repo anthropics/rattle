@@ -17,22 +17,3 @@ from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use StaysTyped
 from Rattle.mir_optimizer.specs.Traversal.Scoping use StaysScoped
 from Rattle.mir_optimizer.specs.Traversal.Taming use AddsNoExit
 from Rattle.mir_optimizer.specs.Traversal.Walking use Wrote
-from RattleDenotation.Context use Context
-from RattleMirOptimizer.Split use Starts
-from std.List use List
-
-abbrev pub passes-split-scatter_parameters : goal.passes-split-scatter_parameters-given {0}
-passes-split-scatter_parameters = record {
-  loop-parameter = λ now.
-      loops.Ranged now.parameter-initial
-        (λ at. now.parameter-initial ≤ now.parameter-end → at ≤ now.parameter-end) now.parameter
-        λ parameter-at. record {
-          starts : Wrote now.args.out.old now.out.old λ new.
-              (context : Context) (locals : List MirTy)
-              → Starts (splitting_by context now.plan.now locals) parameter-at new;
-          scoped :
-              (room : ℕ) → Fits room now.plan.now → StaysScoped now.args.out.old now.out.old room;
-          tame : AddsNoExit now.args.out.old now.out.old;
-          typed : (count : ℕ) → StaysTyped now.args.out.old now.out.old count;
-        };
-}

@@ -16,20 +16,3 @@ mod Int where
 pub mod List where
   pub from mathlib.Core.Data.List.Basic.List use replicate, reverse
   pub from mathlib.Core.Data.List.Lemmas.List use prod-append, prod-reverse
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, prod
-
-pub mod List where
-  pub prod-replicate_int : {n : ℕ} {a : ℤ} → prod (replicate n a) ≡ a ^ n
-  unfolding foldr prod
-  prod-replicate_int {n = zero} = simp Int.pow-zero
-  prod-replicate_int {n = suc n'} {a} =
-      simp (prod-replicate_int {n = n'} {a = a}, Int.pow-succ, Int.mul_comm (a ^ n') a)
-
-  pub prod-append_int : {l₁ l₂ : List ℤ} → prod (l₁ ++ l₂) ≡ prod l₁ * prod l₂
-  prod-append_int = prod-append
-
-  pub prod-reverse_int : (xs : List ℤ) → prod (reverse xs) ≡ prod xs
-  prod-reverse_int xs = prod-reverse xs
-
--- ── rulesets
-pub ruleset simps = (List.prod-replicate_int)

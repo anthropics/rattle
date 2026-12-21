@@ -27,32 +27,3 @@ fn main() {
                 let mut state = pool.lock().unwrap();
                 while !state.is_closed {
                     state.has_job = false;
-                    state.idle += 1;
-                    rested.notify_one();
-                    state = offered.wait(state).unwrap();
-                    state.idle -= 1;
-                    state.wakes += 1;
-                }
-            });
-        }
-
-        for _ in 0..JOBS {
-            let mut state = pool.lock().unwrap();
-            while state.has_job || state.idle < WORKERS {
-                state = rested.wait(state).unwrap();
-            }
-            state.has_job = true;
-            drop(state);
-            offered.notify_one();
-
-            // Whoever woke has time to count it.
-            thread::sleep(Duration::from_millis(5));
-        }
-
-        // A wait may end early, so this leaves room for more than one each.
-        let mut state = pool.lock().unwrap();
-        assert!(state.wakes <= 4 * JOBS);
-        state.is_closed = true;
-        offered.notify_all();
-    });
-}

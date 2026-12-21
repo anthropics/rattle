@@ -32,37 +32,3 @@ from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
 from mathlib.Topology.MetricSpace.Pseudo.Defs use PseudoMetricSpace-to_dist, dist
 pub mod Int where
   pub from mathlib.Analysis.Normed.Group.Int.Int use norm-cast_real
-pub mod Rat where
-  pub from mathlib.Data.Rat.Cast.CharZero.Rat use cast-add
-  pub from mathlib.Data.Rat.Cast.Defs.Rat use cast-int_cast, cast-neg
-  pub from mathlib.Data.Rat.Defs.Rat use add_comm_group
-  pub from mathlib.Topology.Instances.Rat.Rat use metric_space
-
-pub mod Rat where
-  pub normed_add_comm_group-dist-eq : (r₁ r₂ : ℚ) → dist r₁ r₂ ≐ ‖ ℚ↑ {R = ℝ} (- r₁ + r₂) ‖
-  unfolding dist norm
-  normed_add_comm_group-dist-eq r₁ r₂ =
-      let e : ℚ↑ {R = ℝ} r₂ - ℚ↑ r₁ ≡ - ℚ↑ r₁ + ℚ↑ r₂ = by_abel (reify vectors) tt in
-      simp (cast-add {α = ℝ} (- r₁) r₂, cast-neg {α = ℝ} r₁)
-        (rw (← abs-neg (ℚ↑ {R = ℝ} r₁ - ℚ↑ r₂), neg-sub {α = ℝ} _, e) in_refl)
-
-  instance abbrev pub normed_add_comm_group : NormedAddCommGroup ℚ
-  normed_add_comm_group = record {
-    to_norm = record { norm = λ r. Norm-norm (ℚ↑ {R = ℝ} r) };
-    to_add_comm_group = add_comm_group;
-    to_metric_space = metric_space;
-    dist_eq' = unfold dist norm in normed_add_comm_group-dist-eq;
-  }
-
-  pub norm-cast_real : (r : ℚ) → ‖ ℚ↑ {R = ℝ} r ‖ ≡ ‖ r ‖
-  unfolding norm
-  norm-cast_real r = refl
-
-pub from Rat use normed_add_comm_group as Rat-normed_add_comm_group
-
-pub mod Int where
-  pub norm-cast_rat : (m : ℤ) → ‖ ℤ↑ {R = ℚ} m ‖ ≡ ‖ m ‖
-  norm-cast_rat m =
-      rw (← Rat.norm-cast_real (ℤ↑ m), ← norm-cast_real m, Rat.cast-int_cast {α = ℝ} m)
-
-pub ruleset simps = (Rat.norm-cast_real)

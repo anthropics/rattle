@@ -33,38 +33,3 @@ from mathlib.Prelude.Analysis use
     NnReal-conditionally_complete_linear_order_bot, NnReal-has_module, NnReal-is_scalar_tower,
     NnReal-is_strict_ordered_module, NnReal-linear_ordered_comm_group_with_zero,
     NnReal-partial_order, NnReal-semiring, Real-field, Real-is_strict_ordered_ring,
-    Real-linear_order, Real-partial_order, Real-semiring, Real-zero_le_one_class, ℝ, ℝ≥0
-from mathlib.Prelude.Base use Coded, El-coded, Σ_coded, ℚ_coded, ◌<ᵖ◌, ◌↔◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
-from mathlib.Prelude.Basic use
-    ConditionallyCompleteLattice-to_lattice,
-    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
-    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
-    PartialOrder-to_preorder, Preorder-to_le, Set, Set-has_le, smul_of_mul, ◌⊆◌
-pub mod NnReal where
-  pub from mathlib.Basic.NnReal.Defs.NnReal use eq
-  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use mk, to_real
-mod Nonneg where
-  pub from mathlib.Analysis.Convex.Segment.Nonneg use
-      Icc-subset-segment, segment-eq-Icc, segment-eq-u_icc
-
-pub mod NnReal where
-  pub Icc-subset-segment : {x y : ℝ≥0} → Set.Icc x y ⊆ x ─⟨ ℝ≥0 ⟩ y
-  unfolding mk ◌<ᵖ◌ ◌≤ᵖ◌
-  Icc-subset-segment = Nonneg.Icc-subset-segment
-
-  pub segment-eq-Icc : {x y : ℝ≥0} (hxy : x ≤ y) → x ─⟨ ℝ≥0 ⟩ y ≡ Set.Icc x y
-  unfolding mk ◌<ᵖ◌ ◌≤ᵖ◌
-  segment-eq-Icc hxy = Nonneg.segment-eq-Icc hxy
-
-  pub segment-eq-u_icc : {x y : ℝ≥0} → x ─⟨ ℝ≥0 ⟩ y ≡ ⟦⟦ x ， y ⟧⟧
-  unfolding mk ◌<ᵖ◌ ◌≤ᵖ◌
-  segment-eq-u_icc = Nonneg.segment-eq-u_icc
-
-  pub Convex-iff {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modM : Module ℝ M⦄ {s : Set M}
-      → Convex ℝ≥0 s ↔ Convex ℝ s
-  unfolding mk to_real
-  Convex-iff =
-      (λ H. Convex.fold λ x hx. StarConvex.fold λ y hy a b ha hb hab.
-          StarConvex.unfold (Convex.unfold H x hx) y hy (a, ha) (b, hb) zero-le zero-le (eq hab),
-        Convex.lift ℝ≥0)

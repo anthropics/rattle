@@ -14,18 +14,3 @@ data ℕ : Type 0 where
 
 abbrev pred : ℕ → ℕ
 pred zero = zero
-pred (suc n) = n
-
-axiom f : ℕ → ℕ
-
-abbrev same : Id ℕ (f zero) (f zero)
-same = refl
-
-abbrev at-a-variable : (n : ℕ) → Id ℕ (f n) (f n)
-at-a-variable n = refl
-
-abbrev nested : Id ℕ (f (f zero)) (f (f zero))
-nested = refl
-
-abbrev by-computation : (n : ℕ) → Id ℕ (f (pred (suc n))) (f n)
-by-computation n = refl

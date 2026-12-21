@@ -35,39 +35,3 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
   abbrev pub after_looking : ℕ → Formula → (unset : Bool) → Assertion
   after_looking γ P unset = cond unset (ghost_variable γ whole nil) (mean P)
 
-  takes_if_set : (γ : ℕ) (P : Formula) (W : View) (unset : Bool)
-      → let kept = mean (cond unset ftrue (feither P (fvariable γ whole nil))) at W in
-        kept ∗ seen W ∗ ghost_variable γ whole nil ⊢ kept ∗ after_looking γ P unset
-  unfolding ◌or◌
-  takes_if_set γ P W true = mono itself (second _)
-  takes_if_set γ P W false =
-      mono (at_exists _ _ _) itself
-      ⨾ for_each_beside _ _ (elim [
-        | true ↦
-            assoc' _ _ _
-            ⨾ comm _ _
-            ⨾ mono (to_view W (variable_objective _ _ _ _) ⨾ at_mono _ (on_right (mean P)))
-                (acquire _)
-        | false ↦
-            mono (from_view _ (variable_objective _ _ _ _)) (second _)
-            ⨾ exclusive _ _ _ _ _
-            ⨾ anything
-      ])
-
-  -- A load, by the owner of γ.
-  pub looks : (γ : ℕ) (P : Value → Formula) (τ : Token) (v : Value) (w : Option Value)
-      → none ≡ w
-      → Handles
-          (escrow γ P)
-          τ true v w
-          (ghost_variable γ whole nil)
-          (alive τ ∗ after_looking γ (P v) (is_unset v))
-  looks γ P τ v w wrote =
-      subst
-        (λ o.
-          Handles (escrow γ P) τ true v o (ghost_variable γ whole nil)
-            (alive τ ∗ after_looking γ (P v) (is_unset v)))
-        wrote
-        λ W.
-          entailed (
-            takes_if_set γ (P v) W (is_unset v) ⨾ mono itself (assuming _ _ _ (comm _ _ ⨾ add_emp)))

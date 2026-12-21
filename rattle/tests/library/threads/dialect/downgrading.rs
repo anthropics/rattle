@@ -18,22 +18,3 @@ fn main() {
         let reader = RwLockWriteGuard::downgrade(writer);
         for it in readers {
             println!("{} {}", it.join().unwrap(), *reader);
-        }
-        println!("{}", lock.try_write().is_ok());
-    });
-
-    // No writer gets in between.
-    thread::scope(|scope| {
-        for _ in 0..4 {
-            scope.spawn(|| {
-                for _ in 0..5000 {
-                    let mut writer = lock.write().unwrap();
-                    *writer += 1;
-                    let written = *writer;
-                    assert_eq!(*RwLockWriteGuard::downgrade(writer), written);
-                }
-            });
-        }
-    });
-    println!("{}", *lock.read().unwrap());
-}

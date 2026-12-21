@@ -34,39 +34,3 @@ aside = tt
     h = b
 
 abbrev over : Two
-over = aside
-
--- the outer one is used, the inner is not
-abbrev nested : Two
-nested = k tt
-  where
-    k : Two → Two
-    k x = x
-      where
-        j : Two
-        j = b
-
--- under one clause of two
-abbrev clause : Two → Two
-clause ff = tt
-  where
-    u : Two
-    u = b
-clause tt = ff
-
--- used only by another that nobody uses
-abbrev chained : Two
-chained = tt
-  where
-    p : Two
-    p = b
-
-    q : Two
-    q = p
-
--- its type alone rests on the hole
-abbrev typed : Two
-typed = tt
-  where
-    r : T1 → Two
-    r _ = tt

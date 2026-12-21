@@ -23,28 +23,3 @@ from std.Path use ◌≡◌
 -- They come from proper fields.
 pub record AreFromFields (cases : List Case) : Type 0 where
   pub repr : Syntax.Repr
-  pub extents : List (List Extent)
-  pub is : cases ≡ cases_from repr 0 extents
-  pub proper : Each (Each IsProper) extents
-  pub align : IsPowerOfTwo (max 1 repr.align)
-  pub aligned : Each (Each IsAligned) extents
-  pub least : repr.align ≤ max_align x86_64
-  pub few : length cases < 2 ^ 32
-
-abbrev pub CanStartAfter : (tag : Range) → Case → Type 0
-CanStartAfter tag case = (0 < case.align) × (end_of tag + case.align ≤ 2 ^ 64)
-
-abbrev pub CanStart : Tagging → Case → Type 0
-CanStart (Tagging-variants.InNiche it) case = CanStartAfter (bytes_of it.tag) case
-CanStart _ _ = ⊤
-
-abbrev pub CanNumber : Tagging → Type 0
-CanNumber (Tagging-variants.Absent _) = ⊤
-CanNumber (Tagging-variants.InFront tag) = IsNarrow tag.size
-CanNumber (Tagging-variants.InNiche it) = IsNarrow it.tag.size × (it.first < 2 ^ 65)
-
-pub record CanFollow (tagging : Tagging) (case : Case) : Type 0 where
-  pub proper : Each IsProper case.extents
-  pub numbers : CanNumber tagging
-  pub start : CanStart tagging case
-  pub fits : fields_end (place_in_order case.order (start_by tagging case) case.extents) < 2 ^ 64

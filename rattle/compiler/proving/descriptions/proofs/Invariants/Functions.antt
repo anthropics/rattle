@@ -14,19 +14,3 @@ functions-describe_signature = record {
 }
 
 abbrev pub functions-pointer_contracts : goal.functions-pointer_contracts-given {0}
-functions-pointer_contracts = record {
-  loop-name = λ now. Unit;
-  loop-name-2 =
-      λ now. loops.Counted now.name-iterator-initial now.name-iterator λ name-2-index. Unit;
-  loop-other_name = λ now.
-      loops.Counted now.other_name-iterator-initial now.other_name-iterator
-        λ other_name-index. Unit;
-}
-
-abbrev pub functions-with_defaults : goal.functions-with_defaults-given {0}
-functions-with_defaults = record {
-  loop-member =
-      λ now. loops.Counted now.member-iterator-initial now.member-iterator λ member-index. Unit;
-  loop-earlier =
-      λ now. loops.Counted now.earlier-iterator-initial now.earlier-iterator λ earlier-index. Unit;
-}

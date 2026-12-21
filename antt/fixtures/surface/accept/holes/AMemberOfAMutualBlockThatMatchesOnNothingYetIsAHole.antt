@@ -29,34 +29,3 @@ mutual
 
 mutual
   this : ℕ → ℕ
-  this zero = zero
-  this (suc n) = let e : Path ℕ (that n) (that n) = search in that n
-
-  that : ℕ → ℕ
-  that zero = zero
-  that (suc n) = other n
-
-  other : ℕ → ℕ
-  other n = ?
-
-data At : ℕ → Type 0 where
-  at : (n : ℕ) → At n
-
--- (a call across does not wait for the argument that it leaves out)
-mutual
-  first : (n : ℕ) → At n
-  first zero = at zero
-  first (suc n) = let it : At n → At (suc n) = λ _. at (suc n) in search (it, second n)
-
-  second : (n : ℕ) {m : ℕ} → At m
-  second n = ?
-
-abbrev mutual
-  twice : ℕ → ℕ → ℕ
-  twice (suc k) zero = once k
-  twice (suc k) (suc zero) = once k
-  twice (suc k) (suc (suc n)) = suc (twice (suc k) n)
-  twice zero n = n
-
-  once : ℕ → ℕ
-  once = ?

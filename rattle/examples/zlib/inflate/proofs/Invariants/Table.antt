@@ -11,15 +11,3 @@ from native.List use get_or
 
 abbrev pub table-impl-Table-fill : table-impl-Table-fill-given
 table-impl-Table-fill = record {
-  levels = λ now.
-      HasNumbers now.self.old now.numbers.bases.now now.numbers.extras.now
-      × SameCode now.args.self.old now.self.old;
-  levels-measure = λ now. now.bits - now.self.bits;
-  symbols = λ now.
-      let t = now.self.old in
-      Sound (Numbered now.numbers.bases.now now.numbers.extras.now (lengths_of t.code) 0) t.bits
-        t.steps t.totals
-      × SameCode now.args.self.old t
-      × get_or t.code.first t.bits 0 ≤ now.k;
-  symbols-measure = λ now. get_or now.self.code.first (now.self.bits + 1) 0 - now.k;
-}

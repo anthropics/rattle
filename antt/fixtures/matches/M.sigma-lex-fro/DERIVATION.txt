@@ -12,17 +12,3 @@
 
 **Case right i {c₁} {c₂} h**, where h : s i c₂ c₁.
 1. e₁: Record, Ξ = e₂.
-2. q₁: Field case 2. i ≔ b .0 by J', Ξ = c₁ , c₂ , h , q₂ , e₂.
-3. q₂: Field case 2. c₁ ≔ b .1 by J', Ξ = c₂ , h , e₂.
-4. e₂ : (b .0 , c₂) ≗ a: Record, Ξ empty.
-5. q₃ : Id A (b .0) (a .0): the place (2,.0) is bare but its field is solved, so Field's guard says no.
-   - Binder: both sides are candidates, and the later variable is b, so w = b .0 on the target's side.
-   - b is opened where it stands (8.2), and the opening's Ξ = c₂ , h , q₃ , q₄.
-   - Then b₀ ≔ a .0 by J', Ξ = b₁ , c₂ , h , q₄.
-   - The state is then a , b₁ , c₂ , h , q₄ ⊢ Lexᴰ … a (a .0 , b₁).
-6. q₄ : Id (B (a .0)) c₂ (a .1): Field case 2. c₂ ≔ a .1 by J', Ξ = h.
-7. Leaf: `right (a .0) h`.
-
-**Two corrections to your derivation:**
-- **The block:** because w is on the target's side, the block is not left out at all (7.6, premise 2). "The block is empty" is therefore moot. The term is the same either way.
-- **The last Field step:** its scrutinee's side is a .1, a component of a, which is never opened and stands before c₂. It is not the opened variable's second component. That component, b₁, is only bound again and remains a variable of the goal.

@@ -32,36 +32,3 @@ const fn at_most(place: u32) -> u32
 #[inline]
 const fn of_u64(n: u64) -> u32
     requires { 0 < n }
-    ensures { (10 ^ result ≤ n) × (n < 10 ^ result * 10) }
-{
-    let exponent = at_most(n.highest_place());
-    exponent - (n < ten_to(exponent)) as u32
-}
-
-#[inline]
-const fn of_u128(n: u128) -> u32
-    requires { 0 < n }
-    ensures { (10 ^ result ≤ n) × (n < 10 ^ result * 10) }
-{
-    let exponent = at_most(n.highest_place());
-    let half = exponent / 2;
-    let power = ten_to(half) as u128 * ten_to(exponent - half) as u128;
-    exponent - (n < power) as u32
-}
-
-macro_rules! logarithms {
-    ($from:ident, $Wide:ident: $($T:ident)*) => {$(
-        impl $T {
-            #[inline]
-            pub(super) const fn decimal_place(self) -> u32
-                requires { 0 < self }
-                ensures { (10 ^ result ≤ self) × (self < 10 ^ result * 10) }
-            {
-                $from(self as $Wide)
-            }
-        }
-    )*};
-}
-
-logarithms!(of_u64, u64: u8 u16 u32 u64 usize);
-logarithms!(of_u128, u128: u128);

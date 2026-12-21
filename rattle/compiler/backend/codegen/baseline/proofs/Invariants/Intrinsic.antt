@@ -12,16 +12,3 @@ from Rattle.x64_backend.specs.Types.Codegen use Codegen
 from Rattle.x64_refinement.specs.Internal.Intrinsic use LoadOperands
 from std.List use map
 
-abbrev pub intrinsic-impl-Codegen-a-load_operands :
-    goal.intrinsic-impl-Codegen-a-load_operands-given {0}
-intrinsic-impl-Codegen-a-load_operands = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (last : Codegen)
-          → Emits now.self.old last
-              (λ plan. LoadOperands plan index-at (map operand_of now.operands))
-          → Emits now.args.self.old last
-              λ plan. LoadOperands plan 0 (map operand_of now.args.operands);
-}

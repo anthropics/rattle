@@ -17,22 +17,3 @@ rattle_library(
         "//compiler/base",
         "//compiler/lemmas/goals:goal_lemmas",
         "//compiler/limits",
-        "//compiler/mir",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "flat_nullable_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":flat_nullable_tests.tests",
-)
-
-rattle_test(
-    name = "flat_nullable_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":flat_nullable_tests",
-    proved = False,
-)

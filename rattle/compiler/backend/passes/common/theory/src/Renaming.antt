@@ -24,29 +24,3 @@ pub record Renaming : Type 0 where
   pub local : Local → Option Local  -- a local with no new name can't be mentioned
 
 abbrev pub old_context : Renaming → Context
-old_context r = record { declarations = r.declarations; environment = r.old_terms }
-
-abbrev pub new_context : Renaming → Context
-new_context r = record { declarations = r.declarations; environment = r.new_terms }
-
-abbrev pub SameType : Renaming → Ty → Ty → Type 0
-SameType r old new = concrete (old_context r) old ≡ concrete (new_context r) new
-
-abbrev pub SameTerm : Renaming → TermIndex → TermIndex → Type 0
-SameTerm r old new = lookup r.old_terms old ≡ lookup r.new_terms new
-
-pub data SameOperand (r : Renaming) : Operand → Operand → Type 0 where
-  same_copy : {x y : Local} → r.local x ≡ some y → SameOperand r (copy x) (copy y)
-  same_constant :
-      {s t : Ty} {bits : ℕ} → SameType r s t → SameOperand r (constant s bits) (constant t bits)
-
-abbrev pub matching : Renaming → Matching
-matching r = record { Operands = SameOperand r; Types = SameType r; Terms = SameTerm r }
-
--- The function and generic arguments that a name stands for, if that depends on no local.
-abbrev pub known_callee : Context → FunctionRef → Option Callee
-known_callee context (function id arguments) =
-    read_callee context (λ _. none) (function id arguments)
-known_callee context (method (known witness) trait index arguments) =
-    read_callee context (λ _. none) (method (known witness) trait index arguments)
-known_callee _ _ = none

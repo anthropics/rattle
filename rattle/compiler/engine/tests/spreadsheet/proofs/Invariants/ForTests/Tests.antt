@@ -10,14 +10,3 @@ use Rattle.spreadsheet.crate.given {𝓁} as goal
 abbrev pub tests-a_long_chain_needs_no_stack : goal.tests-a_long_chain_needs_no_stack-given {0}
 tests-a_long_chain_needs_no_stack = record {
   loop-cell = λ now.
-      loops.Ranged now.cell-initial (λ at. now.cell-initial ≤ now.cell-end → at ≤ now.cell-end)
-        now.cell λ cell-at. Unit;
-}
-
-abbrev pub tests-random_edits_always_finish : goal.tests-random_edits_always_finish-given {0}
-tests-random_edits_always_finish = record {
-  loop-state = λ now.
-      loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ state-at. Unit;
-}

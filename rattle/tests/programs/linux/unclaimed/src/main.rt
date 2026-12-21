@@ -33,37 +33,3 @@ fn main() -> u8 {
     }
     if unsafe { linux::close(0) } != 0 || unsafe { linux::close(0) } != -9 {
         return 7;
-    }
-    if linux::nanosleep(Some(&[0; 16]), Some(&mut [0; 16])) != 0 {
-        return 8;
-    }
-    if linux::readlink(b"none\0", &mut [0; 32], 32) >= 0 {
-        return 9;
-    }
-    if unsafe { linux::dup2(1, 9) } != 9 {
-        return 10;
-    }
-
-    // Whether descriptor 9 can be written.
-    let mut entry = [9, 0, 0, 0, 4, 0, 0, 0];
-    if linux::poll(&mut entry, 1, 0) != 1 || entry[6] != 4 {
-        return 11;
-    }
-
-    // Null pointers. Linux answers the second with EFAULT.
-    if linux::clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, Some(&[0; 16]), None) != 0 {
-        return 12;
-    }
-    if linux::nanosleep(None, None) != -14 {
-        return 13;
-    }
-    if linux::sched_getattr(0, None, 0, 0) >= 0 {
-        return 14;
-    }
-
-    // The first thread's id is the process's.
-    if linux::getpid() <= 0 || linux::getpid() != linux::gettid() || std::process::id() == 0 {
-        return 15;
-    }
-    linux::exit_group(42)
-}

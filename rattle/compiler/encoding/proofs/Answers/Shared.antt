@@ -14,18 +14,3 @@ from RattleLemmas.Proofs.Rules use common_steps, elements
 
 pub shared-impl-Encode-for-SharedText-decode-returns-in_err-bytes :
     goal.shared-impl-Encode-for-SharedText-decode-returns-in_err-bytes-goal
-unfolding text
-shared-impl-Encode-for-SharedText-decode-returns-in_err-bytes known = grind formats
-
-pub shared-impl-Encode-for-SharedText-decode-returns :
-    goal.shared-impl-Encode-for-SharedText-decode-returns-goal
-unfolding text fail return ◌>>=◌
-shared-impl-Encode-for-SharedText-decode-returns known =
-    let bytes = known.in_ok-bytes.field-0 in
-    record { agrees = grind (test_out bytes, test_in {bytes = bytes}) }
-
-pub shared-impl-SharedBytes-as_slice-returns : goal.shared-impl-SharedBytes-as_slice-returns-goal
-shared-impl-SharedBytes-as_slice-returns known = grind (usual, elements)
-
-pub shared-impl-SharedBytes-from_vec-returns : goal.shared-impl-SharedBytes-from_vec-returns-goal
-shared-impl-SharedBytes-from_vec-returns known = grind (usual, common_steps)

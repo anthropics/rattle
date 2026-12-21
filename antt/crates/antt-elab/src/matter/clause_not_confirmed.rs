@@ -20,25 +20,3 @@ pub enum Finding in ClauseNotConfirmed {
         compared: Box<ComparedAt>,
     },
 }
-}
-
-impl Worded for Finding {
-    fn word(&self, to: &mut Wording) {
-        match self {
-            Finding::MatchClauseDoesNotHoldByComputation {
-                clause, compared, ..
-            } => {
-                to.words("clause ").number(u64::from(clause.number)).words(" does not hold by computation of the function that was compiled from the clauses: its two sides are ").clause(&**compared).clause(&compared.reason);
-            }
-        }
-    }
-}
-
-impl Finding {
-    /// Of which match it is a refusal ([`super::Matter::of_a_match`]).
-    pub(super) fn of_a_match(&self) -> Option<&Of> {
-        match self {
-            Finding::MatchClauseDoesNotHoldByComputation { of, .. } => Some(of),
-        }
-    }
-}

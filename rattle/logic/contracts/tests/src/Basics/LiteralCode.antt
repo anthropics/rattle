@@ -30,34 +30,3 @@ classify_impl = record {
   trait = 0;
   generics = over 0 [ type_term (int i8) ];
   parts = [ 0 ];
-  constants = [];
-  methods = [ (1, []) ];
-}
-
--- It takes a pointer to that method from the impl's table, and calls it on -1.
-abbrev pub through_a_table : (index : ℕ) → Function
-through_a_table index =
-    generic_fn (over 0 [ impl_term 0 [] ]) [] (int u8) [ non_null, non_null, int u8 ]
-      λ table f result.
-        table ≔ table_pointer 0
-        ⨾ f ≔ function_pointer (method (from_table (copy table)) 0 index [])
-        ⨾ call result (indirect (copy f)) [ constant (int i8) 255 ]
-        ⨾ return (copy result)
-        ⨾ skip
-
---     fn main() -> u8 { 0xffff_ff07usize.truncate() }
-abbrev pub large_but_portable : Function
-large_but_portable = generic_fn (over 0 []) [] (int u8) [ int u8 ] λ result.
-    result ≔ truncating_cast usize (int u8) (constant usize 0xffffff07)
-    ⨾ return (copy result)
-    ⨾ skip
-
---     fn main() -> u8 { ((usize::MAX - 0xffff_ffff_ffff_fff7) as isize + -1) as u8 }
-abbrev pub for_64_bits : Function
-for_64_bits = generic_fn (over 0 []) [] (int u8) [ usize, isize, int u8 ] λ gap signed result.
-    gap ≔ binary (sub strict) usize (constant usize (2 ^ 64 - 1)) (constant usize (2 ^ 64 - 9))
-    ⨾ signed ≔ cast usize isize (copy gap)
-    ⨾ signed ≔ binary (add strict) isize (copy signed) (constant isize (2 ^ 64 - 1))
-    ⨾ result ≔ cast isize (int u8) (copy signed)
-    ⨾ return (copy result)
-    ⨾ skip

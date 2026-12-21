@@ -12,17 +12,3 @@ from RattleLanguage.Proofs.Options use All
 from RattleMirOptimizer.Propagate use IsOrFaults
 
 abbrev pub passes-propagate-bodies-impl-Propagator-statements :
-    goal.passes-propagate-bodies-impl-Propagator-statements-given {0}
-passes-propagate-bodies-impl-Propagator-statements = record {
-  statements = λ now.
-      Ready now.self.old now.terms.old (body_of now.body)
-      × Finishes (at now.args.self.old now.args.terms.old now.args.out.old) (body_of now.args.body)
-          (at now.self.old now.terms.old now.out.old) (body_of now.body);
-}
-
-abbrev pub passes-propagate-bodies-end_like : goal.passes-propagate-bodies-end_like-given {0}
-passes-propagate-bodies-end_like = record {
-  arms = λ now.
-      All (IsOrFaults (body_of now.first.now)) (arm_bodies now.others)
-      → All (IsOrFaults (body_of now.first.now)) (arm_bodies now.args.others);
-}

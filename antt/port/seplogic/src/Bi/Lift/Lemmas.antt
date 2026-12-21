@@ -12,16 +12,3 @@ mod _ {ℓ} {N M : Type ℓ} (𝓤ᴺ : Ura N) (𝓤ᴹ : Ura M) where
   open 𝓤ᴺ use op as ◌·ᴺ◌, one as εᴺ
   open 𝓤ᴹ use op as ◌·ᴹ◌, one as εᴹ
 
-  infixl 70 ◌·ᴺ◌ ◌·ᴹ◌
-  abbrev SPropᴺ' : Type _
-  SPropᴺ' = SepProp N ◌·ᴺ◌
-
-  abbrev SPropᴹ' : Type _
-  SPropᴹ' = SepProp M ◌·ᴹ◌
-
-  mod _ (ι : UEmb N M ◌·ᴺ◌ εᴺ ◌·ᴹ◌ εᴹ) where
-    abbrev liftˡ : SPropᴺ' → SPropᴹ'
-    liftˡ P = SepProp.lift {ℓ, ℓ} 𝓤ᴺ 𝓤ᴹ ι P
-
-    abbrev pub Storableˡ : SPropᴹ' → Type (ℓ + 1)
-    Storableˡ Q = liftˡ (SepProp.pull 𝓤ᴺ 𝓤ᴹ ι Q) ≡ Q

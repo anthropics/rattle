@@ -16,21 +16,3 @@ rattle_library(
         "//compiler/limits",
         "//compiler/syntax",
         "//compiler/syntax/expand:expansion",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "expansion_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":expansion_tests.tests",
-)
-
-rattle_test(
-    name = "expansion_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":expansion_tests",
-    proved = False,
-)

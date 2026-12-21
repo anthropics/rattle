@@ -27,32 +27,3 @@ fn check(tag: &str, text: &str) -> String {
     printed.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// In a mismatch, beside a type that is open or not, and where an instance argument is not filled.
-#[test]
-fn the_text_is_quoted_whole() {
-    let why = format!(
-        "Why \"{}.\" ℕ",
-        "no sum of the hypotheses gives it ".repeat(8)
-    );
-    let out = check(
-        "whole",
-        &format!(
-            "abbrev Passes : ℕ → Type 0\nPasses zero = Unit {{0}}\nPasses (suc n) = {why}\n\nby : (n : ℕ) → ⦃t : Passes n⦄ → ℕ\nby n = 0\n\n\
-             open_level : Passes 1\nopen_level = tt\n\nclosed : Unit {{0}} → Passes 1\nclosed u = u\n\nlooked_up : ℕ\nlooked_up = by 1\n"
-        ),
-    );
-    assert_eq!(out.matches(&format!("`{why}`")).count(), 3, "{out}");
-}
-
-/// Two sides that share a text are still told by the place where they differ.
-#[test]
-fn a_shared_text_does_not_hide_the_place() {
-    let long = ["ℕ"; 30].join(" × ");
-    let out = check(
-        "shared",
-        &format!(
-            "abbrev At : ℕ → Type 0\nAt zero = Why \"tag\" ℕ\nAt (suc n) = Why \"tag\" ({long})\n\nt : At 0 → At 1\nt x = x\n"
-        ),
-    );
-    assert!(out.contains("differ only where one has"), "{out}");
-}

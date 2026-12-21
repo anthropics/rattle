@@ -18,23 +18,3 @@ from RattleTriples.State.Blocks {𝓁} use halves
 from std.Bool use false
 from std.Path use ◌≡◌
 
-mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
-  abbrev pub slot : ThreadId → Stake → Assertion
-  slot t vacant = enrolled t
-  slot t (held p) = running p
-  slot t released = leaving t
-
-  abbrev pub slots_below : ℕ → (ThreadId → Stake) → Assertion
-  slots_below n stakes = each_below n (λ t. slot t (stakes t)) ∗ supply M.receipts tt n
-
-  abbrev pub all_slots : (ThreadId → Stake) → Assertion
-  all_slots stakes =
-      exists λ (z : (n : ℕ) × ((t : ThreadId) → n ≤ t → vacant ≡ stakes t)). slots_below z.0 stakes
-
-  abbrev pub gate : Assertion
-  gate =
-      given (M.retires_main ≡ false) (variable M.closing 0 whole false)
-      or (all_joined ∗ running whole)
-
-  unfoldable pub roll : Assertion
-  roll = (exists λ stakes. halves M.stakes stakes ∗ all_slots stakes) ∗ gate

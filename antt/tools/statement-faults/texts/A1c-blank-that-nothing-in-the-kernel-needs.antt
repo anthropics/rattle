@@ -8,13 +8,3 @@ abbrev K : ℕ → Type 0
 K n = ℕ
 abbrev idK : (n : ℕ) → K n → ℕ
 idK n x = n
-abbrev kk : K (suc zero)
-kk = zero
-abbrev h : ℕ
-h = idK _ kk
-
-reads-true : Eq ℕ (h) (suc zero)
-reads-true = rfl
-
-reads-false : Eq ℕ (h) zero
-reads-false = rfl

@@ -34,39 +34,3 @@ struct Shadow {}
 static Shadow: u8;
 
 #[uses(KEY, Shadow)]
-struct Both;
-
-#[uses(COUNT)]
-struct Twice {}
-
-#[thread_local]
-static Twice: u8;
-
-#[uses(Twice)]
-struct BadName;
-
-mod KEY {
-    #[uses(super::COUNT)]
-    pub struct Tag;
-}
-
-const HOLDER: Key<Counter> = Key(Counter);
-
-#[uses(HOLDER)]
-struct BadArgument;
-
-mod left {
-    #[thread_local]
-    pub static Either: u8;
-}
-
-mod right {
-    #[thread_local]
-    pub static Either: u8;
-}
-
-use left::*;
-use right::*;
-
-#[uses(Either)]
-struct BadGlob;

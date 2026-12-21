@@ -18,23 +18,3 @@ pub record RawMap (K V : Type 0) : Type 0 where
   pub entries : List (K × V)
   pub len : ℕ
   -- How many entries precede the gap that a `Position` stands for.
-  pub rank : ℕ → ℕ
-  -- How many entries each node has.
-  pub shape : Shape
-
-mod _ {K V : Type 0} where
-  pub record IsValid (cmp : K → K → Ordering) (map : RawMap K V) : Type 0 where
-    pub ascends : Ascends cmp map.entries
-    pub counts : map.len ≡ length map.entries
-
-  -- A position names the entry at this index.
-  abbrev pub IsAt : RawMap K V → (position index : ℕ) → Type 0
-  IsAt map = places.IsAt 10 map.shape
-
-  abbrev pub index_at : RawMap K V → (position : ℕ) → ℕ
-  index_at map = places.index_at map.shape
-
-  -- How many entries precede a range's end.
-  unfoldable pub place : RawMap K V → (position : ℕ) → ℕ
-  place map position =
-      let count = length map.entries in cond (leb last position) count (min (place_in map.shape 57 position) count)

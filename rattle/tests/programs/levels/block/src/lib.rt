@@ -7,11 +7,3 @@ pub fn keep<level l>(flag: bool) -> bool
 where
     l >= 1,
     logic l
-    ensures { (P : Bool → Type 0) → P flag → P result }
-{
-    let mut kept = false;
-    'copy: {
-        kept = flag;
-    }
-    kept
-}

@@ -26,30 +26,3 @@ def Prog.readsFirst {α : Type} (la : Bits 64) (guessed : Bool) : Prog α → Op
   | .ask (.any _) k => readsFirst la guessed (k 0)
   | .ask (.choice _) k => readsFirst la guessed (k false)
   | .ask (.fence _) k | .ask (.persist _) k => readsFirst la guessed (k ())
-  | .ret _ => if guessed then none else some false
-  | _ => none
-
-/-- An exit for the fault reports the length of the instruction. -/
-def Exception.tellsLength : Exception → Bool
-  | .divideError | .boundRange | .invalidTss _ | .segmentNotPresent _ | .stackFault _
-  | .generalProtection _ | .pageFault _ _ _ | .x87Error | .alignmentCheck _ | .simdError => true
-  | _ => false
-
-/-- The same program, which says where the instruction ends before such faults, and before a nested
-fault what `whole` does at the address. -/
-def Prog.notingReads {α : Type} (whole : Prog α) (next : Bits 64) : Prog α → Prog α
-  | .ask q k => .ask q fun a => notingReads whole next (k a)
-  | .exit (.raise (.pageFault la acc (.nested f))) =>
-    .ask (.virt (.notify (.refused next (whole.readsFirst la false)))) fun _ =>
-      .exit (.raise (.pageFault la acc (.nested f)))
-  | .exit (.raise e) =>
-    if e.tellsLength then
-      .ask (.virt (.notify (.refused next none))) fun _ => .exit (.raise e)
-    else .exit (.raise e)
-  | t => t
-
-def Virt.notingReads (m : Sem Unit) : Sem Unit := fun c r =>
-  let prog := m c r
-  prog.notingReads r.rip prog
-
-end X86

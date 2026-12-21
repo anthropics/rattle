@@ -15,19 +15,3 @@ fn a(x: i8) -> u32 {
     }
 }
 fn b(x: (bool, Option<u8>)) -> u32 {
-    match x {
-        (true, _) => 1,
-        (_, None) => 2,
-        (false, Some(0..=199) | Some(200..=255)) => 3,
-    }
-}
-fn t() {
-    say(a(-5));
-    say(a(0));
-    say(a(7));
-    say(b((false, Some(201))));
-}
-fn main() -> u8 {
-    t();
-    0
-}

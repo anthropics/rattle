@@ -20,24 +20,3 @@ from Rattle.types.specs.Lemmas.Closure.Closed use All-found
 from Rattle.types.specs.Table use Has, HasAny, node_at
 from Rattle.types.specs.Types.ItemHeader use Header
 from Rattle.types.specs.Views use world_of
-from Rattle.types.types use
-    closed-Sort as Sort, definition-Variant as Variant, head-Head as Head,
-    item-Generics as Generics, item-ItemKind as ItemKind, item-Part as Part, table-Ty as Ty
-from RattleLemmas.Options use IfSome, IsSome, IsSomeAnd
-from RattleLemmas.Proofs.Quantifiers use All-nil
-from RattleLemmas.Proofs.Rules use elements
-from RattleLemmas.Quantifiers use All
-from RattleLemmas.Tests use IsTrue
-from native.List use get_elem?, get_elem?-eq-get_or, get_or, length
-from std.Bool use Bool
-from std.List use List
-from std.Option use Option, none as None, some as Some
-from std.Path use refl, ◌≡◌
-
--- ## Supertraits
-
-mod _ (world : World) where
-  pub supertrait_is_shown : (trait index next : ℕ)
-      → supertrait_of world trait index ≡ Some next
-      → part_shows world trait index ≡ Some next
-  supertrait_is_shown trait index next found = grind

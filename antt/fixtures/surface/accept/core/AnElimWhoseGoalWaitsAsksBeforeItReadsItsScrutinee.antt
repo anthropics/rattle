@@ -8,13 +8,3 @@
 -- that has solved something older is not dropped.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev k3 : {B C : Type 0} → ((C → C) → B) → B → C → ℕ
-k3 f b c = zero
-
-abbrev written : ℕ
-written = k3 {B = ℕ} (λ g. elim (g zero) [ zero ↦ zero | suc n ↦ n ]) zero zero
-
-abbrev older : ℕ
-older = k3 (λ g. elim (g zero) [ zero ↦ zero | suc n ↦ n ]) zero zero

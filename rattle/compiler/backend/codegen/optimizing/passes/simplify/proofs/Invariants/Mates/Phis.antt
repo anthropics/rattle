@@ -20,25 +20,3 @@ mates-phis-impl-Tables-seat_beside = record {
       loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
         λ row-at. Unit;
 }
-
-abbrev pub mates-phis-impl-Tables-seat_crossings :
-    goal.mates-phis-impl-Tables-seat_crossings-given {0}
-mates-phis-impl-Tables-seat_crossings = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
-}
-
-abbrev pub mates-phis-impl-Tables-want_inputs : goal.mates-phis-impl-Tables-want_inputs-given {0}
-mates-phis-impl-Tables-want_inputs = record {
-  loop-b = λ now. now.b ≤ now.f.now.nblocks;
-  loop-b-measure = λ now. now.b;
-}
-
-abbrev pub mates-phis-impl-Tables-want_inputs_in :
-    goal.mates-phis-impl-Tables-want_inputs_in-given {0}
-mates-phis-impl-Tables-want_inputs_in = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
-}

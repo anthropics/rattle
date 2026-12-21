@@ -34,39 +34,3 @@ fn guarded(f: &mut Func) {
     build::start(f, stops);
     let (callee, args, results) = (FnId { id: 1 }, run::EMPTY, run::EMPTY);
     build::push(
-        f,
-        Inst::Call {
-            callee,
-            args,
-            results,
-        },
-    );
-    build::end(f, stops, Term::Stuck);
-    build::start(f, done);
-    build::end(f, done, Term::Return { values: run::EMPTY });
-}
-
-fn main() {
-    if let Some(mut tables) = o3_worker::zeroed::tables() {
-        let t = &mut tables.passes;
-        guarded(t.function);
-        let effort = Effort {
-            unrolls: false,
-            vectorizes: false,
-            parts_exits: false,
-            unroll_growth: 0,
-        };
-        let outcome = simplify(
-            t.function,
-            t.middle.spare,
-            t.middle.saved,
-            t.middle.simplify,
-            t.equations,
-            effort,
-            x64_select::lane_set(),
-        );
-        assert!(matches!(outcome, Outcome::Ok));
-        let last = t.function.blocks[t.function.nblocks - 1].term;
-        println!("the last block stops: {}", matches!(last, Term::Stuck));
-    }
-}

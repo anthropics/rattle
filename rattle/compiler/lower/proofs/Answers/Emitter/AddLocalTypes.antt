@@ -30,34 +30,3 @@ emitter-add_local_types-loop-index-init known = record {
   starts = omega;
   stays = grind_qf;
   holds = search bounds;
-}
-
-pub emitter-add_local_types-loop-index-preserved :
-    goal.emitter-add_local_types-loop-index-preserved-goal
-emitter-add_local_types-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds = record {
-        count = grind usual;
-        types = λ s erased.
-            let count = ap count_of erased.0 in
-            let found =
-              rw known.from_index.ensures.value at
-                (known.local_type.ensures.value s erased (grind usual)) in
-            rw (known.push.ensures.value, map_next, index-holds.types s erased, append_assoc,
-              take_found (local_types (lang s) (typed s) s.convention) _ _ found);
-      };
-    })
-
-pub emitter-add_local_types-returns : goal.emitter-add_local_types-returns-goal
-emitter-add_local_types-returns known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    λ s erased.
-      let count = ap count_of erased.0 in
-      rw (known.append.ensures.value, map-append, index-holds.types s erased, append_assoc)
-        (ap (map ty_of known.args.types.old ++◌)
-          (scratch_comes_last s known.loop-index.index omega))

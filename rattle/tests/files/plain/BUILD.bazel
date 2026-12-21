@@ -24,29 +24,3 @@ rattle_binary(
     srcs = ["no_clauses.rt"],
     root = "no_clauses.rt",
     deps = ["//library/std"],
-)
-
-rattle_binary(
-    name = "signatures",
-    srcs = ["signatures.rs"],
-    root = "signatures.rs",
-    deps = ["//library/std"],
-)
-
-_ALL = [
-    "fields",
-    "in_dialect",
-    "no_clauses",
-    "signatures",
-]
-
-sh_test(
-    name = "run_test",
-    size = "small",
-    srcs = ["run.sh"],
-    args = ["$(rootpath %s)" % it for it in _ALL],
-    data = _ALL,
-    tags = [
-        "runs_program",
-    ],
-)

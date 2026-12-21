@@ -13,17 +13,3 @@ data T : Type 0 where
 data T' : Type 0 where
   b' : T'
   l' : (i : 𝕀) → T' [i = 0 ↦ b' | i = 1 ↦ b']
-  s' : (i j k : 𝕀) → T'
-         [i = 0 ↦ hcom 0 1 T'
-                    [ j = 0 ↦ z. b'
-                    | j = 1 ↦ z. l' z
-                    | k = 0 ↦ z. hcom 0 z T' [j = 0 ↦ z. b' | j = 1 ↦ z. l' z] b' ]
-                    b']
-
-row : (j k : 𝕀) → Path T' (s' 0 j k)
-  (hcom 0 1 T'
-    [ j = 0 ↦ z. b'
-    | j = 1 ↦ z. l' z
-    | k = 0 ↦ z. hcom 0 z T' [j = 0 ↦ z. b' | j = 1 ↦ z. l' z] b' ]
-    b')
-row = λ (j k : 𝕀). ⟨_⟩ s' 0 j k

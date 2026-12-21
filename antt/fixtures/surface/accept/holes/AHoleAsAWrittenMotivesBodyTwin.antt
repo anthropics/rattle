@@ -8,12 +8,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-abbrev flat : ℕ → ℕ
-flat x = ?
-
-abbrev nested : ℕ → ℕ
-nested x = elim x as (λ _. ℕ) [ zero ↦ zero | suc zero ↦ zero | suc (suc n) ↦ ? ]
-
-abbrev «use» : ℕ
-«use» = suc (flat zero)

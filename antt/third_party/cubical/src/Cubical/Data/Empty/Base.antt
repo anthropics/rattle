@@ -11,16 +11,3 @@ pub data ⊥ : Type 0 where
 
 -- @generated ⊥*
 abbrev pub ⊥* {ℓ} : Type ℓ
-⊥* = Lift ⊥
-
--- @generated rec*
-unfoldable pub rec* {ℓ ℓ'} : {A : Type ℓ} (x : ⊥* {ℓ'}) → A
-rec* {A = A} x = elim x.lower [ ]
-
--- @generated rec
-unfoldable pub rec {ℓ} : {A : Type ℓ} (x : ⊥) → A
-rec {A = A} x = elim x [ ]
-
--- @generated elim'
-unfoldable pub elim' {ℓ} : (A : ⊥ → Type ℓ) (x : ⊥) → A x
-elim' A x = elim x [ ]

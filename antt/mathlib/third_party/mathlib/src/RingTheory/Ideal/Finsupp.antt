@@ -19,24 +19,3 @@ from mathlib.Prelude.Algebra use
     Submodule-complete_lattice
 from mathlib.Prelude.Base use Coded, ap, fun_ext, sym, ◌•◌, ◌∙◌, ◌≡◌
 from mathlib.Prelude.Basic use
-    CompleteLattice-to_conditionally_complete_lattice,
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_sup_set, Finsupp-coded, i_sup
-pub mod Finsupp where
-  pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use lsingle
-  pub from mathlib.LinearAlgebra.Finsupp.Pi.Finsupp use submodule, submodule-eq-i_sup
-mod Submodule where
-  pub from mathlib.Algebra.Algebra.Operations.Submodule use smul-i_sup
-  pub from mathlib.RingTheory.Ideal.Operations.Submodule use map-smul''
-
-pub mod Finsupp where
-  pub submodule-smul {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type κ} ⦃cM : Coded M⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (ι : Type μ) ⦃cι : Coded ι⦄ (p : ι → Submodule R M)
-      (I : Ideal R)
-      → submodule (λ i. I • p i) ≡ I • submodule p
-  submodule-smul R ι p I =
-      rw (submodule-eq-i_sup, submodule-eq-i_sup)
-        (ap i_sup (fun_ext λ i. Submodule.map-smul'' I (p i) (lsingle i))
-          ∙ sym Submodule.smul-i_sup)

@@ -18,22 +18,3 @@ emit-layouts-add_fields = record {
 }
 
 abbrev pub emit-layouts-impl-Emitter-declare_copied :
-    emit-layouts-impl-Emitter-declare_copied-given {0}
-emit-layouts-impl-Emitter-declare_copied = record {
-  loop-held = λ now.
-      Continues now.self-initial.old now.self.old
-      × Extends now.cx-initial.old.types now.cx.old.types
-      × HasTys now.cx.old.types now.held;
-}
-
-abbrev pub emit-layouts-impl-Emitter-declare_layouts :
-    emit-layouts-impl-Emitter-declare_layouts-given {0}
-emit-layouts-impl-Emitter-declare_layouts = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Continues now.self-initial.old now.self.old
-          × Extends now.cx-initial.old.types now.cx.old.types
-          × HasTys now.cx.old.types now.held;
-}

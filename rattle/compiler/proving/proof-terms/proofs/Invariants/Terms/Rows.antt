@@ -14,19 +14,3 @@ abbrev pub terms-rows-impl-Table-T-add_new :
     (generics : _) → terms-rows-impl-Table-T-add_new-given {0} generics
 terms-rows-impl-Table-T-add_new generics = record {
   loop-self = λ now. now.position < length now.self.now.places;
-}
-
-abbrev pub terms-rows-impl-Table-T-place_of :
-    (generics : _) → terms-rows-impl-Table-T-place_of-given {0} generics
-terms-rows-impl-Table-T-place_of generics = record {
-  loop-self = λ now. now.position < length now.self.now.places;
-}
-
-abbrev pub terms-rows-impl-Table-T-with_twice :
-    (generics : _) → terms-rows-impl-Table-T-with_twice-given {0} generics
-terms-rows-impl-Table-T-with_twice generics = record {
-  loop-places = λ now.
-      loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ places-at. 0 < length now.places;
-}

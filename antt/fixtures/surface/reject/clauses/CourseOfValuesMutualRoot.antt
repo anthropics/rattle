@@ -11,16 +11,3 @@ data ℕ : Type 0 where
 mutual
   data E : Type 0 where
     ez : E
-    es : O → E
-  data O : Type 0 where
-    os : E → O
-  data S : Type 0 where
-    base : S
-    loop : (i : 𝕀) → S [ i = 0 ↦ base | i = 1 ↦ base ]
-
-abbrev mutual
-  cntE : E → ℕ
-  cntE ez = zero
-  cntE (es (os e)) = suc (cntE e)
-  cntO : O → ℕ
-  cntO (os e) = cntE e

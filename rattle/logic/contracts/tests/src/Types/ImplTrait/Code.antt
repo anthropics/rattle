@@ -33,37 +33,3 @@ reading_for self = record {
   generics = over 0 [ self ];
   parts = [ 0 ];
   constants = [];
-  methods = [ (read_id, []) ];
-}
-
--- Its terms are the real type and the real impl.
-abbrev pub client_main : List Term → Function
-client_main terms = generic_fn (over 0 terms) [] (int u8) [ generic 0, int u8 ] λ reading n.
-    call reading (function seven_id []) []
-    ⨾ call n (method (known 1) reading_trait 0 []) [ copy reading ]
-    ⨾ return (copy n)
-    ⨾ skip
-
--- ---- The hidden type is `u8`.
-
-abbrev pub byte_seven : Function
-byte_seven = fn [] (int u8) [] (return (constant (int u8) 7) ⨾ skip)
-
-abbrev pub byte_read : Function
-byte_read = fn [ int u8 ] (int u8) [] λ self. return (copy self) ⨾ skip
-
--- ---- The hidden type is `struct Sum(u8, u8)`.
-
-abbrev pub sum_seven : Function
-sum_seven = fn [] (named sum_type) [ named sum_type ] λ sum.
-    sum ≔ construct (named sum_type) 0 [ constant (int u8) 3, constant (int u8) 4 ]
-    ⨾ return (copy sum)
-    ⨾ skip
-
-abbrev pub sum_read : Function
-sum_read = fn [ named sum_type ] (int u8) [ int u8, int u8 ] λ self a b.
-    a ≔ extract (copy self) 0 0
-    ⨾ b ≔ extract (copy self) 0 1
-    ⨾ a ≔ binary (add strict) (int u8) (copy a) (copy b)
-    ⨾ return (copy a)
-    ⨾ skip

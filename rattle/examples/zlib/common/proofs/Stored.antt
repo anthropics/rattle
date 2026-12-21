@@ -15,19 +15,3 @@ stored-returns-then-len-lt4 known =
 
 pub stored-returns-then-len-len : needs.stored-returns-then-len-len-goal
 stored-returns-then-len-len known =
-    refused _ known.requires.reads known.byte-at.ensures.value known.load16.ensures.value.value
-      known.load16-2.ensures.value.value known.load16.range known.load16-2.range (grind lengths)
-
-pub stored-returns-then-len-len-2 : needs.stored-returns-then-len-len-2-goal
-stored-returns-then-len-len-2 known p is = grind (lengths,
-    accepted (take known.args.end known.args.window.old) known.requires.reads
-      known.byte-at.ensures.value known.load16.ensures.value.value
-      known.load16-2.ensures.value.value known.load16.range known.load16-2.range
-      (Bytes_of _ known.ranges.input-items) omega omega)
-
-pub stored-returns : needs.stored-returns-goal
-stored-returns known = (unloaded _ _ omega, omega,
-    accepted _ known.requires.reads known.byte-at.ensures.value known.load16.ensures.value.value
-        known.load16-2.ensures.value.value known.load16.range known.load16-2.range
-        (Bytes_of _ known.ranges.input-items) omega omega
-      ∙ grind (take-paste, lengths))

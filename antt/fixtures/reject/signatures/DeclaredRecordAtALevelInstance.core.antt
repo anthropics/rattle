@@ -6,10 +6,3 @@
 -- Accepted at Box {5}: `good` in accept/signatures/DeclaredRecordAtALevelInstanceTwin.core.antt.
 
 record Box {u} : Type (u + 1) where
-  unbox : Type u
-
-viaBox {u} : Type (u + 1)
-viaBox = Box {u}
-
-bad {w} : viaBox {5} → Box {w}
-bad = λ b. b

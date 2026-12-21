@@ -27,31 +27,3 @@ mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Code
   pub le-i_inf-add : ⦃addα : Add α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ (u v : ι → α)
       → ⨅ u + ⨅ v ≤ ⨅ λ (i : ι). u i + v i
   le-i_inf-add u v = le-i_inf λ i. add-le-add (i_inf-le u i) (i_inf-le v i)
-
-  pub le-i_inf-mul : ⦃mulα : Mul α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ (u v : ι → α)
-      → ⨅ u * ⨅ v ≤ ⨅ λ (i : ι). u i * v i
-  le-i_inf-mul u v = le-i_inf λ i. mul-le-mul' (i_inf-le u i) (i_inf-le v i)
-
-mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : ι → Type ℓ₃}
-    ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃lα : CompleteLattice α⦄ where
-  pub i_sup₂-mul-le :
-      ⦃mulα : Mul α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ (u v : (i : ι) → κ i → α)
-      → ⨆ (λ (i : ι). ⨆ λ (j : κ i). u i j * v i j) ≤ ⨆ (λ (i : ι). ⨆ (u i)) * ⨆ λ (i : ι). ⨆ (v i)
-  i_sup₂-mul-le u v =
-      le_trans (i_sup_mono λ i. i_sup-mul-le (u i) (v i)) (i_sup-mul-le (λ i. ⨆ (u i)) λ i. ⨆ (v i))
-
-  pub i_sup₂-add-le :
-      ⦃addα : Add α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ (u v : (i : ι) → κ i → α)
-      → ⨆ (λ (i : ι). ⨆ λ (j : κ i). u i j + v i j) ≤ ⨆ (λ (i : ι). ⨆ (u i)) + ⨆ λ (i : ι). ⨆ (v i)
-  i_sup₂-add-le u v =
-      le_trans (i_sup_mono λ i. i_sup-add-le (u i) (v i)) (i_sup-add-le (λ i. ⨆ (u i)) λ i. ⨆ (v i))
-
-  pub le-i_inf₂-mul :
-      ⦃mulα : Mul α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ (u v : (i : ι) → κ i → α)
-      → ⨅ (λ (i : ι). ⨅ (u i)) * ⨅ (λ (i : ι). ⨅ (v i)) ≤ ⨅ λ (i : ι). ⨅ λ (j : κ i). u i j * v i j
-  le-i_inf₂-mul u v = le-i_inf₂ λ i j. mul-le-mul' (i_inf₂-le i j) (i_inf₂-le i j)
-
-  pub le-i_inf₂-add :
-      ⦃addα : Add α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ (u v : (i : ι) → κ i → α)
-      → ⨅ (λ (i : ι). ⨅ (u i)) + ⨅ (λ (i : ι). ⨅ (v i)) ≤ ⨅ λ (i : ι). ⨅ λ (j : κ i). u i j + v i j
-  le-i_inf₂-add u v = le-i_inf₂ λ i j. add-le-add (i_inf₂-le i j) (i_inf₂-le i j)

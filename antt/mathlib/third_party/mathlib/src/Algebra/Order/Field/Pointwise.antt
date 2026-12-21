@@ -31,35 +31,3 @@ mod Units where
   unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
 
 pub mod LinearOrderedField {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃oK : LinearOrder K⦄
-    ⦃sorK : IsStrictOrderedRing K⦄ {a : K} where
-  pub smul-Ioo : {b r : K} (hr : 𝟘 < r) → r • Set.Ioo a b ≡ Set.Ioo (r * a) (r * b)
-  unfolding DFunLike.coe Equiv.mul_left₀ OrderIso.mul_left₀ Units.mk0 Units.mul_left
-  smul-Ioo {b} {r} hr = OrderIso.image-Ioo (OrderIso.mul_left₀ r hr) a b
-
-  pub smul-Icc : {b r : K} (hr : 𝟘 < r) → r • Set.Icc a b ≡ Set.Icc (r * a) (r * b)
-  unfolding DFunLike.coe Equiv.mul_left₀ OrderIso.mul_left₀ Units.mk0 Units.mul_left
-  smul-Icc {b} {r} hr = OrderIso.image-Icc (OrderIso.mul_left₀ r hr) a b
-
-  pub smul-Ico : {b r : K} (hr : 𝟘 < r) → r • Set.Ico a b ≡ Set.Ico (r * a) (r * b)
-  unfolding DFunLike.coe Equiv.mul_left₀ OrderIso.mul_left₀ Units.mk0 Units.mul_left
-  smul-Ico {b} {r} hr = OrderIso.image-Ico (OrderIso.mul_left₀ r hr) a b
-
-  pub smul-Ioc : {b r : K} (hr : 𝟘 < r) → r • Set.Ioc a b ≡ Set.Ioc (r * a) (r * b)
-  unfolding DFunLike.coe Equiv.mul_left₀ OrderIso.mul_left₀ Units.mk0 Units.mul_left
-  smul-Ioc {b} {r} hr = OrderIso.image-Ioc (OrderIso.mul_left₀ r hr) a b
-
-  pub smul-Ioi : {r : K} (hr : 𝟘 < r) → r • Set.Ioi a ≡ Set.Ioi (r * a)
-  unfolding DFunLike.coe Equiv.mul_left₀ OrderIso.mul_left₀ Units.mk0 Units.mul_left
-  smul-Ioi {r} hr = OrderIso.image-Ioi (OrderIso.mul_left₀ r hr) a
-
-  pub smul-Iio : {r : K} (hr : 𝟘 < r) → r • Set.Iio a ≡ Set.Iio (r * a)
-  unfolding DFunLike.coe Equiv.mul_left₀ OrderIso.mul_left₀ Units.mk0 Units.mul_left
-  smul-Iio {r} hr = OrderIso.image-Iio (OrderIso.mul_left₀ r hr) a
-
-  pub smul-Ici : {r : K} (hr : 𝟘 < r) → r • Set.Ici a ≡ Set.Ici (r * a)
-  unfolding DFunLike.coe Equiv.mul_left₀ OrderIso.mul_left₀ Units.mk0 Units.mul_left
-  smul-Ici {r} hr = OrderIso.image-Ici (OrderIso.mul_left₀ r hr) a
-
-  pub smul-Iic : {r : K} (hr : 𝟘 < r) → r • Set.Iic a ≡ Set.Iic (r * a)
-  unfolding DFunLike.coe Equiv.mul_left₀ OrderIso.mul_left₀ Units.mk0 Units.mul_left
-  smul-Iic {r} hr = OrderIso.image-Iic (OrderIso.mul_left₀ r hr) a

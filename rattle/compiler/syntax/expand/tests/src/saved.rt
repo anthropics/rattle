@@ -22,26 +22,3 @@ fn check(writers: &Writers) {
 fn saved_macros_ask_and_write_through_each_other() {
     let all = [
         ("via", saved("{ () => { $crate::here!() }; }")),
-        ("here", saved("{ () => { line!() }; }")),
-        ("plain", saved("{ ($here:expr) => { $here }; }")),
-        ("through", saved("{ () => { maker! {} }; }")),
-        ("maker", saved("{ () => { fn made() {} }; }")),
-    ];
-
-    let (mut added, mut pairs) = (Writers::new(), Vec::new());
-    for (name, rules) in &all {
-        added.add(name, rules);
-        pairs.push((*name, rules));
-    }
-    check(&added);
-    check(&Writers::to_share(&pairs, &[]));
-}
-
-#[test]
-fn a_shared_macro_asks_through_a_later_one() {
-    let via = saved("{ () => { here!() }; }");
-    let mut writers = Writers::to_share(&[("via", &via)], &[]);
-    assert!(!writers.may_ask(Input::source("{ via!() }")));
-    writers.add("here", &saved("{ () => { line!() }; }"));
-    assert!(writers.may_ask(Input::source("{ via!() }")));
-}

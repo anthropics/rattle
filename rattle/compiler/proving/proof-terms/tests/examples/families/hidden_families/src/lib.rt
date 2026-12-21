@@ -18,22 +18,3 @@ impl Size for One {
 
 pub trait Family {
     type Of<X>: Size;
-
-    fn make<X>() -> Self::Of<X>;
-}
-
-impl Family for u8 {
-    type Of<X> = One;
-
-    fn make<X>() -> One {
-        One
-    }
-}
-
-fn hide<F: Family>() -> impl Size {
-    F::make::<u8>()
-}
-
-pub fn size() -> u8 {
-    hide::<u8>().size()
-}

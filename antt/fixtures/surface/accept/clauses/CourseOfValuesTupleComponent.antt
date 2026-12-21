@@ -5,9 +5,3 @@
 -- through `ℕ.Below` (matches §8.1; §11.1, the places `.k`; §11.4).
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev tp : ℕ × ℕ → ℕ
-tp (zero , k) = k
-tp (suc zero , k) = k
-tp (suc (suc n) , k) = tp (n , suc k)

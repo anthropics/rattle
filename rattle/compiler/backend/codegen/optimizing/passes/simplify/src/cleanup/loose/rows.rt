@@ -24,28 +24,3 @@ pub fn line(f: &Func, row: usize) -> Inst
 
 pub fn set_line(f: &mut Func, row: usize, line: Inst)
     requires { Sized f.old × (row < length f.old.insts) }
-    ensures { (f.new ≡ with_row f.old row line) × Sized f.new }
-{
-    f.insts[row] = line;
-}
-
-pub fn end(f: &Func, b: usize) -> Term
-    requires { Good f.now × (b < f.now.nblocks) }
-    ensures { (result ≡ (block_row f.now b).term) × Below REGS (end_regs (end_of f.now result)) }
-{
-    f.blocks[b].term
-}
-
-pub fn list_line(f: &Func, line: Inst, list: &mut Regs)
-    requires { Sized f.now × InstFits f.now line × Room list.old }
-    ensures { Fills list.new (line_reads (line_of f.now line)) }
-{
-    reads(f, &line, list);
-}
-
-pub fn list_end(f: &Func, b: usize, list: &mut Regs)
-    requires { Good f.now × (b < f.now.nblocks) × Room list.old }
-    ensures { Fills list.new (end_regs (end_of f.now (block_row f.now b).term)) }
-{
-    term_reads(f, &f.blocks[b].term, list);
-}

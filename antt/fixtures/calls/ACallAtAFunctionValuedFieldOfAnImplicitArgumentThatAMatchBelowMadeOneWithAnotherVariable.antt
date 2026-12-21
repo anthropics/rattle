@@ -14,18 +14,3 @@ data Eq (A : Type 0) (a : A) : A → Type 0 where
 
 data T : Type 0 where
   lf : T
-  nd : (ℕ → T) → T
-
-data D : T → Type 0 where
-  dz : D lf
-  dn : {g : ℕ → T} → ((k : ℕ) → D (g k)) → D (nd g)
-
-abbrev dsize4 : {t : T} → D t → ℕ
-dsize4 {t = lf} dz = zero
-dsize4 {t = nd g} (dn d) = suc (dsize4 {t = g zero} (d zero))
-
-abbrev dtwo : D (nd (λ k. nd (λ j. lf)))
-dtwo = dn (λ k. dn (λ j. dz))
-
-chk4 : Eq ℕ (dsize4 dtwo) (suc (suc zero))
-chk4 = rfl

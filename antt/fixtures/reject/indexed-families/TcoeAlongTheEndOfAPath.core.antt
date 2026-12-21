@@ -6,10 +6,3 @@
 
 data ℕ : Type 0 where
   zero : ℕ
-  suc  : ℕ → ℕ
-
-data D : ℕ → Type 0 where
-  pt : (n : ℕ) → D n
-
-f : (p : Path (ℕ → Type 0) D D) → D zero → D zero
-f = λ p x. tcoe 0 1 (z. p @ 0) ⟨zero⟩ x

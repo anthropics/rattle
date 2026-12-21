@@ -20,25 +20,3 @@ data Vec (A : Type 0) : ℕ → Type 0 where
 -- `idw c x` is `x`, whatever `c` is, but does not compute until `c` is known
 abbrev idw : ℕ → ℕ → ℕ
 idw zero x = x
-idw (suc c) x = x
-
-abbrev vinc : {n : ℕ} → Vec ℕ n → Vec ℕ n
-vinc nil = nil
-vinc (cons x v) = cons (suc x) (vinc v)
-
--- `vsw c v` is `vinc v` once `c` is `zero`
-abbrev vsw : {n : ℕ} → ℕ → Vec ℕ n → Vec ℕ n
-vsw zero v = vinc v
-vsw (suc c) v = v
-
--- `dd` ignores the parameter `w`: any `w` fits
-data D2 (A : Type 0) (w : A) : ℕ → Type 0 where
-  dd : (k : ℕ) → D2 A w k
-
-abbrev f : (k : ℕ) → (y : ℕ) → (w : Vec ℕ y) → D2 (Vec ℕ y) w (suc y) → ℕ → ℕ
-f zero y w (dd _) m = y
-f (suc k) y w (dd _) zero = f k y w (dd _) zero
-f (suc k) y w (dd _) (suc m) = let c : ℕ = _ in let h : ℕ = f (suc k) (idw c y) (vsw c w) (dd _) m in let e : Id ℕ c zero = refl in h
-
-abbrev chk : Eq (f (suc zero) (suc zero) (cons zero nil) (dd (suc (suc zero))) (suc zero)) (suc zero)
-chk = rfl _

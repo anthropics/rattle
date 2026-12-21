@@ -17,22 +17,3 @@ from mathlib.Data.Set.Defs use Set-coded
 from mathlib.Prelude.Base use Add, Coded, Mul, Σ_coded, ◌≡◌
 pub mod AddSubsemigroup where
   unfoldable pub from mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup use prod
-  unfoldable pub from mathlib.GroupTheory.Subsemigroup.Center.AddSubsemigroup use center
-pub mod Subsemigroup where
-  unfoldable pub from mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup use prod
-  unfoldable pub from mathlib.GroupTheory.Subsemigroup.Center.Subsemigroup use center
-
-pub mod Subsemigroup where
-  pub center-prod {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄
-      → center (M × N) ≡ prod (center M) (center N)
-  unfolding SetLike.coe center prod
-  center-prod {M} {N} = Injective.unfold SetLike.coe-Injective _ _ (Set.center-prod {M = M} {N = N})
-
-pub mod AddSubsemigroup where
-  pub center-sum {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃addM : Add M⦄ ⦃addN : Add N⦄
-      → center (M × N) ≡ prod (center M) (center N)
-  unfolding center prod SetLike.coe
-  center-sum {M} {N} =
-      Injective.unfold SetLike.coe-Injective _ _ (Set.add_center-prod {M = M} {N = N})

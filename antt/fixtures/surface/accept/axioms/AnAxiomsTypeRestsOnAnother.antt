@@ -10,14 +10,3 @@
 -- equation of `f`. What uses `f-zero` rests on both. `by-its-type` names `f` in its type alone.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-axiom f : ℕ → ℕ
-
-axiom f-zero : Id ℕ (f zero) zero
-
-abbrev uses : Id ℕ (f zero) zero
-uses = f-zero
-
-abbrev by-its-type : Id ℕ (f zero) (f zero) → ℕ
-by-its-type p = zero

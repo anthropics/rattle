@@ -9,14 +9,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev k2 : {A B : Type 0} → A → B → (A → ℕ) → ℕ
-k2 a b f = f a
-
-abbrev useF : {C : Type 0} → ((ℕ × ℕ) → C) → ℕ
-useF g = zero
-
-abbrev ok : ℕ
-ok = k2 {B = ℕ × ℕ} (λ r. (r.0, zero)) (zero, zero) (useF {C = ℕ × ℕ})
-
-abbrev t : ℕ
-t = k2 (λ r. (r.0, zero)) (zero, zero) useF

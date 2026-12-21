@@ -28,33 +28,3 @@ FinS (loop i) n = Fin n
 data B2 : Type 0 where
   tt ff : B2
 data DD : B2 → Type 0 where
-  df2 : ℕ → DD ff
-  dl2 : (n : ℕ) (i : 𝕀) → DD ff [ i = 0 ↦ df2 n | i = 1 ↦ df2 n ]
-
-abbrev p1 : DD ff → ℕ
-p1 (df2 n) = suc n
-p1 (dl2 n i) = {! suc n !}
-
-abbrev p2 : DD ff → ℕ
-p2 (df2 n) = suc n
-p2 (dl2 n i) = {! n !}
-
-abbrev e1 : (s : S¹) → (m : ℕ) → FinS s m → ℕ
-e1 base zero x = elim x [ ]
-e1 base (suc m) fz = zero
-e1 base (suc m) (fs y) = zero
-e1 (loop j) zero x = elim x [ ]
-e1 (loop j) (suc m) fz = {! suc zero !}
-e1 (loop j) (suc m) (fs y) = zero
-
-abbrev g : S¹ → ℕ
-g base = zero
-g (loop i) = {! suc zero !}
-
-abbrev g' : S¹ → ℕ
-g' base = zero
-g' (loop i) = {! zero !}
-
-abbrev u : S¹ → ℕ
-u base = suc zero
-u (loop i) = suc {! zero !}

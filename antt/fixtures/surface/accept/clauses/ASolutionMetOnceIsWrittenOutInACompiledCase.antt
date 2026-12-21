@@ -28,33 +28,3 @@ data IS (n : ℕ) : Type 0 where
 abbrev qr3 : S¹ → S¹ → S¹ → (n : ℕ) → IS n → Fin n → ℕ
 qr3 base base base n ib fz = zero
 qr3 base base base n ib (fs z) = suc (qr3 base base base _ ib z)
-qr3 base base base n (il k) fz = zero
-qr3 base base base n (il k) (fs z) = suc (qr3 base base base _ (il k) z)
-qr3 (loop i0) base base n ib fz = zero
-qr3 (loop i0) base base n ib (fs z) = suc (qr3 (loop i0) base base _ ib z)
-qr3 (loop i0) base base n (il k) fz = zero
-qr3 (loop i0) base base n (il k) (fs z) = suc (qr3 (loop i0) base base _ (il k) z)
-qr3 base (loop i1) base n ib fz = zero
-qr3 base (loop i1) base n ib (fs z) = suc (qr3 base (loop i1) base _ ib z)
-qr3 base (loop i1) base n (il k) fz = zero
-qr3 base (loop i1) base n (il k) (fs z) = suc (qr3 base (loop i1) base _ (il k) z)
-qr3 (loop i0) (loop i1) base n ib fz = zero
-qr3 (loop i0) (loop i1) base n ib (fs z) = suc (qr3 (loop i0) (loop i1) base _ ib z)
-qr3 (loop i0) (loop i1) base n (il k) fz = zero
-qr3 (loop i0) (loop i1) base n (il k) (fs z) = suc (qr3 (loop i0) (loop i1) base _ (il k) z)
-qr3 base base (loop i2) n ib fz = zero
-qr3 base base (loop i2) n ib (fs z) = suc (qr3 base base (loop i2) _ ib z)
-qr3 base base (loop i2) n (il k) fz = zero
-qr3 base base (loop i2) n (il k) (fs z) = suc (qr3 base base (loop i2) _ (il k) z)
-qr3 (loop i0) base (loop i2) n ib fz = zero
-qr3 (loop i0) base (loop i2) n ib (fs z) = suc (qr3 (loop i0) base (loop i2) _ ib z)
-qr3 (loop i0) base (loop i2) n (il k) fz = zero
-qr3 (loop i0) base (loop i2) n (il k) (fs z) = suc (qr3 (loop i0) base (loop i2) _ (il k) z)
-qr3 base (loop i1) (loop i2) n ib fz = zero
-qr3 base (loop i1) (loop i2) n ib (fs z) = suc (qr3 base (loop i1) (loop i2) _ ib z)
-qr3 base (loop i1) (loop i2) n (il k) fz = zero
-qr3 base (loop i1) (loop i2) n (il k) (fs {n = j} z) = suc (k2ₓ (qr3 base (loop i1) (loop i2) _ (il k) z) (let q : IS j = il k in q))
-qr3 (loop i0) (loop i1) (loop i2) n ib fz = zero
-qr3 (loop i0) (loop i1) (loop i2) n ib (fs z) = suc (qr3 (loop i0) (loop i1) (loop i2) _ ib z)
-qr3 (loop i0) (loop i1) (loop i2) n (il k) fz = zero
-qr3 (loop i0) (loop i1) (loop i2) n (il k) (fs z) = suc (qr3 (loop i0) (loop i1) (loop i2) _ (il k) z)

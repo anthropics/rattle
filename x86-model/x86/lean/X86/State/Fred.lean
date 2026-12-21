@@ -23,27 +23,3 @@ structure FredConfig where
   skippedLines : Bits 3
   /-- For external interrupts of kernel code. -/
   interruptLevel : StackLevel
-  handlerPage : Bits 52
-
-def FredConfig.toBits (c : FredConfig) : Bits 64 :=
-  c.handlerPage ++ 0#1 ++ c.interruptLevel ++ c.skippedLines ++ 0#2 ++
-    Bits.ofBool 1 c.skipsSlot ++ 0#1 ++ c.level
-
-def FredConfig.ofBits (x : Bits 64) : FredConfig :=
-  { level := x.slice 0 2, skipsSlot := x.bit 3, skippedLines := x.slice 6 3
-    interruptLevel := x.slice 9 2, handlerPage := x.slice 12 52 }
-
-structure Fred where
-  config : FredConfig
-  /-- A stack level for each of the first 32 vectors. -/
-  stklvls : Bits 64
-  rsp : Table StackLevel (Bits 64)
-  /-- For stack levels 1 to 3. Level 0 uses the one saved for privilege level 0. -/
-  (ssp1 ssp2 ssp3 : Bits 64)
-
-def Fred.initial : Fred := ⟨.ofBits 0#64, 0#64, .const 0#64, 0#64, 0#64, 0#64⟩
-
-def Fred.atLevel (f : Fred) (level : StackLevel) : Fred :=
-  { f with config.level := level }
-
-end X86

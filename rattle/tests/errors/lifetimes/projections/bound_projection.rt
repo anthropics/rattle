@@ -16,20 +16,3 @@ fn lengthen<T: for<'a> Lends<'a>>(short: &u8) -> &'static u8 {
 
 trait AlwaysLends: for<'a> Lends<'a> {}
 
-fn by_supertrait<T: AlwaysLends>(short: &u8) -> &'static u8 {
-    T::take(T::lend(short))
-}
-
-fn renamed<'x, T: for<'a> Lends<'a, Item = &'a u8>>(
-    item: <T as Lends<'x>>::Item,
-) -> <T as Lends<'static>>::Item {
-    item
-}
-
-// These are fine.
-
-fn named<T: for<'a> Lends<'a, Item = &'a u8>>(item: <T as Lends<'static>>::Item) {}
-
-fn given<T: for<'a> Lends<'a, Item = &'a u8>>(byte: &u8) -> &u8 {
-    T::take(T::lend(byte))
-}

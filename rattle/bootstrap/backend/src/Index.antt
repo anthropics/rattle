@@ -22,26 +22,3 @@ find empty _ = none
 find (node lower own value higher) id = elim (eqb own id) [
   | true ↦ some (value tt)
   | false ↦ elim (ltb id own) [ true ↦ find lower id | false ↦ find higher id ]
-]
-
-pub record Indices : Type 0 where
-  pub types : Index TypeDefinition
-  pub impls : Index Impl
-  pub functions : Index Function
-  pub statics : Index Static
-  pub thread_locals : Index ThreadLocal
-
-abbrev pub source_of : CompilationConfig → Indices → (main : FunctionId) → Source
-source_of limits it main = record {
-  declarations = record {
-    target = x86_64;
-    limits = limits;
-    types = find it.types;
-    impls = find it.impls;
-    any_trait = any_trait_id;
-    thread_locals = find it.thread_locals;
-  };
-  functions = find it.functions;
-  statics = find it.statics;
-  main = main;
-}

@@ -17,22 +17,3 @@ from RattleSep.Places.Laws {𝓁} use raw_room, room_raw
 from RattleSpecs.Proofs.SepAssertion {𝓁} use along, ◌⨾◌
 from RattleTypes.Slice.Arrays {𝓁} use IsArrayAt
 from std.Path use ap, sym, ◌∙◌
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (T : Name) {count : ℕ} {p : Pointer} where
-  pub array_rooms : IsArrayAt T count p → room (array_of (concrete_of T) count) p ⊢ rooms T p count
-  array_rooms is =
-      let (size, align) = array_size is.valid_target is.has_layout in
-      room_raw _ _
-      ⨾ along (raw_bytes p) size
-      ⨾ raw_rooms T p count (record {
-        has_layout = element_layout is.has_layout;
-        aligned = ap (λ n. p.address % n) (sym align) ∙ is.aligned;
-        not_null = is.not_null;
-        in_space = omega only (is.in_space, size);
-      })
-
-  pub rooms_array : IsArrayAt T count p → rooms T p count ⊢ room (array_of (concrete_of T) count) p
-  rooms_array is =
-      rooms_raw T p count
-      ⨾ along (raw_bytes p) (sym (array_size is.valid_target is.has_layout).0)
-      ⨾ raw_room is

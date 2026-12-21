@@ -5,9 +5,3 @@
 
 #![total]
 
-macro_rules! stores {
-    ($function:item) => { macro_rules! recalls { ($hash:tt $mark:tt) => { $hash $mark $function }; } };
-}
-
-stores! { fn by_an_earlier_call() {} }
-recalls!(#[partial]);

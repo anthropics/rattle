@@ -32,36 +32,3 @@ fcredits bound (suc count) = fcredit_below bound ⋆ fcredits bound count
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
   pub credits_split : (bound a b all : ℕ)
       → all ≡ a + b
-      → mean (fcredits bound all) ⊢ mean (fcredits bound a) ∗ mean (fcredits bound b)
-  credits_split bound zero b all e =
-      let is_b : all ≡ b = omega in along (λ n. mean (fcredits bound n)) is_b ⨾ add_emp
-  credits_split bound (suc a) b zero e = absurd omega
-  credits_split bound (suc a) b (suc all) e =
-      mono itself (credits_split bound a b all omega) ⨾ assoc' _ _ _
-
-  higher_bound :
-      (low high count : ℕ) → low ≤ high → mean (fcredits low count) ⊢ mean (fcredits high count)
-  higher_bound low high zero h = itself
-  higher_bound low high (suc count) h =
-      mono (for_each λ z. let less = z.1 in (choosing _) (z.0, omega) itself)
-        (higher_bound low high count h)
-
-  -- The bound is known once they have been drawn.
-  pub with_credits :
-      {X : Activation} {Γ : Hypotheses} {g : Assigned × Position} (count : ℕ) (out : String)
-      → ((bound : ℕ) → Proof (executing X) ((out, mean (fcredits bound count)) ∷ Γ) g)
-      → Proof (executing X) Γ g
-  with_credits {X} {g} zero out next = record {
-    it = (execution_laws X).weaken _ _ g add_emp (next 0).it;
-  }
-  with_credits {X} {g} (suc count) out next = with_credits count out λ bound. with_a_credit out λ i.
-      record {
-        it =
-            (execution_laws X).weaken _ _ g
-              (assoc' _ _ _
-                ⨾ mono
-                    (mono (choosing _ (i, omega) itself)
-                      (higher_bound bound (suc (i + bound)) count omega))
-                    itself)
-              (next (suc (i + bound))).it;
-      }

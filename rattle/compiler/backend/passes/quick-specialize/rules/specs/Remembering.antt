@@ -18,22 +18,3 @@ from std.Bool use Bool, true
 from std.Option use some
 from std.Path use ◌≡◌
 
--- A load of this type through the pointer would give the value.
-pub record Remembers (declarations : Declarations) (known : Known) (pointer : Pointer)
-    (ty : Concrete) (value : Value) : Type 0 where
-  pub layout : Layout
-  pub has_layout : layout_of declarations ty ≡ some layout
-  pub contents : ℕ → Byte
-  pub are_bytes : AreBytes contents
-  pub recalls : Recalls known.stored pointer layout.size contents
-  pub holds : value_at declarations ty pointer.address contents ≡ some value
-  pub knows : KnowsValue known value
-
--- The last store outlasts it. It may abort.
-abbrev pub spares_store : Context → Rvalue → Bool
-spares_store _ (load _) = true
-spares_store _ (address_of _) = true
-spares_store _ (variant_at _) = true
-spares_store _ (size_of _) = true
-spares_store _ (align_of _) = true
-spares_store context e = is_pure context e

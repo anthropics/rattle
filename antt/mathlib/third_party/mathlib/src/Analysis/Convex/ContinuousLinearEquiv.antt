@@ -26,30 +26,3 @@ pub mod ContinuousLinearEquiv where
   pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
       image-eq-preimage_symm, injective
   unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use symm
-
-pub mod ContinuousLinearEquiv where
-  pub StrictConvex-preimage {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-      ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄ ⦃tF : TopologicalSpace F⦄
-      {s : Set F} (e : E ≃L⟨ 𝕜 ⟩ F)
-      → StrictConvex 𝕜 (⟦ e ⟧ ⁻¹' s) ↔ StrictConvex 𝕜 s
-  unfolding symm DFunLike.coe
-  StrictConvex-preimage {s} e =
-      (λ h.
-          let g = symm e in
-          rw (← LeftInverse.preimage-preimage {f = e.inv_fun} {g = e.to_fun} (dec e.right_inv') s)
-            (StrictConvex.linear_preimage h g.to_linear_map g.continuous_to_fun' (injective g)),
-        λ h. StrictConvex.linear_preimage h e.to_linear_map e.continuous_to_fun' (injective e))
-
-  pub StrictConvex-image {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-      ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄ ⦃tF : TopologicalSpace F⦄
-      {s : Set E} (e : E ≃L⟨ 𝕜 ⟩ F)
-      → StrictConvex 𝕜 (⟦ e ⟧ '' s) ↔ StrictConvex 𝕜 s
-  StrictConvex-image e = simp (image-eq-preimage_symm, StrictConvex-preimage) Iff.rfl
-
--- ── rulesets
-pub ruleset simps =
-    (ContinuousLinearEquiv.StrictConvex-preimage, ContinuousLinearEquiv.StrictConvex-image)

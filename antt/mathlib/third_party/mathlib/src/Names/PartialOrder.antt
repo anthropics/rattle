@@ -17,21 +17,3 @@ pub from mathlib.Order.Circular.PartialOrder use to_circular_partial_order
 pub from mathlib.Order.Defs.PartialOrder use PartialOrder
 pub from mathlib.Order.Defs.PartialOrder.PartialOrder use coded, le_antisymm, mk, of_defaults
 pub from mathlib.Order.DirSupClosed.PartialOrder use
-    DirSupClosed-singleton, DirSupClosedOn-singleton
-pub from mathlib.Order.NonemptyFiniteChains.PartialOrder use NonemptyFiniteChains
-pub from mathlib.Order.Std.PartialOrder use OfStdArgs, of_std
-pub mod NonemptyFiniteChains where
-  pub from mathlib.Order.NonemptyFiniteChains.PartialOrder.NonemptyFiniteChains use
-      coded, comparable, ext, ext_iff, le_iff, lt_iff, mem-map_iff, mem-map_iffᵖ, nonempty,
-      order_hom_map-coe, partial_order
-  unfoldable pub from mathlib.Order.NonemptyFiniteChains.PartialOrder.NonemptyFiniteChains use
-      map, order_hom_map
-pub mod OfStdArgs where
-  pub from mathlib.Order.Std.PartialOrder.OfStdArgs use coded, of_defaults
-
--- ── rulesets
-pub ruleset simps = (mathlib.Order.NonemptyFiniteChains.PartialOrder.NonemptyFiniteChains.le_iff,
-    mathlib.Order.NonemptyFiniteChains.PartialOrder.NonemptyFiniteChains.lt_iff,
-    mathlib.Order.NonemptyFiniteChains.PartialOrder.NonemptyFiniteChains.mem-map_iff,
-    mathlib.Order.NonemptyFiniteChains.PartialOrder.NonemptyFiniteChains.mem-map_iffᵖ,
-    mathlib.Order.NonemptyFiniteChains.PartialOrder.NonemptyFiniteChains.order_hom_map-coe)

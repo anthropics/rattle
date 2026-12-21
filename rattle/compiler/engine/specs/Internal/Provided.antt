@@ -17,22 +17,3 @@ mod _ {K V : Type 0} where
   -- The value may be stored at the slot.
   abbrev pub MayHold : (K → V → K → Type 0) → Slots K V → ℕ → V → Type 0
   MayHold names store slot value =
-      (key : K) → key_at store slot ≡ Some key → AreInputs (build_of store).inputs (names key value)
-
-  -- No slot has a value that it didn't have.
-  abbrev pub OnlyDrops : Slots K V → Slots K V → Type 0
-  OnlyDrops old new =
-      (slot : ℕ) (memo : Memo V)
-      → memo_at new slot ≡ Some memo
-      → (was : Memo V) × (memo_at old slot ≡ Some was) × (was.value ≡ memo.value)
-
-  -- It covers stale slots too, since an old log's reads are asked for again, and an old value may be kept.
-  pub record IsProvided (presumes : K → K → Type 0) (names : K → V → K → Type 0) (store : Slots K V)
-      : Type 0 where
-    pub keys : (slot : ℕ) (key : K)
-        → key_at store slot ≡ Some key
-        → ¬ HasKey (build_of store).inputs key
-        → MayAsk presumes store key
-    pub values : (slot : ℕ) (memo : Memo V)
-        → memo_at store slot ≡ Some memo
-        → MayHold names store slot memo.value

@@ -29,34 +29,3 @@ export ANTT_CACHE_DIR=$PWD/build/stage1/antt-cache
 
 echo "Stage 0"
 # With a compiler given, antt has little to do, so it isn't worth optimizing fully.
-build_antt ${given:+--config profile.release.lto=false --config profile.release.codegen-units=16}
-generate_sources
-bootstrap/mounts/generate.sh
-
-echo "Stage 1"
-if [ "$given" ]; then
-  compile "$given" build/stage1 compiler/cli/bootstrap
-  link "$given" build/stage1 bootstrap
-else
-  compile_with_antt build/stage1/bootstrap
-fi
-
-echo "Stage 2"
-compile_with_prover build/stage1/bootstrap build/stage2
-build_image
-link build/stage1/bootstrap build/stage2 rattle --image $image
-
-echo "Stage 3"
-optimize build/stage2/rattle build/stage3
-link build/stage2/rattle build/stage3 rattle --image $image
-
-for stage in 4 5; do
-  echo "Stage $stage"
-  optimize build/stage$((stage - 1))/rattle build/stage$stage -O3 --profile compiler/cli/rattle/profile.txt
-  link build/stage$((stage - 1))/rattle build/stage$stage rattle --image $image
-done
-
-diff --recursive --brief build/stage4 build/stage5
-install build/stage5/rattle build/rattle
-echo "Stages 4 and 5 are equal. The compiler is build/rattle, and no theorem covers it."
-sha256sum build/rattle

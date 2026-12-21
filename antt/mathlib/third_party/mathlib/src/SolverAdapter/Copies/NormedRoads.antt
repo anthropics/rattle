@@ -15,20 +15,3 @@ from mathlib.Analysis.Normed.Ring.Basic use
     NonUnitalSeminormedRing-to_seminormed_add_comm_group, SeminormedRing
 from mathlib.Basic.Complex.Basic use ℂ
 from mathlib.Instances.Parts.Analysis use basics, complex_numbers, normed_fields
-from mathlib.Prelude.Base use Coded
-
-pub mod NormedAlgebra where
-  instance abbrev pub to_normed_space' {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄ ⦃f𝕜 : NormedField 𝕜⦄
-      ⦃r𝕜' : SeminormedRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄
-      → NormedSpace 𝕜 𝕜'
-  to_normed_space' {𝕜'} = BasicNormedAlgebra.to_normed_space 𝕜'
-
-pub from NormedAlgebra use to_normed_space' as NormedAlgebra-to_normed_space'
-
-pub mod NonUnitalCStarAlgebra where
-  instance abbrev pub to_normed_space' {ℓ} :
-      {A : Type ℓ} ⦃i : NonUnitalCStarAlgebra A⦄ → NormedSpace ℂ A
-  to_normed_space' = CStar.NonUnitalCStarAlgebra-to_normed_space
-
-pub from NonUnitalCStarAlgebra use to_normed_space' as NonUnitalCStarAlgebra-to_normed_space'

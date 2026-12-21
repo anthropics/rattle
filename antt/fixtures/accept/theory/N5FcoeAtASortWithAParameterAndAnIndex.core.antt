@@ -6,11 +6,3 @@
 -- parameters that do not move.
 
 data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data T (A : Type 0) : ℕ → Type 0 where
-  t : A → T A zero
-
-row : (A : Type 0) → T A zero → T A zero
-row = λ A x. fcoe 0 1 (z. T A zero) x

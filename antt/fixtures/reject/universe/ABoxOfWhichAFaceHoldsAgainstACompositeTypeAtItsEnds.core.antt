@@ -6,11 +6,3 @@
 -- twin: accept/universe/ABoxAtTheTypeThatItCarries.core.antt; its `faced`; broken: the type expected
 
 data Two : Type 0 where
-  a : Two
-  b : Two
-
-data One : Type 0 where
-  u : One
-
-bad : (j : 𝕀) → hcom 0 j (Type 0) [] One
-bad = λ (j : 𝕀). box 0 j Two [⊤ ↦ (z. Two) a] a

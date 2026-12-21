@@ -8,13 +8,3 @@ load("//tests:defs.bzl", "program_test")
     program_test(
         name = name,
         proved = proved,
-        deps = [
-            "//library/std",
-            "//tests/language/rival_impls/lookup",
-        ],
-    )
-    for name, proved in [
-        ("app", True),
-        ("app_linked", False),
-    ]
-]

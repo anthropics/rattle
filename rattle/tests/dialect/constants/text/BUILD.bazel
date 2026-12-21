@@ -10,14 +10,3 @@ program_test(
     output = "expected.txt",
     deps = ["//library/std"],
 )
-
-errors_test(
-    name = "refused_test",
-    size = "small",
-    src = "refused.rs",
-    expected = "refused.stderr",
-    deps = [
-        "//library/core",
-        "//library/std",
-    ],
-)

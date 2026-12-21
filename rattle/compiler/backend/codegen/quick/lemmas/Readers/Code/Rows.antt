@@ -32,37 +32,3 @@ mod _ {source : Source} {now : State} (about : IsAbout source now) where
       omega only (row_count, about.is_small.instructions,
         rw (← about.has_code) at source.is_code.is_inside.0)
 
-  pub row_at : (position : ℕ) (row : Instruction)
-      → position < length (frame_in source).listing
-      → IsStoredAt now position row
-      → IsRow row position source
-  row_at position row inside stored =
-      let code = now.r.code.instructions in
-      let fits : code.start + code.len ≤ length source.store.instructions =
-        rw (← about.has_code) at source.is_code.is_inside.0 in
-      let index = code.start + position in
-      let listed : index < length (tables_in now.s).instructions =
-        omega only
-          (inside, row_count, rw (← about.has_store, length-map _ instruction_of) at fits) in
-      let found = stored listed in
-      sym (
-        rw (← about.has_code, ← about.has_store)
-          (or_at_index _ blank code.start code.len position (rw (← row_count) inside)
-            ∙ or_is _ index blank
-                (mapped_at instruction_of (tables_in now.s).instructions index found)))
-
-pub only_call : (op : Written-Op) → op_of op ≡ Op.call → op ≡ Written-Op.Call
-only_call Written-Op.Call _ = refl
-only_call _ never = absurd (cc only never)
-
-pub opens_nothing : (op : Written-Op)
-    → ¬ (op ≡ Written-Op.Storage)
-      × ¬ (op ≡ Written-Op.Block)
-      × ¬ (op ≡ Written-Op.Loop)
-      × ¬ (op ≡ Written-Op.Switch)
-    → opens (op_of op) ≡ false
-opens_nothing Written-Op.Storage others = absurd (others.0 refl)
-opens_nothing Written-Op.Block others = absurd (others.1 refl)
-opens_nothing Written-Op.Loop others = absurd (others.2 refl)
-opens_nothing Written-Op.Switch others = absurd (others.3 refl)
-opens_nothing _ _ = refl

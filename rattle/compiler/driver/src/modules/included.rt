@@ -19,24 +19,3 @@ pub(super) fn surroundings<F: Files>(files: &F, top: &str, path: &str, text: &st
             && let Some(written) = literal_argument(after)
             && let Some(full) = within(top, folder_of(path), written.as_str())
             && let Ok(source) = &read_source(files, full.as_str())
-        {
-            included.push((written.clone(), String::from(source.as_str())));
-            included_paths.push(full.clone());
-        }
-        rest = after;
-    }
-    Surroundings {
-        path: String::from(path),
-        included,
-        included_paths,
-    }
-}
-
-/// `call` follows the `!`.
-fn literal_argument(call: &str) -> Option<String> {
-    let (start, Some((OpenBrace | OpenBracket | OpenParen, _))) = token_after(call, 0) else {
-        return None;
-    };
-    let (_, argument) = token_after(call, start.saturating_add(1)).1?;
-    escapes::string_of(argument)
-}

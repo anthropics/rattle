@@ -10,14 +10,3 @@ abbrev pub third_party-zopfli-smooth-level_out : third_party-zopfli-smooth-level
 third_party-zopfli-smooth-level_out = record { counts = λ _. Unit {0}; counts-measure = λ now. now.to - now.at }
 
 abbrev pub third_party-zopfli-smooth-smooth : third_party-zopfli-smooth-smooth-given
-third_party-zopfli-smooth-smooth = record {
-  zeros = λ now. now.n ≤ now.n-initial;
-  zeros-measure = λ now. now.n;
-  runs = λ now.
-      (now.start ≤ now.at)
-      × (now.at ≤ now.n)
-      × (length now.counts.old ≡ length now.counts-initial.old);
-  runs-measure = λ now. now.n - now.at;
-  same = λ now. (now.at < now.end) × (now.end ≤ now.n);
-  same-measure = λ now. now.n - now.end;
-}

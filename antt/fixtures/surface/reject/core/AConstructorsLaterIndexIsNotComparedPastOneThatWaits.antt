@@ -15,19 +15,3 @@ data Eq (A : Type 0) (a : A) : A → Type 0 where
   rfl : Eq A a a
 
 abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
-
-abbrev pt : (n : ℕ) → F n
-pt zero = λ k. k
-pt (suc n) = zero
-
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-data D : (n : ℕ) → F n → Type 0 where
-  mk : (n : ℕ) (x : F n) → D n x
-
-abbrev f : ℕ
-f = let k : ℕ = _ in let w : D zero (λ x. x) = mk (dbl k) (pt (dbl k)) in let e : Eq ℕ k (suc zero) = rfl in zero

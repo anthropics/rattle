@@ -26,30 +26,3 @@ mutual
     where
       h : Id ℕ (zero + zero) zero
       h = unfold ◌+◌ in refl
-  q (suc n) = let r = p n in unfold ◌+◌ in refl
-
-data C : Type 0 where
-  c0 c1 c2 c3 c4 c5 c6 c7 : C
-
--- (the last clause of `a` is read in more copies than the block's layer first has room for)
-mutual
-  a : C → C → C → ℕ → ℕ
-  a c0 c0 c0 zero = zero
-  a c0 c0 c0 (suc n) = b n
-  a x y z n = unfold ◌+◌ in zero + suc zero
-  b : ℕ → ℕ
-  b zero = zero
-  b (suc n) = a c0 c0 c0 n
-
-abbrev mutual
-  f : (n : ℕ) → (unfold ◌+◌ in D (zero + n)) → ℕ
-  f zero e = unfold ◌+◌ in zero + zero
-  f (suc n) e = g n n
-  g : ℕ → ℕ → ℕ
-  g zero zero = zero
-  g (suc n) zero = g n zero
-  g _ m = unfold ◌+◌ in zero + m
-
-computes : Id ℕ (f (suc (suc zero)) (unfold ◌+◌ in mk (suc (suc zero)))) (suc zero)
-unfolding ◌+◌
-computes = refl

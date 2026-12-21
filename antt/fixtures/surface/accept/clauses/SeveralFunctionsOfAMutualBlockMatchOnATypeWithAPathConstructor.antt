@@ -28,32 +28,3 @@ abbrev mutual
   even (up_down z i) = even z
   odd : Z → Bool
   odd z0 = false
-  odd (up z) = even z
-  odd (down z) = even z
-  odd (up_down z i) = odd z
-
-three : Eq (even (up (down (up z0)))) false
-three = rf
-
--- The values are paths, and one function has a further argument.
-data S : Type 0 where
-  base : S
-  loop : (i : 𝕀) → S [ i = 0 ↦ base | i = 1 ↦ base ]
-
-data Ring : Type 0 where
-  here : Ring
-  next : Ring → Ring
-  turn : (i : 𝕀) → Ring [ i = 0 ↦ here | i = 1 ↦ next here ]
-
-abbrev mutual
-  forth : Ring → S
-  forth here = base
-  forth (next r) = back r true
-  forth (turn i) = loop i
-  back : Ring → Bool → S
-  back here b = base
-  back (next r) b = forth r
-  back (turn i) b = loop i
-
-turns : (i : 𝕀) → Eq (back (turn i) false) (loop i)
-turns i = rf

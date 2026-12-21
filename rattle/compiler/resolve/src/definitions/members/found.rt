@@ -27,31 +27,3 @@ impl<'n> Found<'n> {
             name,
             member: None,
             is_private: false,
-        }
-    }
-}
-
-impl Scope<'_> {
-    pub(super) fn consider(&mut self, owner: ItemId, found: &mut Found<'_>) -> Result<(), Error>
-        requires { IfSome found.old.member (HasMember (items_of self.old)) }
-        ensures keeps { Stays self.old self.new }
-        ensures found { IfSome found.new.member (HasMember (items_of self.old)) }
-    {
-        let id = owner.child(found.name);
-        self.note_read(id);
-        let Some((member, outer)) = self.definitions().member_and_owner(owner, found.name) else {
-            return Ok(());
-        };
-
-        if self.has_loose_twin(member) {
-            return Ok(());
-        } else if !self.can_see_member(outer, member) {
-            found.is_private = true;
-        } else if found.member.unwrap_or((owner, id)).0 != owner {
-            return Err(Error::AmbiguousName);
-        } else {
-            found.member = Some((owner, member.id()));
-        }
-        Ok(())
-    }
-}

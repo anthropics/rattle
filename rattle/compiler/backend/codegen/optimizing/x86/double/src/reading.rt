@@ -26,31 +26,3 @@ pub fn depth_of(f: &Func, b: usize) -> u8 {
 }
 
 pub fn reads_of(sigs: &Signatures, inst: &Inst, out: &mut Locs) {
-    if shape::inst_fits(sigs, inst) {
-        regs::reads::<X64>(sigs, inst, out);
-    } else {
-        out.len = 0;
-    }
-}
-
-pub fn writes_of(sigs: &Signatures, inst: &Inst, out: &mut Locs) {
-    if shape::inst_fits(sigs, inst) {
-        regs::writes::<X64>(sigs, inst, out);
-    } else {
-        out.len = 0;
-    }
-}
-
-/// The register that the row copies, whole or by a shuffle.
-pub fn source_of(inst: Inst) -> Option<Vreg> {
-    match inst {
-        Inst::Op {
-            op: Op::Pshufd { src, .. },
-        } => Some(src),
-        Inst::Move {
-            src: Loc::Xmm { xmm },
-            ..
-        } => Some(xmm),
-        _ => None,
-    }
-}

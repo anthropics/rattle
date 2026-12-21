@@ -34,39 +34,3 @@ context-known-impl-Known-a-new-invariant_of-result known = grind bounds
 
 pub context-known-impl-Known-a-take_drafted-invariant_of-self :
     context-known-impl-Known-a-take_drafted-invariant_of-self-goal
-context-known-impl-Known-a-take_drafted-invariant_of-self known = grind bounds
-
-pub context-known-impl-Known-a-take_drafted-returns :
-    context-known-impl-Known-a-take_drafted-returns-goal
-context-known-impl-Known-a-take_drafted-returns known =
-    bridge.but known.args.self.new (simp known.end-self (grind bounds, refl))
-
-pub context-known-impl-Known-a-want-invariant_of-self :
-    context-known-impl-Known-a-want-invariant_of-self-goal
-context-known-impl-Known-a-want-invariant_of-self known = grind bounds
-
-pub context-known-impl-Known-a-wanted-returns : context-known-impl-Known-a-wanted-returns-goal
-context-known-impl-Known-a-wanted-returns known =
-    let (inside, is) = rw known.in_ok-it.is at known.get-it.ensures.value in
-    let held =
-      bound-element known.deref.result.now known.args.position known.in_ok-it.field-0.now
-        (λ x. shared_terms x.0) is in
-    (rw known.clone.ensures.value (grind (usual, rw known.deref.ensures.value at held)),
-      grind (usual, inside))
-
-pub context-known-undrafted-loop-closures-init : context-known-undrafted-loop-closures-init-goal
-context-known-undrafted-loop-closures-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds = grind bounds;
-}
-
-pub context-known-undrafted-loop-closures-preserved :
-    context-known-undrafted-loop-closures-preserved-goal
-context-known-undrafted-loop-closures-preserved known =
-    let closures-loop = known.loop-closures.invariant in
-    let closures-holds = closures-loop.holds in
-    let closures-starts = closures-loop.starts in
-    let closures-stays = closures-loop.stays in
-    loops.ranged_at (known.loop-closures.for-counter + 1) (first_of (grind_qf, grind usual))
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, bounds) })

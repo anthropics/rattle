@@ -33,38 +33,3 @@ def branchRecord (x : Bits 64) : Sem (Bits 64) := do
 def readBranch (k : Nat) : Sem (Bits 64) := do orAny ((← regs).virt.branches.drop k).head?
 
 def branchNumber (index : Bits 32) : Option Nat :=
-  (List.range 4).find? (PlatformMsr.lastBranchAndInt.first + · == index.toNat)
-
-/-- Recording exists, and no counter's interrupt can stop it. -/
-def recordsSurely : Sem Bool := do
-  pure ((← cpu).reports .lbrVirt && !(← regs).debug.debugCtl.toBits.bit 11)
-
-def recordBranch : Sem Unit := do
-  let pair ← Sem.mapM branchRecord [(← startRegs).rip, (← regs).rip]
-  let sure ← recordsSurely
-  setVirt fun v => { v with branches := if sure then pair ++ v.branches.drop 2 else [] }
-
-/-- A far transfer drops the records first. -/
-def recordingFar (i : Instr) (m : Sem Unit) : Sem Unit := do
-  let next := (← regs).rip
-  persist Regs.forgetBranches
-  m
-  let r ← regs
-  let plain := r.rip != next && !i.switchedTask (← startRegs) r
-  when (r.debug.debugCtl.lbr && !r.runsPlainly && plain) recordBranch
-
-def recording (i : Instr) (m : Sem Unit) : Sem Unit :=
-  match i.control with
-  | .near f => do
-    m
-    when ((← f.taken) || (← showsIf .untakenBranchTraps f.conditional)) recordBranch
-  | .farTransfer | .int | .syscall | .sysenter | .int1 | .uiret => recordingFar i m
-  | .xbegin | .mwait | .interruptible | .retried | .cfcmov _ | .plain => m
-
-def followingBranches (i : Instr) (m : Sem Unit) : Sem Unit := do
-  let r ← regs
-  if r.followsBranches then recording i m else m
-  when (r.efer.svme != (← regs).efer.svme) (modifyRegs Regs.forgetBranches)
-
-end Virt
-end X86

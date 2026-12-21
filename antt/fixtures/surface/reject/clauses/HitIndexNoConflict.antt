@@ -10,14 +10,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-data Interval : Type 0 where
-  left right : Interval
-  seg : (i : 𝕀) → Interval [ i = 0 ↦ left | i = 1 ↦ right ]
-
-data At : Interval → Type 0 where
-  atL : At left
-  atR : At right
-
-abbrev onlyL : At left → ℕ
-onlyL atL = λ _ _. zero

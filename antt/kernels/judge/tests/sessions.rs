@@ -33,37 +33,3 @@ fn words(answer: &[u8]) -> Vec<String> {
 }
 
 fn sessions() {
-    let (mut kernel, mut doors, mut all) = (Kernel::open(), HashMap::new(), Vec::new());
-    for line in include_str!("sessions.txt").lines() {
-        let [door, room, hex, "=>", ref due @ ..] = Vec::from_iter(line.split(' '))[..] else {
-            (kernel, doors) = (Kernel::open(), HashMap::new());
-            continue;
-        };
-        let again = |n: &str| all[n.parse::<usize>().expect("a frame")];
-        all.push(hex.strip_prefix('@').map_or(hex, again));
-        let hex = all[all.len() - 1].replace('L', "8080802080808010");
-        let byte = |at| u8::from_str_radix(&hex[at..at + 2], 16).expect("a byte");
-        let frame = Vec::from_iter((0..hex.len()).step_by(2).map(byte));
-        doors.remove("-");
-        let door = doors.entry(door).or_insert_with(|| kernel.connect());
-        let mut answer = Vec::new();
-        let floor = (&raw const answer) as usize - room.parse().unwrap_or(32 << 20);
-        let said = match door.exchange(&frame, floor, &mut answer) {
-            true => words(&answer),
-            false if answer.is_empty() => vec!["false".into()],
-            false => vec!["broke".into()],
-        };
-        let has = |word: &&str| said.iter().any(|it| it == word);
-        assert!(said[0] == due[0] && due.iter().all(has), "{line}: {said:?}");
-    }
-}
-
-#[test]
-#[cfg_attr(
-    any(antt_plain_way, antt_lower_at_once),
-    ignore = "these builds meet other limits"
-)]
-fn each_frame_gets_the_answer_that_is_due() {
-    let thread = std::thread::Builder::new().stack_size(64 << 20);
-    assert!(thread.spawn(sessions).is_ok_and(|it| it.join().is_ok()));
-}

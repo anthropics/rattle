@@ -5,10 +5,3 @@
 How to read them: `README.md`.
 
 ## `Meant`
-
-A pattern's variable that is spelled like a constructor of its type, or nearly.
-
-| Field | Type | What it is |
-|---|---|---|
-| `variable` | `NamedItem` | the variable |
-| `constructor` | `NamedItem` | the constructor, as the file can write it |

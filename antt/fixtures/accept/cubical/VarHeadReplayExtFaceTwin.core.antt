@@ -14,19 +14,3 @@
 -- one argument after the frame (a single application, not a run).
 data N : Type 0 where
   z : N
-  s : N → N
-
-g : N → N → N
-g = λ a b. s a
-
-E : Type 0
-E = Ext (i. N → N → N) [i = 0 ↦ g]
-
-t : (h : N → N → E) (a b c d : N) (j : 𝕀) → [j = 0] → Path N (((h a b) @ j) c d) (s c)
-t = λ h a b c d (j : 𝕀). let v : N = ((h a b) @ j) c d in λ [j = 0]. ⟨_⟩ v
-
-E1 : Type 0
-E1 = Ext (i. N → N) [i = 0 ↦ λ n. s n]
-
-t1 : (h : N → E1) (a c : N) (j : 𝕀) → [j = 0] → Path N (((h a) @ j) c) (s c)
-t1 = λ h a c (j : 𝕀). let v : N = ((h a) @ j) c in λ [j = 0]. ⟨_⟩ v

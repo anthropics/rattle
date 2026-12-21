@@ -9,13 +9,3 @@ cc_library(
     srcs = ["callers.c"],
 )
 
-program_test(
-    name = "main_ends",
-    cc_deps = [":callers"],
-    interpret = False,
-    proved = False,
-    deps = [
-        "//library/access",
-        "//library/std",
-    ],
-)

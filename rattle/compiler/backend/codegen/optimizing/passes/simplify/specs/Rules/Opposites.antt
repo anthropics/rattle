@@ -14,18 +14,3 @@ from Rattle.wide_run.specs.Run use Mem
 from RattleLemmas.Widths use of_bool
 from std.Bool use Bool, not
 from std.List use List
-from std.Option use Option
-from std.Path use ◌≡◌
-
--- the flag is 1 just where the test fails
-abbrev pub OppositeOf : Func → Values → Operand → Option Test → Type 0
-OppositeOf out v g Option.none = Unit {0}
-OppositeOf out v g (Option.some t) =
-    LiveTest out t
-    × ((fs : List Fact) (sc : ℕ → Bool)
-        → Knows fs sc out v
-        → Has sc g
-        → TestHas sc t
-          × ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
-              → Under fs area ρ ρ' ε m
-              → operand ρ' g ≡ of_bool (not (test ρ' t))))

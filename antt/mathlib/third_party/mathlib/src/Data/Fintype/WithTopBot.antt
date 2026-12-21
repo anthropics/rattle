@@ -21,25 +21,3 @@ pub mod WithTop where
   fintype = record {
     elems = Finset.cast_with_top Fintype-elems;
     complete' = unfold WithTop in Option.fintype.complete';
-  }
-
-pub from WithTop use fintype as WithTop-fintype
-
-pub mod WithBot where
-  instance abbrev pub fintype {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ → Fintype (WithBot α)
-  fintype = record {
-    elems = Finset.cast_with_bot Fintype-elems;
-    complete' = unfold WithBot in Option.fintype.complete';
-  }
-
-  instance pub finite {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ → Finite (WithBot α)
-  finite {α} = let instance fα = Fintype.of_finite α in Finite.of_fintype _
-
-pub from WithBot use fintype as WithBot-fintype, finite as WithBot-finite
-
-pub mod WithTop where
-  instance pub finite {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ → Finite (WithTop α)
-  finite {α} = let instance fα = Fintype.of_finite α in Finite.of_fintype _
-
-pub from WithTop use finite as WithTop-finite

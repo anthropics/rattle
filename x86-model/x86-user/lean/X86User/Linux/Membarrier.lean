@@ -30,34 +30,3 @@ def expedited : List Nat :=
    MEMBARRIER_CMD_PRIVATE_EXPEDITED_SYNC_CORE, MEMBARRIER_CMD_PRIVATE_EXPEDITED_RSEQ]
 
 /-- Each command is one bit, and the query lists them. The command that registers for a barrier has
-twice its number. `MEMBARRIER_CMD_GLOBAL` orders all processes and needs no registering, but is
-missing under `nohzFull`. -/
-def orderThreads (kind flags : Nat) : M U64 := do
-  let x ← get
-  let oneCpu := kind == MEMBARRIER_CMD_PRIVATE_EXPEDITED_RSEQ && flags == MEMBARRIER_CMD_FLAG_CPU
-  if flags != 0 && !oneCpu then fail EINVAL
-  else if kind == MEMBARRIER_CMD_QUERY then
-    if x.boot.nohzFull then pure 0x3FE#64 else pure 0x3FF#64
-  else if kind == MEMBARRIER_CMD_GLOBAL then
-    if x.boot.nohzFull then fail EINVAL
-    else returnZero (barrier (·.processes.flatMap (·.threads)) (syncCore := false))
-  else if expedited.any (2 * · == kind) then
-    returnZero (modifyState fun y => { y with barriers := kind / 2 :: y.barriers })
-  else if kind == MEMBARRIER_CMD_GLOBAL_EXPEDITED then unmodelled
-  else if x.barriers.contains kind then
-    returnZero (privateBarrier (kind == MEMBARRIER_CMD_PRIVATE_EXPEDITED_SYNC_CORE) oneCpu)
-  else
-    demand (kind != MEMBARRIER_CMD_GET_REGISTRATIONS)
-    fail (if expedited.contains kind then EPERM else EINVAL)
-
-/-- Registering again does nothing. -/
-def membarrier (kind flags : Nat) : M U64 := do
-  let global := MEMBARRIER_CMD_GLOBAL_EXPEDITED
-  let again := kind == 2 * global && (← get).barriers.contains global
-  let result ← orderThreads kind flags
-  when (!again && [MEMBARRIER_CMD_GLOBAL, 2 * global].contains kind) do
-    drain
-    notify (.barrier kind)
-  pure result
-
-end X86.User.Linux

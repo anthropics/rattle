@@ -11,16 +11,3 @@ _LIMITS = {
 }
 
 # Don't regenerate the output with the compiler that it tests. The interpreter has no such limit, and the others
-# take it too many steps.
-[
-    program_test(
-        name = src.removesuffix(".rt"),
-        srcs = [src],
-        interpret = False,
-        output = src.removesuffix(".rt") + ".stdout",
-        root = src,
-        ulimits = ["-s 8192"] + _LIMITS.get(src.removesuffix(".rt"), []),
-        deps = ["//library/std"],
-    )
-    for src in glob(["*.rt"])
-]

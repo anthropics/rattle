@@ -30,35 +30,3 @@ layouts-impl-Encode-for-Layouts-decode-returns-in_err-headers known =
 pub layouts-impl-Encode-for-Layouts-decode-returns-in_err-closures :
     goal.layouts-impl-Encode-for-Layouts-decode-returns-in_err-closures-goal
 layouts-impl-Encode-for-Layouts-decode-returns-in_err-closures known = grind formats
-
-pub layouts-impl-Encode-for-Layouts-decode-returns :
-    goal.layouts-impl-Encode-for-Layouts-decode-returns-goal
-layouts-impl-Encode-for-Layouts-decode-returns known = grind formats
-
-pub layouts-impl-Encode-for-Layouts-encode-returns :
-    goal.layouts-impl-Encode-for-Layouts-encode-returns-goal
-layouts-impl-Encode-for-Layouts-encode-returns known = grind formats
-
-pub layouts-imported-loop-below-preserved : goal.layouts-imported-loop-below-preserved-goal
-layouts-imported-loop-below-preserved known =
-    let below-loop = known.loop-below.invariant in
-    let below-steps : known.loop-below.below-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    loops.counted_step below-loop below-steps grind_qf
-
-pub layouts-imported-loop-below-preserved-2 : goal.layouts-imported-loop-below-preserved-2-goal
-layouts-imported-loop-below-preserved-2 known =
-    let below-loop = known.loop-below.invariant in
-    let below-steps : known.loop-below.below-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    loops.counted_step below-loop below-steps grind_qf
-
-pub layouts-imported-loop-below-preserved-3 : goal.layouts-imported-loop-below-preserved-3-goal
-layouts-imported-loop-below-preserved-3 known =
-    let below-loop = known.loop-below.invariant in
-    let below-steps : known.loop-below.below-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    loops.counted_step below-loop below-steps grind_qf

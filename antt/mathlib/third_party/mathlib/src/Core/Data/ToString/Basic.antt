@@ -6,11 +6,3 @@
 from mathlib.Core.Prelude use String
 
 -- Types that can be converted into a string for display.
---
--- There is no expectation that the resulting string can be parsed back to the original data.
-pub record ToString {ℓ} (α : Type ℓ) : Type ℓ where
-  -- Converts a value into a string.
-  pub to_string : α → String
-
-abbrev pub to_string {ℓ} : {α : Type ℓ} ⦃i : ToString α⦄ → α → String
-to_string ⦃i⦄ a = i.to_string a

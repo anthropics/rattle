@@ -15,19 +15,3 @@ infixl 6 ◌+◌
 abbrev ◌+◌ : ℕ → ℕ → ℕ
 zero + n = n
 suc m + n = suc (m + n)
-
-axiom +-zero : (n : ℕ) → Path ℕ (n + zero) n
-
-abbrev by-rw : (f : ℕ → ℕ) (k : ℕ) → Path ℕ (f (k + zero)) (f k)
-by-rw f k = rw (+-zero k) (λ _. f k)
-
-abbrev by-simp : (f : ℕ → ℕ → ℕ) (a b : ℕ) → Path ℕ (f (a + zero) (b + zero)) (f a b)
-by-simp f a b = simp +-zero (λ _. f a b)
-
-ruleset Units = (+-zero)
-
-abbrev by-set : (f : ℕ → ℕ) (k : ℕ) → Path ℕ (f (k + zero)) (f k)
-by-set f k = simp Units (λ _. f k)
-
-abbrev at-a-hypothesis : (P : ℕ → Type 0) (k : ℕ) → P (k + zero) → P k
-at-a-hypothesis P k h = simp +-zero at h

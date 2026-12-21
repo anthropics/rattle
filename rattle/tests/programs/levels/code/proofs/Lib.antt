@@ -19,24 +19,3 @@ once _ = record {
 
 pub changing {m 𝓁} : (generics : _) → needs.changing-needs {m, 𝓁} generics
 changing _ = record {
-  step-requires = λ known. known.requires;
-  returns = λ known. known.step.ensures.value;
-}
-
-pub as_once {m 𝓁} : (generics : _) → needs.as_once-needs {m, 𝓁} generics
-as_once _ = record {
-  once-requires = λ known. known.requires;
-  returns = λ known. known.once.ensures.value;
-}
-
-pub as_mut {m 𝓁} : (generics : _) → needs.as_mut-needs {m, 𝓁} generics
-as_mut _ = record {
-  changing-requires = λ known. known.requires;
-  returns = λ known. known.changing.ensures.value.0;
-}
-
-pub later {m 𝓁} : (generics : _) → needs.later-needs {m, 𝓁} generics
-later _ = record {
-  step-requires = λ known. known.requires;
-  returns = λ known. record { lower = known.step.ensures.value };
-}

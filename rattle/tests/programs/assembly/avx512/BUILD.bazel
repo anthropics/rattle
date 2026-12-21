@@ -8,13 +8,3 @@ program_test(
     optimize_too = True,
     output = "output",
     processor = "x86-64-v4+vbmi2+vnni+vpopcntdq",
-    deps = ["//library/std"],
-)
-
-# Without the processor, the reference runs.
-program_test(
-    name = "avx512.v3",
-    interpret = False,
-    output = "output",
-    deps = ["//library/std"],
-)

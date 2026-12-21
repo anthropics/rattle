@@ -20,25 +20,3 @@ data G (S : Type 0) (T : S → Type 0) : Type 0 where
   ret : ℕ → G S T
   ask : (s : S) → (T s → G S T) → G S T
 
--- "g yields n": ret n yields n; ask s k yields what k t yields, for the one t the oracle f gives
-data R (S : Type 0) (T : S → Type 0) (f : (s : S) → T s) : G S T → ℕ → Type 0 where
-  rRet : (n : ℕ) → R S T f (ret n) n
-  rAsk : (s : S) (k : T s → G S T) {n : ℕ} → R S T f (k (f s)) n → R S T f (ask s k) n
-
--- a lemma with implicits for the body to apply (each implicit closes over the case's context)
-abbrev cong-id : {n m : ℕ} → Path ℕ n m → Path ℕ n m
-cong-id p = p
-
-mod _ {S : Type 0} {T : S → Type 0} {f : (s : S) → T s} where
-  abbrev inv : {g : G S T} {n m : ℕ} → R S T f g n → R S T f g m → Path ℕ n m
-  inv (rRet n) (rRet _) = λ _. n
-  inv (rAsk s k r) (rAsk _ _ r') = cong-id (inv r r')
-
-data Unit' : Type 0 where
-  u : Unit'
-
-abbrev r0 : R Unit' (λ _. ℕ) (λ _. zero) (ret zero) zero
-r0 = rRet zero
-
-abbrev inv-test : Path ℕ zero zero
-inv-test = inv r0 r0

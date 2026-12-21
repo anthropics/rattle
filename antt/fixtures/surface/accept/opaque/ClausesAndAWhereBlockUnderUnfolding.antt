@@ -25,30 +25,3 @@ double : ℕ → ℕ
 double zero = zero
 double (suc n) = suc (suc (double n))
 
-abbrev halve : ℕ → ℕ
-halve zero = zero
-halve (suc zero) = zero
-halve (suc (suc n)) = suc (halve n)
-
-abbrev halve-double : (n : ℕ) → halve (double n) ≡ n
-unfolding double
-halve-double zero = refl
-halve-double (suc n) = ap suc (halve-double n)
-
-abbrev by-a-helper : double (suc zero) ≡ suc (suc zero)
-unfolding double
-by-a-helper = helper
-  where
-    helper : double (suc zero) ≡ suc (suc zero)
-    helper = refl
-
-abbrev at : {n : ℕ} → (m : ℕ) → m ≡ n → ℕ
-at {n = n} _ _ = n
-
-abbrev found : ℕ
-unfolding double
-found = at (double (suc zero)) refl
-
-abbrev found-is : found ≡ suc (suc zero)
-unfolding found
-found-is = refl

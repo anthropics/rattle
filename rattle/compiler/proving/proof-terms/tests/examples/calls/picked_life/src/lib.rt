@@ -9,14 +9,3 @@ pub trait Choose<'a> {
     }
 }
 
-pub struct Both<'a, 'b>(&'a u8, &'b u8);
-
-impl<'a, 'b> Choose<'a> for Both<'a, 'b> {}
-
-fn chosen<'a, C: Choose<'a>>(chooser: &C) -> u8 {
-    *chooser.choose(&1u8)
-}
-
-pub fn of_both(both: &Both<'_, '_>) -> u8 {
-    chosen(both)
-}

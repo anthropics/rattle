@@ -31,35 +31,3 @@ ry≡p-dc {A = A} {B = B} {f = f'} r y x p i k i' =
         | i' = 0 ↦ m.
             ◌∙◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} (r.g (f' x)) (r.g y)}
               {x = λ k'. rev {A = A} (λ i''. r.g (rev {A = B} (λ k''. p k'') i'')) k'}
-              {y = λ k'. rev {A = A} (λ i''. rev {A = A} (λ n. r.g (p n)) i'') k'}
-              {z = λ k'. r.g (p k')}
-              (λ m' k'.
-                rev {A = A} (λ i''. ry≡p-K {ℓ, ℓ'} {A = A} {B = B} {f = f'} r y x p i'' m') k')
-              (λ m'.
-                rev {A = ◌≡◌ {ℓ} {A = A} (r.g (f' x)) (r.g y)}
-                  (λ n. sym_invo {ℓ} {A = A} {x = r.g (f' x)} {y = r.g y} (λ n'. r.g (p n')) n) m')
-              m k
-        | i' = 1 ↦ _. r.linv x k
-        | k = 0 ↦ _. r.g (f' x)
-        | k = 1 ↦ _. gy≡x {ℓ, ℓ'} {A = A} {B = B} {f = f'} r y x p i i'
-      ]
-
-abbrev pub ry≡p {ℓ ℓ'} :
-    {A : Type ℓ}
-    → {B : Type ℓ'} → {f : A → B} → (r : IsHaEquiv {ℓ, ℓ'} {A = A} {B = B} f) → (y : B) → (x : A)
-    → (p : ◌≡◌ {ℓ'} {A = B} (f x) y) → (i : 𝕀)
-    → Square {ℓ'} {A = B} {a₀₀ = f (r.g y)} {a₀₁ = y}
-        (r.rinv y)
-        {a₁₀ = f x}
-        {a₁₁ = y}
-        p
-        (cong {ℓ, ℓ'} {A = A} {B = λ x'. B} {x = r.g y} {y = x} f
-          (gy≡x {ℓ, ℓ'} {A = A} {B = B} {f = f} r y x p i))
-        (refl {ℓ'} {A = B} {x = y})
-ry≡p {A = A} {B = B} {f = f'} r y x p i i' j =
-    hcom 0 1 (rev {A = ◌≡◌ {ℓ'} {A = B} (f' (r.g (f' x))) (f' x)} (λ k. r.com' x k) i' j) [
-      | i' = 0 ↦ k. r.rinv (p k) j
-      | i' = 1 ↦ k. lem0 {ℓ, ℓ'} {A = A} {B = B} {f = f'} r y x p i k j
-      | j = 0 ↦ k. f' (ry≡p-dc {ℓ, ℓ'} {A = A} {B = B} {f = f'} r y x p i k i')
-      | j = 1 ↦ k. p k
-    ]

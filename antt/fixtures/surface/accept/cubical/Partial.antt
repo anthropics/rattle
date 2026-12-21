@@ -10,15 +10,3 @@
 -- without the parentheses it would be the extension type (s4 §4.3; s9 D24).
 data Bool : Type 0 where
   true false : Bool
-
-abbrev ends : (i : 𝕀) → [ i = 0 ∨ i = 1 ] → Bool
-ends i = [ i = 0 ↦ true | i = 1 ↦ false ]
-
-abbrev atZero : Bool
-atZero = ends 0
-
-abbrev pinned : (i : 𝕀) → (Bool [ i = 0 ↦ true ])
-pinned i = true
-
-abbrev read : (i : 𝕀) → Bool
-read i = pinned i

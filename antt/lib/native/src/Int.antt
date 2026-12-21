@@ -18,22 +18,3 @@ pub mod Bridge
 mod Defs
 mod Div
 pub mod Examples
-mod Order
-mod Parts
-mod Ring
-mod Universal
-unfoldable pub from Defs use ~_normalizer
-pub from Defs use *
-pub from Div use *
-pub from Order use *
-pub from Parts use *
-unfoldable pub from Ring use ℤ+_group
-pub from Ring use *
-unfoldable pub from Universal use completion, diff_ind, succ_equiv
-pub from Universal use *
-
--- to unfold this is to unfold the type and every operation
-unfoldable pub computes : Unit {0}
-unfolding Defs.computes dec_dvd ℤ+_group diff_ind ℤ≃Normal succ_equiv induction induction_on
-    succ_equiv_ind extend completion
-computes = tt

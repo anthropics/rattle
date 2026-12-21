@@ -13,17 +13,3 @@ from std.Path use ◌≡◌
 pub traits-describe_impl-loop-member-preserved :
     goal.traits-describe_impl-loop-member-preserved-goal
 traits-describe_impl-loop-member-preserved known =
-    let member-loop = known.loop-member.invariant in
-    let member-steps : known.loop-member.member-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step member-loop member-steps grind_qf
-
-pub traits-impl-GhostValues-g-a-default_at-loop-other-preserved :
-    goal.traits-impl-GhostValues-g-a-default_at-loop-other-preserved-goal
-traits-impl-GhostValues-g-a-default_at-loop-other-preserved known =
-    let other-loop = known.loop-other.invariant in
-    let other-steps : known.loop-other.other-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step other-loop other-steps grind_qf

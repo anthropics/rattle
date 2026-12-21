@@ -12,16 +12,3 @@ pub fn behind_static<'a>(holder: &'static mut Holder<'a>) {
     keep(again.0);
 }
 
-pub fn mutual<'a: 'b, 'b: 'a>(holder: &mut Holder<'b>, byte: &'a u8) -> &'a u8 {
-    let again = &mut *holder;
-    again.0 = byte;
-    again.0
-}
-
-pub struct Kept<'a: 'static>(&'a u8);
-
-impl<'a: 'static> Drop for Kept<'a> {
-    fn drop(&mut self) {
-        keep(self.0);
-    }
-}

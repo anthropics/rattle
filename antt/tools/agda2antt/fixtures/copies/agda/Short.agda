@@ -5,10 +5,3 @@
 module Short where
 
 open import Base
-import Through
-
-ListOf : Set → Set
-ListOf = Through.List
-
-n1 : ListOf ℕ
-n1 = Through._∷_ zero Through.[]

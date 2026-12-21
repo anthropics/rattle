@@ -13,18 +13,3 @@ from std.Logic use inl, inr
 from std.Path use refl, ◌∙◌
 
 pub shared-open_term-returns-else-ty-clause-sized :
-    goal.shared-open_term-returns-else-ty-clause-sized-goal
-shared-open_term-returns-else-ty-clause-sized known =
-    λ _. closed_has_layout _ known.args.ty λ term same _. grind_qf only (same, known.in_default.is)
-
-pub shared-open_term-returns-clause-sized : goal.shared-open_term-returns-clause-sized-goal
-shared-open_term-returns-clause-sized known = elim known.if-is_none.branch [
-  | inl way ↦ grind_qf
-  | inr way ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (λ _. rw known.in-Term.is (
-            closed_has_layout _ (Ty.Term known.in-Term.field-0) λ _ _ missing. cc only (
-              rw ((rw known.in-Term.is at known.shape.ensures.value) ∙ missing) at
-                (rw way.if-is_none.is at known.is_none.ensures.value))),
-          refl))
-]

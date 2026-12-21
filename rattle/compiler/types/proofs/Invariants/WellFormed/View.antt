@@ -12,16 +12,3 @@ from native.List use drop, length
 from std.Bool use false
 from std.Path use ◌≡◌
 
-abbrev pub well_formed-view-find_among : goal.well_formed-view-find_among-given {0}
-well_formed-view-find_among = record {
-  loop-item = λ now.
-      loops.Counted now.item-iterator-initial now.item-iterator
-        λ item-index. AllWithin (λ it. has_id now.id it ≡ false) now.local.now 0 item-index;
-}
-
-abbrev pub well_formed-view-real_count : goal.well_formed-view-real_count-given {0}
-well_formed-view-real_count = record {
-  loop-count = λ now.
-      (now.count ≤ length now.local.now)
-      × (now.count + real_count (drop now.count now.local.now) ≡ real_count now.local.now);
-}

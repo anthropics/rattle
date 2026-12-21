@@ -28,32 +28,3 @@ from mathlib.Prelude.Topology use Ioo-mem-nhds, OrderClosedTopology, Topological
 from mathlib.Topology.Order.LocalExtr use IsLocalMax, IsLocalMaxᵖ, IsLocalMin, IsLocalMinᵖ
 mod IsMaxOn where
   pub from mathlib.Order.Filter.Extr.IsMaxOn use Ioo_of_mono_anti
-  pub from mathlib.Topology.Order.LocalExtr.IsMaxOn use is_local_max
-
-pub mod IsLocalMax where
-  -- If `f` is monotone on `Ioc a b` and antitone on `Ico b c` then `f` has
-  -- a local maximum at `b`.
-  pub of_mono_anti {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : LinearOrder α⦄
-      ⦃octα : OrderClosedTopology α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {a b c : α}
-      (g₀ : a < b) (g₁ : b < c) {f : α → β} (h₀ : MonotoneOn f (Set.Ioc a b))
-      (h₁ : AntitoneOn f (Set.Ico b c))
-      → IsLocalMax f b
-  of_mono_anti g₀ g₁ h₀ h₁ =
-      IsMaxOn.is_local_max (IsMaxOn.Ioo_of_mono_anti h₀ h₁) (Ioo-mem-nhds g₀ g₁)
-
-pub mod IsLocalMin where
-  -- If `f` is antitone on `Ioc a b` and monotone on `Ico b c` then `f` has
-  -- a local minimum at `b`.
-  pub of_anti_mono {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : LinearOrder α⦄
-      ⦃octα : OrderClosedTopology α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {a b c : α}
-      (g₀ : a < b) (g₁ : b < c) {f : α → β} (h₀ : AntitoneOn f (Set.Ioc a b))
-      (h₁ : MonotoneOn f (Set.Ico b c))
-      → IsLocalMin f b
-  unfolding AntitoneOnᵖ IsLocalMaxᵖ IsLocalMinᵖ IsMaxFilterᵖ IsMinFilterᵖ MonotoneOnᵖ ◌≤ᵖ◌
-  of_anti_mono g₀ g₁ {f} h₀ h₁ =
-      let r =
-        IsLocalMax.of_mono_anti g₀ g₁ {f = λ x. OrderDual.wrap (f x)} (unfold OrderDual in h₀)
-          unfold OrderDual in h₁ in
-      unfold OrderDual in r

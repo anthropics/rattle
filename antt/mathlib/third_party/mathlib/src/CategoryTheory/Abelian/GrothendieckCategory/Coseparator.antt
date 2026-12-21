@@ -19,24 +19,3 @@ from mathlib.CategoryTheory.Generator.Basic use HasCoseparator, HasCoseparator-m
 use mathlib.CategoryTheory.Generator.Basic.HasCoseparator
 use mathlib.CategoryTheory.Generator.Basic.IsSeparator
 from mathlib.Prelude.Base use Coded, El-encodes, in_ex, obtain, Π_encodes, ≡_encodes
-pub mod IsGrothendieckAbelian where
-  pub from mathlib.CategoryTheory.Abelian.GrothendieckCategory.EnoughInjectives.IsGrothendieckAbelian use
-      enough_injectives
-
-pub mod IsGrothendieckAbelian where
-  pub has_coseparator {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      ⦃gaC : IsGrothendieckAbelian {ℓ, κ, μ} 𝒞⦄
-      → HasCoseparator 𝒞
-  has_coseparator {C} ⦃𝒞⦄ =
-      let instance i = ShrinkHoms.category C in
-      let instance j = IsGrothendieckAbelian-has_separator {ℓ, μ, μ} {C = ShrinkHoms C} in
-      let this : HasCoseparator i =
-        obtain
-          (Abelian.has_Injective-IsCoseparator ⦃eiC = enough_injectives {ℓ, μ, μ}⦄ _
-            (IsSeparator.separator (ShrinkHoms C)))
-          λ G (_, hG). HasCoseparator.mk (in_ex G hG) in
-      HasCoseparator.of_Equivalence ⦃cosC = this⦄ (Equivalence.symm (ShrinkHoms.equivalence 𝒞))
-
--- ── rulesets
-pub ruleset unmarked = (IsGrothendieckAbelian.has_coseparator)

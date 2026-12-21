@@ -34,39 +34,3 @@ fn show(name: &str, packed: PackedFunction) {
     ) {
         Ok(lowered) => {
             print!("{}:", name);
-            for row in &lowered.graph.callees[1..] {
-                print!(" {}", row.leaves);
-            }
-            println!();
-        }
-        Err(_) => println!("{}: refused", name),
-    }
-}
-
-/// It lends its storage's address to a function, or calls it once the storage has ended.
-fn calling(is_inside: bool, is_after: bool) -> PackedFunction {
-    let callee = FunctionRef::Function(ItemId::root("callee"), List::empty());
-    let arguments = [Operand::Copy(1)];
-    let call = Statement::Call(0, callee, List::new(&arguments));
-    let (mut inner, mut body) = (BodyBuf::new(), BodyBuf::new());
-    if is_inside {
-        inner.push(&call);
-    }
-    body.push_storage(1, WORD, &mut inner);
-    if is_after {
-        body.push(&call);
-    }
-    body.push(&Statement::Return(Operand::Copy(0)));
-
-    PackedFunction::new(&Function {
-        generics: Generics {
-            parameter_count: 0,
-            terms: List::empty(),
-        },
-        parameters: List::new(&[WORD]),
-        result: WORD,
-        variables: List::new(&[Ty::NonNull]),
-        entry: Entry::Start,
-        body: body.as_body(),
-    })
-}

@@ -20,25 +20,3 @@ from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
 from mathlib.Instances.Parts.Algebra use orders, semirings
 from mathlib.Order.Defs.PartialOrder use PartialOrder
 from mathlib.Prelude.Base use Coded, El-mere, List, 𝟘, ◌<◌, ◌↔◌, ◌∈◌
-from std.List use [], ◌∷◌
-pub mod CanonicallyOrderedAdd where
-  pub from mathlib.Algebra.Order.Ring.Canonical.CanonicallyOrderedAdd use mul-pos
-mod List where
-  pub from mathlib.Core.Data.List.Lemmas.List use forall_mem-cons, not-mem-nil
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, prod
-
-pub mod CanonicallyOrderedAdd where
-  -- A variant of `List.prod-pos` for `CanonicallyOrderedAdd`.
-  pub List-prod-pos {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : CommSemiring α⦄ ⦃oα : PartialOrder α⦄
-      ⦃coaα : CanonicallyOrderedAdd α⦄ ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ {l : List α}
-      → 𝟘 < List.prod l ↔ ((x : α) → x ∈ l → 𝟘 < x)
-  unfolding List.foldr List.prod
-  List-prod-pos {l = []} =
-      (λ _ x hx. absurd (List.not-mem-nil hx), λ _. zero-lt-one ⦃h = NeZero.one⦄)
-  List-prod-pos {l = x ∷ xs} =
-      (λ h. let ab = mul-pos.0 h in List.forall_mem-cons.1 (ab.0, (List-prod-pos).0 ab.1),
-        λ H. let k = List.forall_mem-cons.0 H in mul-pos.1 (k.0, (List-prod-pos).1 k.1))
-
--- ── rulesets
-pub ruleset simps = (CanonicallyOrderedAdd.List-prod-pos)

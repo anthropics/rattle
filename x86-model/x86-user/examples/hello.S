@@ -8,12 +8,3 @@ start:  lea rsi, [rip + text]
 again:  mov eax, 1                              # write
         syscall
         test rax, rax
-        jle exit
-        add rsi, rax
-        sub rdx, rax
-        jnz again
-        xor edi, edi
-exit:   mov eax, 231                            # exit_group
-        syscall
-text:   .ascii "Hello, world!\n"
-end:

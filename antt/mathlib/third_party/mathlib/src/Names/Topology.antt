@@ -20,24 +20,3 @@ pub mod IsLowerSet where
       nhds_ker-eq-lower_closure, nhds_ker-singleton, nhds_set-eq-principal-lower_closure,
       order_dual, to_alexandrov_discrete, topology-eq, topology-eq-lower_set_topology,
       with_lower_set_homeomorph-IsInducing
-  unfoldable pub from mathlib.Topology.Order.UpperLowerSetTopology.Topology.IsLowerSet use
-      with_lower_set_homeomorph
-pub mod IsUpperSet where
-  pub from mathlib.Topology.Order.UpperLowerSetTopology.Topology.IsUpperSet use
-      IsClosed-iff_IsLower, IsOpen-iff_IsUpperSet, IsUpperSet-le-upper, Monotone-iff_Continuous,
-      Monotone-to_upper_topology-Continuous, Specializes-iff_le, closure-eq-lower_closure,
-      closure-singleton, encodes, has_prop, iff_nhds, intro, mere, mk, nhds-eq-principal-Ici,
-      nhds_ker-eq-upper_closure, nhds_ker-singleton, nhds_set-eq-principal-upper_closure,
-      order_dual, to_alexandrov_discrete, topology-eq, topology-eq-upper_set_topology,
-      with_upper_set_homeomorph-IsInducing
-  pub from mathlib.Topology.Sheaves.Alexandrov.Topology.IsUpperSet use
-      IsSheaf-of_IsRightKanExtension
-  unfoldable pub from mathlib.Topology.Order.UpperLowerSetTopology.Topology.IsUpperSet use
-      with_upper_set_homeomorph
-
--- ── rulesets
-pub ruleset simps = (mathlib.Topology.Closure.Topology.closure_operator_apply,
-    mathlib.Topology.Order.UpperLowerSetTopology.Topology.IsLowerSet.closure-singleton,
-    mathlib.Topology.Order.UpperLowerSetTopology.Topology.IsLowerSet.nhds_ker-singleton,
-    mathlib.Topology.Order.UpperLowerSetTopology.Topology.IsUpperSet.closure-singleton,
-    mathlib.Topology.Order.UpperLowerSetTopology.Topology.IsUpperSet.nhds_ker-singleton)

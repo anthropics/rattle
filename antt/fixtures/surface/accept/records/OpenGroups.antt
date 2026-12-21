@@ -28,33 +28,3 @@ Which (suc n) = Right
 abbrev same : Both → Both
 same b = b
 
-mod _ (b : Both) where
-  open b use unit as e, left.{◌∙◌}, right.◌∙◌ as ◌⋆◌, pair.{0 as first, 1.{◌∙◌ as ◌⊛◌}}
-
-  chk-left : (x : ℕ) → Id ℕ (x ∙ e ∙ x) (b.left.◌∙◌ (b.left.◌∙◌ x e) x)
-  chk-left x = refl
-
-  chk-right : (x : ℕ) → Id ℕ (x ⋆ e ⋆ x) (b.right.◌∙◌ x (b.right.◌∙◌ e x))
-  chk-right x = refl
-
-  chk-pair : Id ℕ (first ⊛ e ⊛ e) (b.pair.1.◌∙◌ b.pair.0 (b.pair.1.◌∙◌ e e))
-  chk-pair = refl
-
--- a term that is admitted as a definition, with its list over several lines
-mod _ (b : Both) where
-  open same b use
-    right.{
-      ◌∙◌,
-    },
-    unit
-
-  chk-term : (x : ℕ) → Id ℕ (x ∙ unit ∙ x) (x ∙ (unit ∙ x))
-  chk-term x = refl
-
--- a type that computes to the record
-mod _ (l : Which zero) (r : Which (suc zero)) where
-  open l use ◌∙◌
-  open r use ◌∙◌ as ◌⋆◌
-
-  chk-which : (x : ℕ) → Id ℕ (x ∙ x ∙ x) ((x ∙ x) ∙ x) × Id ℕ (x ⋆ x ⋆ x) (x ⋆ (x ⋆ x))
-  chk-which x = (refl , refl)

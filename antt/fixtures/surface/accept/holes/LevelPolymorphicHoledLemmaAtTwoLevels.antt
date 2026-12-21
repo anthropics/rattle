@@ -10,14 +10,3 @@
 -- fixed levels, a definition is instantiated per use). `idH {ℓ}` is admitted by its signature;
 -- `u` uses it at level 0 and `U` at level 2; both are admitted and name it in depends_on_holes.
 data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev idH {ℓ} : (A : Type ℓ) → A → A
-idH A a = ?
-
-abbrev u : ℕ
-u = idH ℕ zero
-
-abbrev U : Type 1
-U = idH (Type 1) (Type 0)

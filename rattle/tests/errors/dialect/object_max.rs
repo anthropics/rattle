@@ -16,20 +16,3 @@ impl PartialEq for &dyn Part {
     }
 }
 
-impl Eq for &dyn Part {}
-
-impl PartialOrd for &dyn Part {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for &dyn Part {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.size().cmp(&other.size())
-    }
-}
-
-pub fn larger(one: &dyn Part, other: &dyn Part) {
-    let _ = <dyn Part>::max(one, other);
-}

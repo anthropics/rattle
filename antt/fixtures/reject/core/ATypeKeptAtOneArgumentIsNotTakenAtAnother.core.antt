@@ -10,14 +10,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-M : ℕ → Type 0
-M = λ n. elim ℕ {1} (λ _. Type 0) {} (λ k ih. ℕ) n
-
-f : (n : ℕ) → M n → ℕ
-f = λ n. elim ℕ {0} (λ w. M w → ℕ) (λ _. zero) (λ k ih y. y) n
-
-both : (u : {}) → Path ℕ (f zero u) (f zero u) → Path ℕ (f (suc zero) (suc zero)) (f (suc zero) zero) → ℕ
-both = λ u p q. zero
-
-wrong : {} → ℕ
-wrong = λ u. both u (⟨_⟩ f zero u) (⟨_⟩ f (suc zero) (suc zero))

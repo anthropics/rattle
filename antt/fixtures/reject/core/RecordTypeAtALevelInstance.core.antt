@@ -6,11 +6,3 @@
 -- type of Type 7 in Type 5.
 -- Accepted at the instance's own level: accept/core/RecordTypeAtALevelInstanceTwin.core.antt.
 
-data PUnit {u} : Type u where
-  ptt : PUnit
-
-R {α} : Type (α + 1)
-R = {A : Type α; a : A; B : Type α}
-
-bad {w} : R {5}
-bad = record {A = PUnit {w}; a = ptt; B = PUnit {w}}

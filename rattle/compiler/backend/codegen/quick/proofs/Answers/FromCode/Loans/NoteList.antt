@@ -19,23 +19,3 @@ from_code-loans-note_list-note_use-requires known =
       row.listed (known.args.it.a + known.loop-index.index) lists
         (omega only (can.is_small.lists, row.list lists, known.loop-index-test.is))) in
     rw index-holds.meaning.0 (λ small. omega only (early small, row.is_within),
-      rw index-holds.meaning.0 at index-holds.same, row.is_within)
-
-pub from_code-loans-note_list-loop-index-preserved :
-    goal.from_code-loans-note_list-loop-index-preserved-goal
-from_code-loans-note_list-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds = record {
-        meaning =
-            let (keeps, notes) = index-holds.meaning in
-            let (can, row, lists, _) = known.requires in
-            (rw (known.note_use.ensures.keeps, keeps),
-              notes_next _ (tables_in known.args.s.now).lists _ _ _
-                known.listed-source.ensures.value notes known.note_use.ensures.notes);
-        same = rw index-holds.meaning.0 at known.note_use.ensures.same;
-      };
-    })

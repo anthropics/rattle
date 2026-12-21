@@ -22,27 +22,3 @@ abbrev mutual
   od zero = suc zero
   od (suc n) = suc (ev n)
 
-same : (a b : ℕ) → a ≡ b → AT-A ≡ AT-B
-same a b e = rw e
-";
-
-/// The steps of the elaborator and of the kernel on `same`, at a nest of `depth` calls.
-fn steps(depth: usize, stack: antt_terms::StackBudget) -> (u64, u64) {
-    let nest = |x: &str| format!("{}{x}{}", "ev (suc (".repeat(depth), "))".repeat(depth));
-    let text = TEXT.replace("AT-A", &nest("a")).replace("AT-B", &nest("b"));
-    let checked = check_file_with(&text, CheckOptions::on(stack));
-    let same = (checked.decls.iter().find(|d| d.name == "same")).expect("declared");
-    assert_eq!(same.status, Status::Admitted, "{same:?}");
-    (same.steps.elaboration, same.steps.kernel)
-}
-
-#[test]
-fn a_nest_of_16_calls_costs_at_most_three_times_one_of_8() {
-    antt_terms::with_large_stack(|stack| {
-        let (short, long) = (steps(8, stack), steps(16, stack));
-        assert!(
-            long.0 < 3 * short.0 && long.1 < 3 * short.1,
-            "{long:?} steps at 16 calls, {short:?} at 8: the block is probably compiled through a memo"
-        );
-    });
-}

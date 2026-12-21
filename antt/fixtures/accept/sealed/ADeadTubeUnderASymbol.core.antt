@@ -8,12 +8,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-symbol υf
-
-δf : ℕ → ℕ
-δf = λ n. suc (suc n)
-
-sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
-
-row : [Υ υf] → ℕ
-row = λ [Υ υf]. hcom 0 1 ℕ [0 = 1 ↦ z. [] | Υ υf ↦ z. zero] zero

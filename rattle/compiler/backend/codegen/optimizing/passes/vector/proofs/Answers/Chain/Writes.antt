@@ -11,16 +11,3 @@ from std.Path use refl
 
 pub chain-writes-returns : goal.chain-writes-returns-goal
 chain-writes-returns known =
-    let k-loop = known.loop-k.invariant in
-    let k-holds = k-loop.holds in
-    bridge.but known.args.list.new (
-      simp known.end-list
-        (((simp known.end-list at
-              (bridge.beside known.args.list.new known.writes.ensures.value.0)).0,
-            λ _.
-              Misses-of known.borrow-writes.new _ _
-                ((simp known.end-list at
-                  (bridge.beside known.args.list.new known.writes.ensures.value)).0)
-                λ j l.
-                  ((simp known.end-list at (bridge.beside known.args.list.new k-holds)).0) j omega),
-          refl))

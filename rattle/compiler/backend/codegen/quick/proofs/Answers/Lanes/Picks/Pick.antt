@@ -30,34 +30,3 @@ lanes-picks-pick-returns-in-Some-clause-meaning known =
             claim = λ _ fit side.
                 adds_moved known.args.l.old _ _
                   (((simp known.end-l at
-                      (bridge.beside known.args.l.new known.lanes_by.ensures.fine)).0)
-                    fit.1 (side, grind_qf only small))
-                  _ _ _ _
-                  ((simp known.end-l at
-                    (bridge.beside known.args.l.new known.lanes_by.ensures.meaning)).0);
-          },
-          λ x _. (long-lt _, rw is (by_order order x small))),
-        refl))
-
-pub lanes-picks-pick-returns-in-Some-clause-exists :
-    goal.lanes-picks-pick-returns-in-Some-clause-exists-goal
-lanes-picks-pick-returns-in-Some-clause-exists known =
-    rw known.end-l
-      (grind_qf only (known.requires, known.if-size-eq4.is, known.lanes_by.ensures.exists))
-
-pub lanes-picks-pick-constant-mask-requires : goal.lanes-picks-pick-constant-mask-requires-goal
-lanes-picks-pick-constant-mask-requires known = grind_qf
-
-pub lanes-picks-pick-on_lanes-requires : goal.lanes-picks-pick-on_lanes-requires-goal
-lanes-picks-pick-on_lanes-requires known = grind_qf
-
-pub lanes-picks-pick-returns-clause-meaning : goal.lanes-picks-pick-returns-clause-meaning-goal
-lanes-picks-pick-returns-clause-meaning known =
-    let mask = known.args.mask in
-    let halves : OnNone known.args.l.old known.borrow-constant.new known.constant-mask.result mask =
-      rw (is_joined mask grind_qf) at known.constant-mask.ensures.meaning in
-    (λ x. on 17 1 x mask, with_constant halves known.on_lanes.ensures.meaning,
-      λ x _. (long-lt _, by_bytes mask x))
-
-pub lanes-picks-pick-returns-clause-exists : goal.lanes-picks-pick-returns-clause-exists-goal
-lanes-picks-pick-returns-clause-exists known = grind_qf

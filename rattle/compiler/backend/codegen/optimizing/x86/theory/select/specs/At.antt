@@ -12,16 +12,3 @@ from Rattle.wide_run.specs.Run use Mem
 from Rattle.wide_x64_low.specs.Low use Graph
 from Rattle.x64_select_theory.specs.Chip use chip
 from Rattle.x64_select_theory.specs.Choices use choices
-from std.List use List
-
-abbrev pub Choice : Type 0
-Choice = S.Choice chip
-
-abbrev pub Frame : Type 0
-Frame = B.Frame chip
-
-abbrev pub Past : ℕ → List Line → Words → Mem → Type 0
-Past = S.Past choices
-
-abbrev pub Selected : (ℕ → Places) → MidGraph → Graph → Type 0
-Selected = S.Selected chip

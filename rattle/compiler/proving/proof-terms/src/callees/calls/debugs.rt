@@ -29,34 +29,3 @@ impl<'a> Builder<'a> {
             position = variants.iter().position(|it| it.name() == variant.name())?;
             is = matched;
         }
-
-        let steps = statements::deriving_module(it.bound.of);
-        let mut calls = self.calls_so_far().into_iter();
-        let mut told = calls.next()?.1;
-        for (_, next) in calls {
-            told = x.apply(x.global(&steps, "then"), &[told, next]);
-        }
-        let [receiver, formatter] = self.state.parameters.as_slice() else {
-            return None;
-        };
-        let variant = variants.get(position)?;
-        if variant.fields().is_empty() {
-            let name: Vec<Expr<'a>> = statements::shown_name(ty, variant)
-                .bytes()
-                .map(|it| x.number(it as u32))
-                .collect();
-            let formatter = formatter.original.typed.term;
-            let (before, after) = (x.field(formatter, "old"), x.field(formatter, "new"));
-            let all = [x.list(&name), before, returned, after, told];
-            told = x.apply(x.global(&steps, "named"), &all);
-        }
-
-        let derived = self.cite_beside(self.own, owner.item(), "derived", &self.itself().arguments);
-        let whole = x.field(receiver.original.typed.term, "now");
-        let number = x.number(count(position));
-        Some(x.apply(
-            x.global(&steps, "at_variant"),
-            &[derived, number, whole, is, told, x.refl()],
-        ))
-    }
-}

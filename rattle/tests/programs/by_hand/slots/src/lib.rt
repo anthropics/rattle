@@ -28,32 +28,3 @@ impl<T> Stack<T> {
             len: 0,
         }
     }
-
-    pub fn push(&mut self, value: T)
-        requires { length self.old < 8 }
-        ensures { self.new ≡ self.old ++ [ value ] }
-    {
-        self.slots[self.len].put(value);
-        self.len += 1;
-    }
-
-    pub fn pop(&mut self) -> T
-        requires { 0 < length self.old }
-        ensures { self.old ≡ self.new ++ [ result ] }
-    {
-        self.len -= 1;
-        self.slots[self.len].take()
-    }
-
-    pub fn as_slice(&self) -> &[T]
-        ensures { result.now ≡ self.now }
-    {
-        slot::values(&self.slots[..self.len])
-    }
-
-    pub fn finish(self)
-        requires { self ≡ [] }
-    {
-        let Stack { slots: _, len: _ } = self;
-    }
-}

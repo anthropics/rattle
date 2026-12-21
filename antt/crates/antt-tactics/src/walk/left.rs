@@ -31,35 +31,3 @@ impl Tc<'_, '_> {
     /// that it computed (`unchanged`), so that the next search does not pay for them again.
     pub fn left(&mut self, body: Tm, x: Val) -> Val {
         let (terms, mut values, mut numbers) = (self.m.terms, vec![x], Map::default());
-        let any = !self.unchanged.is_empty() && !terms.hole(body);
-        let mut todo = Vec::from_iter(any.then_some((body, self.cx.depth + 1)));
-        let mut seen = Set::default();
-        while let Some(it) = todo.pop().filter(|_| numbers.len() < MOST) {
-            if let Some(&v) = self.unchanged.get(&it) {
-                numbers.entry(it).or_insert_with(|| {
-                    values.push(v);
-                    values.len() as u32 - 1
-                });
-            } else if seen.insert(it) {
-                self.m.meter.walk(1);
-                self.m.holds_beside(2 * size_of_val(&it));
-                let from = todo.len();
-                todo.extend(terms.kids(it.0).map(|(t, more)| (t, it.1 + more)));
-                todo[from..].reverse();
-            }
-        }
-        // (each such part becomes a variable, which is bound inside `x`; a variable stays itself)
-        let (more, depth) = (numbers.len() as u32, self.cx.depth + 1);
-        let body = match more {
-            0 => body,
-            _ => self.m.rewrite(body, &mut |m, t, under| {
-                if let Node::Var(_) = m.node(t) {
-                    return Some(m.shifted(t, more, under));
-                }
-                let k = numbers.get(&(t, depth + under))?;
-                Some(m.out().var(under + more - k))
-            }),
-        };
-        self.m.eval_with(self.cx.env, &values, body)
-    }
-}

@@ -11,16 +11,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-abbrev add : ℕ → ℕ → ℕ
-add zero m = m
-add (suc n) m = suc (add n m)
-
-abbrev m5 : S¹ → ℕ
-m5 base = zero
-m5 (loop i) = go (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (zero)))))))))))))))))))))
-  where
-  go : ℕ → ℕ
-  go zero = suc zero
-  go (suc n) = add (go n) (go n)

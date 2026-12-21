@@ -26,31 +26,3 @@ CandidateIn count (Candidate.Storage ty) = IsTypeBelow count ty
 CandidateIn count (Candidate.Cleared ty) = IsTypeBelow count ty
 CandidateIn count (Candidate.Covered outer inner) =
     IsTypeBelow count outer × IsTypeBelow count inner
-CandidateIn _ _ = ⊤
-
-pub record IsSound (it : Survey) : Type 0 where
-  pub steps : All (StartsBelow (length it.candidates)) it.steps
-  pub types : All (CandidateIn it.term_count) it.candidates
-  pub reads : Lists (below (length it.candidates)) it.reads
-
-abbrev pub StaysSound : (old new : Survey) → Type 0
-StaysSound old new =
-    IsSound new
-    × (length new.candidates ≡ length old.candidates)
-    × (new.term_count ≡ old.term_count)
-
-abbrev pub surveying : Needs Survey
-surveying = record { IsSound = IsSound; Allows = λ it. below (length it.candidates) }
-
--- The numbers of candidates and of terms don't change.
-abbrev pub counting : Visits Survey
-counting = record {
-  worlds = record {
-    World = ℕ × ℕ;
-    Fits = λ counts it. (length it.candidates ≡ counts.0) × (it.term_count ≡ counts.1);
-  };
-  Seen = λ _ _. ⊤;
-}
-
-abbrev pub survey_reading : Reading Survey
-survey_reading count it = it.term_count ≤ count

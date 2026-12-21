@@ -14,18 +14,3 @@ use cubical.Cubical.Hits.Pushout.Base as PushoutBase
 -- of a com in a Π-motive that coerces e_ass, conA and the push method along constant lines. Retires
 -- with Hopf's override.
 abbrev pub TotalSpaceHopfPush→TotalSpace {ℓ} :
-    {A : Pointed {ℓ}}
-    → {e : HSpace {ℓ} A} → (e_ass : AssocHSpace {ℓ} {A = A} e)
-    → (conA : (x : Typ {ℓ, ℓ} (λ x. x) A)
-        → (y : Typ {ℓ, ℓ} (λ x'. x') A) → ∥◌∥₁ {ℓ} (◌≡◌ {ℓ} {A = A.0} x y))
-    → (x : TotalSpaceHopfPush {ℓ} {A = A} {e = e} e_ass conA)
-    → (x' : Susp {ℓ} (Typ {ℓ, ℓ} (λ x'. x') A)) × Hopf {ℓ} {A = A} {e = e} e_ass conA x'
-TotalSpaceHopfPush→TotalSpace {A = A} {e = e} e_ass conA = elim [
-  | PushoutBase.inl x ↦ (north, x)
-  | PushoutBase.inr x ↦ (south, x)
-  | PushoutBase.push xy i₁ ↦ (
-    merid xy.1 i₁,
-    ua_glue_pt {ℓ} {A = Typ {ℓ, ℓ} (λ x'. x') A} (Typ {ℓ, ℓ} (λ x'. x') A)
-        (μ-eq {ℓ} {A = A} {e = e} e_ass conA xy.1) i₁ xy.0,
-  )
-]

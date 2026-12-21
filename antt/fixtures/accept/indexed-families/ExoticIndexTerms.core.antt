@@ -21,26 +21,3 @@ data Id (A : Type 0) (a : A) : A → Type 0 where
 pred : ℕ → ℕ
 pred = λ n. elim ℕ {0} (λ _. ℕ) zero (λ j _. j) n
 
-data F (a : ℕ) : ℕ → Path ℕ a a → {fst : ℕ; snd : Id ℕ fst fst} → Type 0 where
-  mk : (n : ℕ) (p : Path ℕ a a)
-     → F a (let m : ℕ = suc n in pred (the ℕ m))
-           (⟨i⟩ hcom 0 1 ℕ [i = 0 ↦ k. p @ k | i = 1 ↦ k. a] (p @ i))
-           (record {fst = elim ℕ {0} (λ _. ℕ) n (λ _ ih. ih) a; snd = refl})
-  mk2 : (f : ℕ → ℕ) → F a ((the ((ℕ → ℕ) → ℕ) (λ g. g (f a))) (λ x. x)) (⟨_⟩ a) (record {fst = f zero; snd = refl})
-
-use : F zero (suc zero) (⟨_⟩ zero) (record {fst = suc zero; snd = refl})
-use = mk2 (λ x. suc x)
-
-use1 : (p : Path ℕ zero zero) → F zero (suc zero)
-         (⟨i⟩ hcom 0 1 ℕ [i = 0 ↦ k. p @ k | i = 1 ↦ k. zero] (p @ i))
-         (record {fst = suc zero; snd = refl})
-use1 = λ p. mk (suc zero) p
-
-out : (a n : ℕ) (p : Path ℕ a a) (r : {fst : ℕ; snd : Id ℕ fst fst}) → F a n p r → ℕ
-out = λ a n p r x. elim F {0} a (λ n _ r _. ℕ) (λ n p. n) (λ f. f a) n p r x
-
-got : ℕ
-got = out zero (suc zero) (⟨_⟩ zero) (record {fst = suc zero; snd = refl}) use
-
-got-β : Id ℕ got (suc zero)
-got-β = refl

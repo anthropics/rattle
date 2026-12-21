@@ -19,24 +19,3 @@ fn add_up<'scope>(scope: &'scope Scope<'scope, '_>, first: u32, last: u32, total
 
 fn hand_down<T: Send>(value: T) -> T {
     thread::scope(|scope| scope.spawn(move || scope.spawn(move || value).join().unwrap()).join().unwrap())
-}
-
-fn main() {
-    let total = AtomicU32::new(0);
-    thread::scope(|scope| add_up(scope, 1, 7, &total));
-    println!("{}", total.load(Relaxed));
-
-    // The scope's own closure has returned by the time that the second thread starts.
-    let mut late = 0;
-    thread::scope(|scope| {
-        scope.spawn(|| {
-            thread::sleep(Duration::from_millis(20));
-            Builder::new().spawn_scoped(scope, || late = 1).unwrap();
-        });
-    });
-    println!("{late}");
-
-    let numbers = [1, 2];
-    let inner = thread::scope(|scope| scope.spawn(|| scope.spawn(|| &numbers[1])).join().unwrap().join().unwrap());
-    println!("{inner} {}", hand_down("three"));
-}

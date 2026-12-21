@@ -11,15 +11,3 @@ c2·hand s n = (elim s as (λ _. ℕ → ℕ)
        [ true ↦ λ k n'. elim n' as (λ _. ℕ) [ zero ↦ zero | suc (m → hm) ↦ suc hm ]
        | false ↦ λ k n'. elim n' as (λ _. ℕ) [ zero ↦ zero | suc (m → hm) ↦ suc hm ] ]) i ]) n
 
--- the clauses, stated of the hand-written term
-cl-1 : (n : ℕ) → Id ℕ (c2·hand north n) (cN n)
-cl-1 n = refl
-
-cl-2 : (n : ℕ) → Id ℕ (c2·hand south n) (cN n)
-cl-2 n = refl
-
-cl-3 : (i : 𝕀) (n : ℕ) → Id ℕ (c2·hand (merid true i) n) (cN n)
-cl-3 i n = refl
-
-cl-4 : (i : 𝕀) (n : ℕ) → Id ℕ (c2·hand (merid false i) n) (cN n)
-cl-4 i n = refl

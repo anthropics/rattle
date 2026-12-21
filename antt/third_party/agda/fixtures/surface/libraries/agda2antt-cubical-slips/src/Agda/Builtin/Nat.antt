@@ -6,11 +6,3 @@
 
 -- @generated Nat
 pub data Nat : Type 0 where
-  zero : Nat
-  suc : (n : Nat) → Nat
-
--- @generated ◌+◌
-abbrev pub ◌+◌ : (x : Nat) → (x' : Nat) → Nat
-◌+◌ zero m = m
-◌+◌ (suc n) m = suc (◌+◌ n m)
-

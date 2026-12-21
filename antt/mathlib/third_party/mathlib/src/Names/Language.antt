@@ -33,38 +33,3 @@ pub mod IsContextFree where
       fold, of_reverse, reverse, «unfold»
 pub mod IsRegular where
   pub from mathlib.Computability.Dfa.Language.IsRegular use
-      add, compl, fold, iff, inf, of_compl, «unfold»
-  pub from mathlib.Computability.MyhillNerode.Language.IsRegular use
-      Finite-range-left_quotient, iff_Finite-range-left_quotient, of_Finite-range-left_quotient
-  pub from mathlib.Computability.Nfa.Language.IsRegular use of_reverse, reverse, reverse_iff
-
--- ── rulesets
-pub ruleset simps = (mathlib.Computability.ContextFreeGrammar.Language.is_context_free-reverse,
-    mathlib.Computability.Dfa.Language.IsRegular_compl,
-    mathlib.Computability.Language.Language.add_self,
-    mathlib.Computability.Language.Language.map-id,
-    mathlib.Computability.Language.Language.map-kstar,
-    mathlib.Computability.Language.Language.map-map,
-    mathlib.Computability.Language.Language.mem-inf,
-    mathlib.Computability.Language.Language.mem-one,
-    mathlib.Computability.Language.Language.mem-reverse,
-    mathlib.Computability.Language.Language.not_mem-zero,
-    mathlib.Computability.Language.Language.one-add-kstar-mul_self_eq-kstar,
-    mathlib.Computability.Language.Language.one-add_self_mul-kstar-eq-kstar,
-    mathlib.Computability.Language.Language.reverse-add,
-    mathlib.Computability.Language.Language.reverse-i_inf,
-    mathlib.Computability.Language.Language.reverse-i_sup,
-    mathlib.Computability.Language.Language.reverse-kstar,
-    mathlib.Computability.Language.Language.reverse-mul,
-    mathlib.Computability.Language.Language.reverse-one,
-    mathlib.Computability.Language.Language.reverse-pow,
-    mathlib.Computability.Language.Language.reverse-reverse,
-    mathlib.Computability.Language.Language.reverse-zero,
-    mathlib.Computability.Language.Language.reverse_iso_apply,
-    mathlib.Computability.Language.Language.reverse_iso_symm_apply,
-    mathlib.Computability.MyhillNerode.Language.accepts-to_dfa,
-    mathlib.Computability.MyhillNerode.Language.left_quotient-nil,
-    mathlib.Computability.MyhillNerode.Language.mem-accept-to_dfa,
-    mathlib.Computability.MyhillNerode.Language.mem-left_quotient,
-    mathlib.Computability.MyhillNerode.Language.step-to_dfa,
-    mathlib.Computability.Nfa.Language.IsRegular.reverse_iff)

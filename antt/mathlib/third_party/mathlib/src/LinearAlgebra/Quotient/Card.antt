@@ -18,23 +18,3 @@ from mathlib.Algebra.Ring.Defs use
 from mathlib.Algebra.Ring.Nat use Nat-comm_semiring
 from mathlib.Base.Data use ℕ_coded
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.GroupTheory.Coset.Basic.AddSubgroup
-from mathlib.LinearAlgebra.Quotient.Defs use Submodule-has_quotient
-from mathlib.Prelude.Base use Coded, El-coded, Σ_coded, ℕ, ↥◌, ◌*◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌
-use mathlib.SetTheory.Cardinal.Finite.Nat
-pub mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use to_add_subgroup
-
-pub mod Submodule where
-  pub card-eq-card-quotient-mul-card {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄
-      ⦃modRM : Module R M⦄ (S : Submodule R M)
-      → Nat.card M ≡ Nat.card (↥ S) * Nat.card (M ⧸ S)
-  unfolding SetLike.coe ◌∈ᵖ◌
-  card-eq-card-quotient-mul-card {R} ⦃cR⦄ {M} ⦃cM⦄ ⦃gM⦄ S =
-      Nat.card_congr (
-        unfold HasQuotient-Quotient in
-        AddSubgroup.add_group_equiv_quotient_prod_add_subgroup ⦃cα = cM⦄ ⦃gα = gM.to_add_group⦄
-          {s = to_add_subgroup {R = R} ⦃cR = cR⦄ ⦃cM = cM⦄ S})
-      ∙ Nat.card-prod (M ⧸ S) (↥ S)
-      ∙ mul_comm {G = ℕ} (Nat.card (M ⧸ S)) (Nat.card (↥ S))

@@ -26,31 +26,3 @@ mod _ (it : Copying) where
       → IsCopyOf field copy
       → IsCopying (record it { copies = copies }) 0
   copies_next _ field copy so_far pushed inside is_copy = record {
-    within = rw pushed (omega only (so_far.within, length-push it.copies copy));
-    fit = λ known fits.
-        let (_, _, each) =
-          aggregate_parts known it.ty it.variant it.fields.now it.repeats it.held fits in
-        rw pushed (
-          All-push (Fits known) it.copies copy (so_far.fit known fits)
-            (is_copy.0 known (All-Contains (Fits known) it.fields.now field each inside)));
-    settled = λ known fits.
-        let each =
-          fields_are_settled known it.ty it.variant it.fields.now it.repeats it.held fits in
-        rw pushed (
-          All-push (IsSettled known) it.copies copy (so_far.settled known fits)
-            (is_copy.1 known (All-Contains (IsSettled known) it.fields.now field each inside)));
-  }
-
-  pub copies_all :
-      IsCopying it 0
-      → length it.copies ≡ length it.fields.now
-      → IsCopyOf (source_of it) (aggregate_of it.ty it.variant it.copies it.repeats it.held)
-  copies_all so_far all =
-      (λ known fits.
-          let (owned, count, _) =
-            aggregate_parts known it.ty it.variant it.fields.now it.repeats it.held fits in
-          aggregate_fits known it.ty it.variant it.copies it.repeats it.held owned (rw all count)
-            (so_far.fit known fits) (so_far.settled known fits),
-        λ known settled.
-          aggregate_is_settled known it.ty it.variant it.copies it.repeats it.held
-            (settled_is_laid_out known it.ty it.variant it.fields.now it.repeats it.held settled))

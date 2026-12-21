@@ -15,19 +15,3 @@ macro_rules! local {
 macro_rules! by_crate {
     () => { fn by_crate() -> u8 { $crate::exported! {} inner() } };
 }
-
-macro_rules! by_tokens {
-    ($name:ident $bang:tt) => { fn by_tokens() -> u8 { $name $bang (); inner() } };
-}
-
-macro_rules! with_line {
-    () => { fn with_line() -> u32 { line!() } };
-}
-
-by_crate!();
-by_tokens!(local !);
-with_line!();
-
-fn main() {
-    println!("{} {} {}", by_crate(), by_tokens(), with_line());
-}

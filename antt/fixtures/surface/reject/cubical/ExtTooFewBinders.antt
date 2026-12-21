@@ -6,10 +6,3 @@
 -- §4.4). `λ i. f i` with `f i` a function of the second dimension is not an element of the
 -- square's type — its η-expansion `λ i j. f i j` is (`whole`).
 abbrev Cube : (A : Type 0) → Type 0
-Cube A = (i j : 𝕀) → A [ ]
-
-abbrev whole : (A : Type 0) (f : (i j : 𝕀) → A) → Cube A
-whole A f = λ i j. f i j
-
-abbrev half : (A : Type 0) (f : (i j : 𝕀) → A) → Cube A
-half A f = λ i. f i

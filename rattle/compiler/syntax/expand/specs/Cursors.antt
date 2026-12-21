@@ -21,26 +21,3 @@ AreCursorsOf list cursors =
     (end : Cursor) (i : ℕ)
     → i < length cursors
     → let it = cursor_in cursors end i in
-      (it.index ≡ i) × (it.after ≤ length list) × ((it.start, it.end) ≡ extent list end.start i)
-
--- Some of the trees may now end at `after`.
-abbrev pub Extends : (after : ℕ) (old new : List Cursor) → Type 0
-Extends after old new =
-    (length new ≡ length old)
-    × ((end : Cursor) (i : ℕ)
-        → let was = cursor_in old end i in
-          let is = cursor_in new end i in
-          (is.index ≡ was.index)
-          × (is.start ≡ was.start)
-          × (is.end ≡ was.end)
-          × (is.after ≤ max was.after after))
-
--- They are in order, and split no character.
-abbrev pub LieIn : Text → (at : ℕ → Cursor) → Type 0
-LieIn text at =
-    ((i : ℕ)
-      → (is_edge text (at i).start ≡ true)
-        × (is_edge text (at i).end ≡ true)
-        × ((at i).start ≤ (at i).end)
-        × (at (at i).index ≡ at i))
-    × ((i j : ℕ) → i < j → (at i).end ≤ (at j).start)

@@ -24,29 +24,3 @@ lanes-work_of-returns known = elim known.after-match-op.branch [
       bridge.but (way.value-is 0)
         (simp way.value-is (rw way.in-Reinterpret.is (_, reinterprets _), refl))
   | inr (inr (inr (inl way))) ↦
-      bridge.but (way.value-is 0)
-        (simp way.value-is (rw (way.in-EachLane.is, way.in-Operand.is) (_, fills _), refl))
-  | inr (inr (inr (inr (inl way)))) ↦
-      bridge.but (way.value-is 0)
-        (simp way.value-is (rw (way.in-EachLane.is, way.in-Binary.is) (_, computes _ _ _ _), refl))
-  | inr (inr (inr (inr (inr (inl way))))) ↦
-      rw (way.value-is, way.in-EachLane.is, way.in-Unary.is, way.in-Not.is) (_, complements _ _)
-  | inr (inr (inr (inr (inr (inr (inl way)))))) ↦
-      bridge.but (way.value-is 0)
-        (simp way.value-is (rw (way.in-AllOnesIf.is, way.in-Binary-op.is) (_, tests _ _ _ _), refl))
-  | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦
-      bridge.but (way.value-is 0)
-        (simp way.value-is (rw way.in-ToBitmask.is (_, takes_signs _), refl))
-  | inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))) ↦
-      bridge.but (way.value-is 0)
-        (simp way.value-is (rw (way.in-Select.is, way.in-TopBits.is) (_, selects _ _ _), refl))
-  | inr (inr (inr (inr (inr (inr (inr (inr (inr way)))))))) ↦ elim way.match-op.branch [
-    | inl way_2 ↦ elim way_2.match-op-in-EachLane.branch [
-      | inl way_3 ↦ grind_qf
-      | inr way_3 ↦ grind_qf
-    ]
-    | inr (inl way_2) ↦ grind_qf
-    | inr (inr (inl way_2)) ↦ grind_qf
-    | inr (inr (inr way_2)) ↦ grind_qf
-  ]
-]

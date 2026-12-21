@@ -32,37 +32,3 @@ impl<T: Debug> Debug for Drain<'_, T> {
     }
 }
 
-impl<T> Iterator for Drain<'_, T> {
-    type Item = T;
-
-    ghost next_gives = { specs.iter.Lifted specs.iter.YieldsFirst };
-    ghost remaining = { specs.remaining.from_first λ it. it };
-
-    fn next(&mut self) -> Option<T> {
-        self.removed.next()
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        let len = self.removed.len();
-        (len, Some(len))
-    }
-}
-
-impl<T> FusedIterator for Drain<'_, T> {}
-
-impl<T> DoubleEndedIterator for Drain<'_, T> {
-    ghost next_back_gives = { specs.iter.Lifted specs.iter.YieldsLast };
-    ghost remaining_back = { specs.remaining.from_last λ it. it };
-
-    fn next_back(&mut self) -> Option<T> {
-        self.removed.next_back()
-    }
-}
-
-impl<T> ExactSizeIterator for Drain<'_, T> {
-    ghost len_gives = { λ it len. len ≡ length it };
-
-    fn len(&self) -> usize {
-        self.removed.len()
-    }
-}

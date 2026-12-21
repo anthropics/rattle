@@ -12,16 +12,3 @@ inst x = record { elems = prod x }
 long_line : (x : N) → Id N (univ (inst x)) (prod x)
 unfolding univ inst prod loop pow2 ◌+◌
 long_line x = refl
-
-short_line : (x : N) → Id N (univ (inst x)) (prod x)
-unfolding univ inst
-short_line x = refl
-
--- "univ b is b.elems", over a variable b, as the identity function at a variable motive P
-univ_opens : (b : Box) (P : N → Type 0) → P b.elems → P (univ b)
-unfolding univ
-univ_opens b P p = p
-
-by_lemma : (x : N) → Id N (univ (inst x)) (prod x)
-unfolding univ inst prod loop pow2 ◌+◌
-by_lemma x = univ_opens (inst x) (λ n. Id N n (prod x)) refl

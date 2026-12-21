@@ -14,18 +14,3 @@ abbrev pub Const : (x : ℕ) → Type 0
 Const x = ℕ
 
 -- @generated Str
-pub record Str (okS : ℕ → Type 0) : Type 0 where
-  pub pt : okS zero
-
--- @generated five
-abbrev pub five : ℕ
-five = suc (suc (suc (suc (suc zero))))
-
--- @generated Orig-Sem-semOf
-abbrev pub Orig-Sem-semOf : (N : Type 0) → {okS : ℕ → Type 0} → (M : Str okS) → (x : ℕ) → okS zero
-Orig-Sem-semOf N {okS = okS} M x = (M).pt
-
--- @generated Orig-Sem-twice
-abbrev pub Orig-Sem-twice : (N : Type 0) → {okS : ℕ → Type 0} → (M : Str okS) → (x : ℕ) → okS zero
-Orig-Sem-twice N {okS = okS} M n = Orig-Sem-semOf N {okS = okS} M (suc n)
-

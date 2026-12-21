@@ -8,13 +8,3 @@ use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.types.crate.given {𝓁} as goal
 
 abbrev pub lang-twin-has_bound : goal.lang-twin-has_bound-given {0}
-lang-twin-has_bound = record {
-  loop-parameter = λ now.
-      loops.Counted now.parameter-iterator-initial now.parameter-iterator λ parameter-index. Unit;
-}
-
-abbrev pub lang-twin-impl-Items-trait_of_twin : goal.lang-twin-impl-Items-trait_of_twin-given {0}
-lang-twin-impl-Items-trait_of_twin = record {
-  loop-bound =
-      λ now. loops.Counted now.bound-iterator-initial now.bound-iterator λ bound-index. Unit;
-}

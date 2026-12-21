@@ -24,28 +24,3 @@ unsafe extern "C" {
     fn defined() {}
     fn changing(mut value: u8);
 
-    #[link_name = "two words"]
-    fn spaced();
-
-    #[rust_name = "other"]
-    fn renamed();
-}
-
-#[rust_path = "a"]
-extern "Rust" {
-    type Borrowed<'a>;
-    type Alias = u8;
-    safe fn marked();
-    fn promising() -> u8 ensures { result < 2 };
-
-    #[never_panics]
-    fn calm();
-
-    #[rust_name = "f() } fn g"]
-    fn spliced();
-}
-
-safe fn outside() {}
-
-#[link_name = "other"]
-fn linked() {}

@@ -10,15 +10,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 infixl 20 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + m = m
-suc n + m = suc (n + m)
-
-abbrev mutual
-  e0 : ℕ → ℕ
-  e0 zero          = zero
-  e0 (suc zero)    = zero
-  e0 (suc (suc n)) = elim n [ zero ↦ zero | suc (k → hk) ↦ suc (hk + e1 (suc n)) ]
-  e1 : ℕ → ℕ
-  e1 zero    = zero
-  e1 (suc n) = e0 n

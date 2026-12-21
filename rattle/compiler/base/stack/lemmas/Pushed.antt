@@ -14,19 +14,3 @@ mod _ {A : Type 0} where
   pushed_last (first ∷ rest) earlier last = pushed_last rest (first ∷ earlier) last
 
   pub is_nil : (items : List A) → length items ≡ 0 → items ≡ []
-  is_nil [] _ = refl
-  is_nil (_ ∷ _) empty = absurd omega
-
-  pub pops_first : (first : Option A) → Pops (on_top first []) first []
-  pops_first None = (refl, refl)
-  pops_first (Some _) = refl
-
-  pub has_no_first : (first : Option A) → on_top first [] ≡ [] → first ≡ None
-  has_no_first None _ = refl
-  has_no_first (Some _) never = absurd cc
-
-  pub nothing_pushed :
-      (later earlier : List A) → pushed_on later earlier ≡ [] → (length later ≡ 0) × (earlier ≡ [])
-  nothing_pushed [] _ empty = (refl, empty)
-  nothing_pushed (first ∷ rest) earlier empty =
-      let never = (nothing_pushed rest (first ∷ earlier) empty).1 in absurd cc

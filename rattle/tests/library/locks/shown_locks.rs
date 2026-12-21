@@ -13,17 +13,3 @@ fn show(lock: &impl Debug) {
 fn main() {
     let (mutex, rw_lock) = (Mutex::new(vec![10u8]), RwLock::new(255u8));
     show(&mutex);
-    show(&rw_lock);
-
-    let _guards = (mutex.lock().unwrap(), rw_lock.write().unwrap());
-    show(&mutex);
-    show(&rw_lock);
-
-    let mutex: Arc<Mutex<dyn Debug>> = Arc::new(Mutex::new(11));
-    let rw_lock: Arc<RwLock<dyn Debug>> = Arc::new(RwLock::new(12));
-    show(&mutex);
-    show(&rw_lock);
-
-    show(&OnceLock::<u8>::new());
-    show(&LazyLock::new(|| 13));
-}

@@ -7,12 +7,3 @@ from Prim.Native.Nat use ℕ, zero, suc, ◌+◌
 data Tag (n : ℕ) : Type 0 where
   tag : Tag n
 
-abbrev El : ℕ → Type 0
-El zero = ℕ × ℕ
-El (suc k) = ℕ
-
-abbrev f : {n : ℕ} → El (n + 1) → Tag n → ℕ
-f x t = 0
-
-abbrev t : Tag 2 → ℕ
-t u = f (1, 2) u

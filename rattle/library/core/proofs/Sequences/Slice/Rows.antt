@@ -27,31 +27,3 @@ mod _ {A : Type 0} where
 
 pub slice-arrays-impl-RefSlice-a-T-as_array-returns : needs.slice-arrays-impl-RefSlice-a-T-as_array-returns-goal
 slice-arrays-impl-RefSlice-a-T-as_array-returns g it =
-    let all : take g.N it.args.self.now ≡ it.args.self.now = take_of_length-le it.args.self.now omega in
-    grind all
-
-pub slice-nested-impl-RefSlice-a-T-as_chunks-returns-clause-parts :
-    needs.slice-nested-impl-RefSlice-a-T-as_chunks-returns-clause-parts-goal
-slice-nested-impl-RefSlice-a-T-as_chunks-returns-clause-parts g it =
-    let count = it.whole_chunks-count.result in
-    let whole = it.split_at-whole.result.0.now in
-    grind (rows_join g.N count whole (grind lengths), take-append-drop (count * g.N) it.args.self.now)
-
-pub slice-nested-impl-RefSlice-a-T-as_chunks-returns-clause-sizes :
-    needs.slice-nested-impl-RefSlice-a-T-as_chunks-returns-clause-sizes-goal
-slice-nested-impl-RefSlice-a-T-as_chunks-returns-clause-sizes g it =
-    grind (lengths, row_count g.N it.whole_chunks-count.result it.split_at-whole.result.0.now)
-
-pub slice-nested-impl-RefSlice-a-T-as_rchunks-returns-clause-parts :
-    needs.slice-nested-impl-RefSlice-a-T-as_rchunks-returns-clause-parts-goal
-slice-nested-impl-RefSlice-a-T-as_rchunks-returns-clause-parts g it =
-    let count = it.whole_chunks-count.result in
-    let (front, whole) = it.split_at-remainder.result in
-    let joined : front.now ++ whole.now ≡ it.args.self.now =
-      rw (it.split_at-remainder.ensures.front, it.split_at-remainder.ensures.rest) (take-append-drop _ _) in
-    grind (rows_join g.N count whole.now (grind lengths), joined)
-
-pub slice-nested-impl-RefSlice-a-T-as_rchunks-returns-clause-sizes :
-    needs.slice-nested-impl-RefSlice-a-T-as_rchunks-returns-clause-sizes-goal
-slice-nested-impl-RefSlice-a-T-as_rchunks-returns-clause-sizes g it =
-    grind (lengths, row_count g.N it.whole_chunks-count.result it.split_at-remainder.result.1.now)

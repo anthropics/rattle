@@ -20,24 +20,3 @@ from std.Path use ◌≡◌
 -- block's end does
 pub record Through (G : Graph) (first new : End) (ρ : Regs) : Type 0 where
   pub second : ℕ
-  pub nops : List Line
-  pub last : End
-  pub passes : get_elem? G.blocks second ≡ some (nops, last)
-  pub empty : All (λ l. l ≡ plain Inst.Nop) nops
-  pub leaves : Leaves last
-  pub enters : next first ρ ≡ some second
-  pub same : next new ρ ≡ next last ρ
-
-pub record Laddered (G G' : Graph) : Type 0 where
-  -- the block that changes
-  pub b : ℕ
-  pub lines : List Line
-  pub first : End
-  pub new : End
-  pub area : G'.area ≡ G.area
-  pub params : G'.params ≡ G.params
-  pub source : get_elem? G.blocks b ≡ some (lines, first)
-  pub target : get_elem? G'.blocks b ≡ some (lines, new)
-  pub others : (x : ℕ) → ¬ (x ≡ b) → get_elem? G'.blocks x ≡ get_elem? G.blocks x
-  pub leaves : Leaves first
-  pub goes : (ρ : Regs) → (next new ρ ≡ next first ρ) ⊎ Through G first new ρ

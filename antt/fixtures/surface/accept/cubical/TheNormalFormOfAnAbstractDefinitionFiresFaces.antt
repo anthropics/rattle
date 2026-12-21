@@ -10,14 +10,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-abbrev one : ℕ
-one = suc zero
-
-abbrev two : ℕ
-two = suc one
-
-at-zero : one ≡ two → ℕ
-at-zero p = p 0

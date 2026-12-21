@@ -13,17 +13,3 @@ pub enum Tree {
     Leaf,
     Node(Box<Tree>),
 }
-
-/// This one ends anyway.
-#[derive(Debug, Drop)]
-#[partial]
-pub struct Flat(u8);
-
-pub fn show(flat: &Flat, out: &mut Formatter<'_>) -> Result {
-    flat.fmt(out)
-}
-
-#[partial]
-pub fn show_tree(tree: &Tree, out: &mut Formatter<'_>) -> Result {
-    tree.fmt(out)
-}

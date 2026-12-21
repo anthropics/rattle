@@ -23,27 +23,3 @@ mod _ {A : Type 0} (rename : Numbers → A → Option A) (index : ℕ) (entry : 
     (it : Numbers) where
   pub skips : (filler : Option A) (found : ℕ)
       → it.of index ≡ some found
-      → declare rename filler index (entry ∷ rest) (made, it)
-        ≡ declare rename filler (index + 1) rest (made, it)
-  skips _ _ exists = rw exists
-
-  pub adds : (filler : Option A) (renamed : A)
-      → it.of index ≡ none
-      → rename it entry ≡ some renamed
-      → declare rename filler index (entry ∷ rest) (made, it)
-        ≡ declare rename filler (index + 1) rest (made ++ [ renamed ], number index it)
-  adds _ _ is_new is = rw (is_new, is)
-
-  pub fills : (filler : A)
-      → it.of index ≡ none
-      → rename it entry ≡ none
-      → declare rename (some filler) index (entry ∷ rest) (made, it)
-        ≡ declare rename (some filler) (index + 1) rest (made ++ [ filler ], pass_over it)
-  fills _ is_new is = rw (is_new, is)
-
-  pub waits :
-      it.of index ≡ none
-      → rename it entry ≡ none
-      → declare rename none index (entry ∷ rest) (made, it)
-        ≡ declare rename none (index + 1) rest (made, it)
-  waits is_new is = rw (is_new, is)

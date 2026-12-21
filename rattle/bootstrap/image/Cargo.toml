@@ -17,21 +17,3 @@ path = "facade/src/lib.rs"
 name = "image"
 path = "main.rs"
 
-[dependencies]
-antt-elab = { path = "antt/crates/antt-elab" }
-antt-meter = { path = "antt/crates/antt-meter" }
-antt-native = { path = "antt/crates/antt-native" }
-antt-process-sys = { path = "antt/crates/antt-process-sys" }
-antt-terms = { path = "antt/crates/antt-terms" }
-antt-text = { path = "antt/crates/antt-text" }
-
-[workspace]
-exclude = ["antt"]
-
-[profile.release]
-lto = "fat"
-codegen-units = 1
-trim-paths = "all"
-# antt requires these two of any workspace that links it.
-overflow-checks = true
-package.antt-appendvec.debug-assertions = true

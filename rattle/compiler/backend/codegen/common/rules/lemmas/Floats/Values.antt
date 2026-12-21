@@ -24,28 +24,3 @@ pub operand : (own : Format) (word : ℕ) (value : Value)
     → HasFormat own value
     → HoldsFloat word value
     → (forgets : Bool) × IsFloatOperand word value own forgets
-operand own word (Value.float other bits) same holds =
-    float_operand (λ _. Unit) word (Value.float other bits) own holds
-      (ap (λ it. some (a_float it)) same)
-operand own word (Value.maybe_nan other bits) same holds =
-    float_operand (λ _. Unit) word (Value.maybe_nan other bits) own holds
-      (ap (λ it. some (a_float it)) same)
-operand _ _ _ never _ = absurd never
-
-pub exact_value : (own : Format) (forgets : Bool) (word : ℕ)
-    → IsPattern own word
-    → IsNumberOf word (float_value (float_type own forgets) (of_bits own word))
-exact_value own true word = represents_exactly (λ _. Unit) own word true
-exact_value own false word = represents_exactly (λ _. Unit) own word false
-
-pub arithmetic_value : (mode : Mir.Mode) (forgets : Bool) (x : Float) (own : Format) (word : ℕ)
-    → Found.IsResult own word x
-    → IsResult true word (float_result mode (float_type own forgets) x)
-arithmetic_value Mir.strict false (nan _ _ _) _ _ _ = tt
-arithmetic_value Mir.strict false x own word has =
-    (refl, represents_result (λ _. Unit) own word x Mir.strict false _ has refl)
-arithmetic_value Mir.strict true x own word has =
-    (refl, represents_result (λ _. Unit) own word x Mir.strict true _ has refl)
-arithmetic_value Mir.any_nan forgets x own word has =
-    (refl, represents_result (λ _. Unit) own word x Mir.any_nan forgets _ has refl)
-arithmetic_value _ _ _ _ _ _ = tt

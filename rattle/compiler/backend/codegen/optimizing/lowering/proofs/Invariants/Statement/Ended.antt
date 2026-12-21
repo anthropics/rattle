@@ -13,17 +13,3 @@ abbrev pub statement-ended-pass_over : goal.statement-ended-pass_over-given {0}
 statement-ended-pass_over = record {
   loop-out = λ now. record {
     main : Scribbles now.args.out.old now.out.old;
-    exists : Grows now.args.out.old now.out.old;
-  };
-}
-
-abbrev pub statement-ended-write_over : goal.statement-ended-write_over-given {0}
-statement-ended-write_over = record {
-  loop-out = λ now.
-      loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ out-at. record {
-          main : Scribbles now.args.out.old now.out.old;
-          exists : Grows now.args.out.old now.out.old;
-        };
-}

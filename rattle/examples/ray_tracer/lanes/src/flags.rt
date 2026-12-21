@@ -34,38 +34,3 @@ impl Flags {
     }
 
     #[inline(always)]
-    pub fn any(self) -> bool
-        ensures { cond result (Any self) ((i : ℕ) → self i ≡ false) }
-    {
-        self.mask.any()
-    }
-
-    #[inline(always)]
-    pub fn lanes(self) -> Set
-        ensures { result ≡ λ i. ltb i 8 && self i }
-    {
-        Set(self.mask.to_bitmask() as u32)
-    }
-}
-
-impl Not for Flags {
-    type Output = Flags;
-    ghost gives = { λ a result. result ≡ λ i. not (a i) };
-
-    #[inline(always)]
-    fn not(self) -> Flags {
-        Flags { mask: !self.mask }
-    }
-}
-
-impl BitAnd for Flags {
-    type Output = Flags;
-    ghost gives = { λ a b result. result ≡ λ i. a i && b i };
-
-    #[inline(always)]
-    fn bitand(self, other: Flags) -> Flags {
-        Flags {
-            mask: self.mask & other.mask,
-        }
-    }
-}

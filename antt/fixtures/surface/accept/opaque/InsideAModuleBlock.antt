@@ -15,19 +15,3 @@ abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
 refl {a = a} = λ _. a
 
 mod _ {ℓ} (A : Type ℓ) (a : A) where
-  pick : ℕ → A
-  pick _ = a
-
-  abbrev pick-is : (n : ℕ) → pick n ≡ a
-  unfolding pick
-  pick-is n = refl
-
-  abbrev inside : pick zero ≡ a
-  inside = pick-is zero
-
-abbrev outside : pick ℕ zero (suc zero) ≡ zero
-outside = pick-is ℕ zero (suc zero)
-
-abbrev outside-too : pick ℕ zero (suc zero) ≡ zero
-unfolding pick
-outside-too = refl

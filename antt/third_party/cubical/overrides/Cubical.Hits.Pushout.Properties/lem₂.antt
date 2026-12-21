@@ -17,21 +17,3 @@ abbrev pub lem₂ {ℓ₀ ℓ₂ ℓ₄ ℓP} :
     → ◌≡◌ {ℓP} {A = sq.P}
         (Pushout→CommSquare {ℓ₀, ℓ₂, ℓ₄, ℓP} sq (
           (sym_pushout {ℓ₂, ℓ₄, ℓ₀} {A = sq.sp.A2} {B = sq.sp.A4} {C = sq.sp.A0} sq.sp.f3
-              sq.sp.f1).0
-            x))
-        (Pushout→CommSquare {ℓ₄, ℓ₂, ℓ₀, ℓP} (rotate_CommSquare {ℓ₀, ℓ₂, ℓ₄, ℓP} sq) x)
-lem₂ sq eq (inl x) = λ x'. Pushout→CommSquare {ℓ₀, ℓ₂, ℓ₄, ℓP} sq (
-    (sym_pushout {ℓ₂, ℓ₄, ℓ₀} {A = sq.sp.A2} {B = sq.sp.A4} {C = sq.sp.A0} sq.sp.f3 sq.sp.f1).0
-      (inl x))
-lem₂ sq eq (inr x) = λ x'. Pushout→CommSquare {ℓ₀, ℓ₂, ℓ₄, ℓP} sq (
-    (sym_pushout {ℓ₂, ℓ₄, ℓ₀} {A = sq.sp.A2} {B = sq.sp.A4} {C = sq.sp.A0} sq.sp.f3 sq.sp.f1).0
-      (inr x))
-lem₂ sq eq (push a i) = λ j. hcom 0 1 (Pushout→CommSquare {ℓ₀, ℓ₂, ℓ₄, ℓP} sq (inl (sq.sp.f1 a))) [
-  | j = 0 ↦ m.
-      Pushout→CommSquare {ℓ₀, ℓ₂, ℓ₄, ℓP} sq
-        (hcom 0 m (inl (sq.sp.f1 a)) [ i = 0 ↦ k. push a k | i = 1 ↦ _. inl (sq.sp.f1 a) ])
-  | j = 1 ↦ m.
-      hcom 0 m (sq.inl_p (sq.sp.f1 a)) [ i = 0 ↦ k. sq.comm k a | i = 1 ↦ _. sq.inl_p (sq.sp.f1 a) ]
-  | i = 0 ↦ m. sq.comm m a
-  | i = 1 ↦ _. sq.inl_p (sq.sp.f1 a)
-]

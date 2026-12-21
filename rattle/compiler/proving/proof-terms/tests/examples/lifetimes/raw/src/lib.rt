@@ -35,39 +35,3 @@ fn are_same(one: &u8, other: &u8) -> bool {
     core::ptr::eq(one, other)
 }
 
-fn address_of<T>(it: &T) -> usize {
-    it as *const T as usize
-}
-
-fn point_to<'a>(it: &&'a u8) -> *const &'a u8 {
-    it
-}
-
-fn start(items: &[&u8]) -> usize {
-    items.as_ptr() as usize
-}
-
-/// `Empty` has its item behind a raw pointer, so this lifetime can vary.
-pub fn shortened<'a>(none: core::iter::Empty<&'static u8>) -> core::iter::Empty<&'a u8> {
-    none
-}
-
-// ---- The logic has one name for every raw pointer, whatever lifetimes are behind it
-
-fn look<T>(_it: &T) {}
-
-fn with_and_without(one: *const &u8, other: *const u8) {
-    look(&one);
-    look(&other)
-}
-
-fn in_either_order(one: (*const &u8, *const u8), other: (*const u8, *const &u8)) {
-    look(&one.0);
-    look(&other.0);
-    look(&other.1)
-}
-
-fn only_one_varies<'a>(fixed: *mut &'a u8, varying: *const &'static u8) -> *const &'a u8 {
-    look(&fixed);
-    varying
-}

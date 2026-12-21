@@ -11,15 +11,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-infixr 5 ◌∷◌
-data List {ℓ} (A : Type ℓ) : Type ℓ where
-  []  : List A
-  ◌∷◌ : A → List A → List A
-
-abbrev map {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → (A → B) → List A → List B
-map f []       = []
-map f (x ∷ xs) = f x ∷ map f xs
-
-abbrev l2 : List ℕ
-l2 = map suc (zero ∷ suc zero ∷ [])

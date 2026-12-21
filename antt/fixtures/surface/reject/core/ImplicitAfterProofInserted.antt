@@ -12,17 +12,3 @@
 -- comment). Write
 -- `usekX x = k 0 {x = x}` (below, admitted) when the explicit binder is wanted.
 data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data IsZ : ℕ → Type 0 where
-  isZ : IsZ zero
-
-abbrev k : (i : 𝕀) → [ i = 0 ] → {x : ℕ} → IsZ x → IsZ x
-k i h = h
-
-abbrev usekX : (x : ℕ) → IsZ x → IsZ x
-usekX = k 0
-
-abbrev usekE : (x : ℕ) → IsZ x → IsZ x
-usekE x = k 0 {x = x}

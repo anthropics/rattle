@@ -21,25 +21,3 @@ dispatch-impl-Dispatcher-follow_plan-may_insert-requires known = search bounds
 pub dispatch-impl-Dispatcher-follow_plan-insert-requires :
     goal.dispatch-impl-Dispatcher-follow_plan-insert-requires-goal
 dispatch-impl-Dispatcher-follow_plan-insert-requires known =
-    may_insert _ _ known.requires
-      ((rw known.if-may_insert.is at known.may_insert.ensures.value) refl)
-
-pub dispatch-impl-Dispatcher-follow_plan-returns :
-    goal.dispatch-impl-Dispatcher-follow_plan-returns-goal
-dispatch-impl-Dispatcher-follow_plan-returns known = elim known.if-may_insert.branch [
-  | inl way ↦ bridge.but known.args.self.new (
-      simp (known.end-self, way.self-ops-is)
-        (betters _ _ _ known.requires
-            ((rw way.if-may_insert.is at (
-                (simp (known.end-self, way.self-ops-is) at
-                  (bridge.beside known.args.self.new known.may_insert.ensures.value)).0))
-              refl)
-            ((simp (known.end-self, way.self-ops-is) at
-              (bridge.beside known.args.self.new way.insert.ensures.value)).0),
-          refl))
-  | inr way ↦
-      let ready = known.requires.is_ready in
-      bridge.but known.args.self.new (
-        simp (known.end-self, way.end-b, way.self-ops-is)
-          ((is_improved ready.0 unchanged, ready.1, ready.2, ready.3), refl))
-]

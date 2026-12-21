@@ -20,25 +20,3 @@ from std.Path use ◌≡◌
 
 abbrev pub owns_nothing : Definition
 owns_nothing = record { owned = λ _ _. ftrue; lent = λ _ _ _. ftrue; pinned = none }
-
--- The model of an entry's first field.
-abbrev pub first_in : Model → Model
-first_in entry = left_of (right_of entry)
-
-abbrev pub Like : Model → Type 0
-Like made = (entry : Model) × (first_in entry ≡ first_in made)
-
-abbrev pub fplace_like : Name → (made : Model) → Pointer → Formula
-fplace_like E made p = fsome (Like made) λ entry. fplace E entry.0 p
-
--- As a `Cell`'s, but each entry has the first field of the one that it was made of.
-abbrev pub definition : ⦃D : Declarations⦄ → Concrete → Name → Definition
-definition c E = record {
-  owned = λ made v. fsome (Like made) λ entry. fown E entry.0 (content_in v);
-  lent = λ β made p.
-      let content = field_pointer c 0 0 p in
-      fgiven (IsPlace c p) (
-        fhere
-          λ thread. fthread_cell thread content.address (fborrow β (fplace_like E made content)));
-  pinned = none;
-}

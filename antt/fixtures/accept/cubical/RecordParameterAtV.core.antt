@@ -28,33 +28,3 @@ coeV = λ A B e a. coe 0 1 (z. V z A B e) a
 
 agreeT : (A B : Type 0) (e : Equiv {0} A B) (w : Wr A) → Path B (coeWr A B e w).t (coeV A B e w.t)
 agreeT = λ A B e w. ⟨_⟩ coeV A B e w.t
-
-agreeU : (A B : Type 0) (e : Equiv {0} A B) (w : Wr A) → Path B (coeWr A B e w).u (coeV A B e w.u)
-agreeU = λ A B e w. ⟨_⟩ coeV A B e w.u
-
-agreeS : (A B : Type 0) (e : Equiv {0} A B) (w : Wr A)
-       → Path (WrS B) (coe 0 1 (z. WrS (V z A B e)) (record {t = w.t; u = w.u})) (record {t = (coeWr A B e w).t; u = (coeWr A B e w).u})
-agreeS = λ A B e w. ⟨_⟩ coe 0 1 (z. WrS (V z A B e)) (record {t = w.t; u = w.u})
-
--- from a variable r to 1, and back r to r
-coeWrR : (A B : Type 0) (e : Equiv {0} A B) (r : 𝕀) (w : Wr (V r A B e)) → Wr B
-coeWrR = λ A B e (r : 𝕀) w. coe r 1 (z. Wr (V z A B e)) w
-
-agreeR : (A B : Type 0) (e : Equiv {0} A B) (r : 𝕀) (w : Wr (V r A B e))
-       → Path B (coeWrR A B e r w).t (coe r 1 (z. V z A B e) w.t)
-agreeR = λ A B e (r : 𝕀) w. ⟨_⟩ coe r 1 (z. V z A B e) w.t
-
-coeRR : (A B : Type 0) (e : Equiv {0} A B) (r : 𝕀) (w : Wr (V r A B e)) → Path (Wr (V r A B e)) (coe r r (z. Wr (V z A B e)) w) w
-coeRR = λ A B e (r : 𝕀) w. ⟨_⟩ w
-
-hcomWr : (A B : Type 0) (e : Equiv {0} A B) (r : 𝕀) (w : Wr (V r A B e)) (p : Path (Wr (V r A B e)) w w) (i : 𝕀) → Wr (V r A B e)
-hcomWr = λ A B e (r : 𝕀) w p (i : 𝕀). hcom 0 1 (Wr (V r A B e)) [i = 0 ↦ j. w | i = 1 ↦ j. p @ j] w
-
-agreeH : (A B : Type 0) (e : Equiv {0} A B) (r : 𝕀) (w : Wr (V r A B e)) (p : Path (Wr (V r A B e)) w w) (i : 𝕀)
-       → Path (V r A B e) (hcomWr A B e r w p i).t (hcom 0 1 (V r A B e) [i = 0 ↦ j. w.t | i = 1 ↦ j. (p @ j).t] w.t)
-agreeH = λ A B e (r : 𝕀) w p (i : 𝕀). ⟨_⟩ (hcomWr A B e r w p i).t
-
-agreeHU : (A B : Type 0) (e : Equiv {0} A B) (r : 𝕀) (w : Wr (V r A B e)) (p : Path (Wr (V r A B e)) w w) (i : 𝕀)
-       → Path (V r A B e) (hcomWr A B e r w p i).u
-           (hcom 0 1 (V r A B e) [i = 0 ↦ j. coe j 1 (z. V r A B e) w.u | i = 1 ↦ j. coe j 1 (z. V r A B e) (p @ j).u] (coe 0 1 (z. V r A B e) w.u))
-agreeHU = λ A B e (r : 𝕀) w p (i : 𝕀). ⟨_⟩ (hcomWr A B e r w p i).u

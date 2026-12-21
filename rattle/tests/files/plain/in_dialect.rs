@@ -13,17 +13,3 @@ fn main() -> io::Result<()> {
     let mut out = BufWriter::new(File::create("lines")?);
     writeln!(out, "a\nb")?;
     drop(out);
-
-    for line in BufReader::new(File::open("lines")?).lines() {
-        println!("{}", line?);
-    }
-
-    let mut file = File::open("lines")?;
-    let (mut none, mut one) = ([0; 0], [0; 1]);
-    println!("{}", file.metadata()?.len());
-    println!("{}", file.read(&mut none)?);
-    println!("{}", file.read(&mut one)?);
-    println!("{}", read_two(&mut file)?);
-    println!("{}", File::create("lines")?.write(&one)?);
-    Ok(())
-}

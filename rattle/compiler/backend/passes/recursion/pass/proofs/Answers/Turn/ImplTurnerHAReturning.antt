@@ -11,16 +11,3 @@ from Rattle.recursion.specs.Lemmas.Bodies use appended
 from Rattle.recursion.specs.Views use maybe_join
 use RattleLanguage.Syntax
 from RattleLanguage.Syntax use skip, ◌⨾◌
-from RattleRecursion.Turning use returning
-from std.Path use sym, ◌∙◌
-
-pub turn-impl-Turner-h-a-returning-returns : goal.turn-impl-Turner-h-a-returning-returns-goal
-turn-impl-Turner-h-a-returning-returns known =
-    let start = body_of known.args.out.old in
-    let last = Syntax.return (Syntax.copy known.in-Some.field-0.gatherer) ⨾ skip in
-    appended start (statement_of known.gathering.result ⨾ skip) last known.push-2.ensures.value
-      known.push-3.ensures.value
-    ∙ (λ i. append start (known.gathering.ensures.value i ⨾ last))
-    ∙ λ i.
-        append start
-          (returning (maybe_join (sym known.in-Some.is i)) (operand_of known.args.source))

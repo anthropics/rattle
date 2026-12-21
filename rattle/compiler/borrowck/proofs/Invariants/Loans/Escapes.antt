@@ -14,18 +14,3 @@ abbrev pub loans-escapes-impl-Escapes-add : goal.loans-escapes-impl-Escapes-add-
 loans-escapes-impl-Escapes-add = record {
   loop-tables = λ now.
       KeepsOrigins now.tables-initial.old now.tables.old
-      × (length now.self.old.by_origin ≡ now.tables.old.origins);
-  loop-tables-2 = λ now.
-      KeepsOrigins now.tables-initial.old now.tables.old
-      × (length now.self.old.by_origin ≡ now.tables.old.origins);
-}
-
-abbrev pub loans-escapes-impl-Escapes-new : goal.loans-escapes-impl-Escapes-new-given {0}
-loans-escapes-impl-Escapes-new = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          KeepsOrigins now.tables-initial.old now.tables.old
-          × (length now.escapes.by_origin ≡ now.tables.old.origins);
-}

@@ -28,32 +28,3 @@ pub walk-bytes-masks-from_lanes-returns-else-mask :
 walk-bytes-masks-from_lanes-returns-else-mask known = bridge.but known.args.w.new (
     simp known.end-w
       (kept_word _ _ known.args.word _ known.requires.1 (
-          rw known.in-None.is at (
-            (simp known.end-w at
-              (bridge.beside known.args.w.new known.mask-found.ensures.value)).0)),
-        refl))
-
-pub walk-bytes-masks-from_lanes-returns : goal.walk-bytes-masks-from_lanes-returns-goal
-walk-bytes-masks-from_lanes-returns known = elim known.if-agree.branch [
-  | inl way ↦ bridge.but known.args.w.new (
-      simp (known.end-w, way.value-is)
-        (agreed_word _ _ known.args.word _
-            (rw known.in-Some.is at (
-              (simp (known.end-w, way.value-is) at
-                (bridge.beside known.args.w.new known.mask-found.ensures.value)).0))
-            ((rw way.if-agree.is at known.agree.ensures.value) tt),
-          refl))
-  | inr way ↦ bridge.but known.args.w.new (
-      simp (known.end-w, way.value-is)
-        (kept_word _ _ known.args.word _ known.requires.1 (
-            rw known.in-Some.is at (
-              (simp (known.end-w, way.value-is) at
-                (bridge.beside known.args.w.new known.mask-found.ensures.value)).0)),
-          refl))
-]
-
-pub walk-bytes-masks-select-returns : goal.walk-bytes-masks-select-returns-goal
-walk-bytes-masks-select-returns known =
-    selected _ _ known.args.dst known.args.test known.args.yes known.args.no _ (
-      Valued-again known.args.w.old _ _ _ _ _ _ _ known.choose-word.ensures.value
-        known.from_lanes.ensures.value)

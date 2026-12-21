@@ -8,13 +8,3 @@ data B : Type 0 where
   ff : B
 
 symbol υa
-
-sealed Ta : Sub (Type 0) [Υ υa ↦ B → B]
-
-sealed U : Sub (Type 0) [Υ υa ↦ {}]
-
-record R : Type 0 where
-  f : Ta
-
-t : (r : R) → [Υ υa] → B
-t = λ r. λ [Υ υa]. r.f tt

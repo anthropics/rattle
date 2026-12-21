@@ -23,27 +23,3 @@ vacating-add_pointers = record {
 
 abbrev pub vacating-copy_functions : goal.vacating-copy_functions-given {0}
 vacating-copy_functions = record {
-  loop-it = λ now.
-      loops.Counted now.it-iterator-initial now.it-iterator
-        λ it-index. now.copies ≡ take it-index now.items.now;
-}
-
-abbrev pub vacating-find_shown : goal.vacating-find_shown-given {0}
-vacating-find_shown = record {
-  loop-names = λ now. now.for-counter ≤ now.for-end;
-  loop-names-measure = λ now. now.for-end - now.for-counter;
-}
-
-abbrev pub vacating-write : goal.vacating-write-given {0}
-vacating-write = record {
-  loop-unit = λ now. loops.Counted now.unit-iterator-initial now.unit-iterator λ unit-index.
-      WritesAll (is_gone now.waiting.now) now.room false (take unit-index now.units.now) now.written
-        now.has_hole;
-}
-
-abbrev pub vacating-write_declarations : goal.vacating-write_declarations-given {0}
-vacating-write_declarations = record {
-  loop-named = λ now. loops.Counted now.named-iterator-initial now.named-iterator λ named-index.
-      Writes (is_gone now.waiting.now) now.room now.args.has_hole.old
-        (take named-index now.items.now) now.written now.has_hole.old;
-}

@@ -22,27 +22,3 @@ stack-Block-threads-by_hand D K a =
     let never : Threadless K ffalse = hlevel by_shape in
     let owned = λ (m : Model) (v : Value) (_ : Pointer).
       in_both _ _ (in_lease {K = K} (pointer_of v) (number_of (left_of m)) (number_of (right_of m)))
-        never in
-    (owned, hlevel by_shape, λ _. owned)
-
-pub shared-Shared-threads-by_hand : goals.shared-Shared-threads
-shared-Shared-threads-by_hand D K a =
-    let instance declarations = D in
-    (hlevel by_shape, in_shared {K = K} (fixed_in a).self, hlevel by_shape)
-
-pub alloc-Heaps-threads-by_hand : goals.alloc-Heaps-threads
-unfolding book
-alloc-Heaps-threads-by_hand D K a =
-    let instance declarations = D in
-    let backing = in_block {K = K} in
-    (hlevel (by_shape, backing), hlevel (by_shape, in_core), hlevel (by_shape, backing))
-
-pub alloc-kept-Kept-threads-by_hand : goals.alloc-kept-Kept-threads
-alloc-kept-Kept-threads-by_hand D K a =
-    let instance declarations = D in
-    (hlevel by_shape, in_kept {K = K} (fixed_in a).self, hlevel by_shape)
-
-pub slots-Slots-threads-by_hand : goals.slots-Slots-threads
-slots-Slots-threads-by_hand D K a =
-    let instance declarations = D in
-    (hlevel by_shape, in_all_slots {K = K} (fixed_in a).self, hlevel by_shape)

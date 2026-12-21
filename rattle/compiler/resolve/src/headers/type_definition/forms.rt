@@ -34,39 +34,3 @@ pub(super) fn check_forms<'a>(
     }
 }
 
-/// The type that an attribute names, which has to take this many lifetimes and types.
-fn form_with<'a>(
-    scope: &mut Scope<'a>,
-    entry: &Declared<'a>,
-    attribute: &str,
-    lifetimes: usize,
-    types: usize,
-) -> Outcome<Option<(ItemId, Span)>>
-    ensures { Stays scope.old scope.new }
-{
-    let written = paths(entry.item.attributes(), attribute)?;
-    let Some(&path) = written.as_slice().first() else {
-        return Ok(None);
-    };
-    let id = scope.whole_path(path, Namespace::Types)?.id();
-    let form = at(path.span(), scope.item(id))?;
-    let parameters = form.generics().parameters();
-    if matches!(form.kind(), ItemKind::Type(_))
-        && form.generics().lifetimes().len() == lifetimes
-        && parameters.len() == types
-        && are_types(parameters)
-    {
-        Ok(Some((id, path.span())))
-    } else {
-        Err((path.span(), Error::MalformedAttribute))
-    }
-}
-
-fn are_types(parameters: &[Parameter]) -> bool {
-    for parameter in parameters {
-        if !matches!(parameter, Parameter::Type(_)) {
-            return false;
-        }
-    }
-    true
-}

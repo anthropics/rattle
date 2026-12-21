@@ -10,15 +10,3 @@ from Rattle.resolve.crate.needs {𝓁} use
 from Rattle.resolve.specs.Lemmas.Tasks use of_each
 from Rattle.resolve.specs.Presence use AreMade, Replaces
 from RattleLemmas.Quantifiers use All
-
-pub resolver-derived-impl-Resolver-s-derive_methods-add_and_replace-requires-clause-all :
-    resolver-derived-impl-Resolver-s-derive_methods-add_and_replace-requires-clause-all-goal
-resolver-derived-impl-Resolver-s-derive_methods-add_and_replace-requires-clause-all known =
-    of_each (λ it. All (Replaces known.args.self.old.definitions.items) it.edited) _
-      known.map-batches.result known.map-batches.ensures.value λ _ _ it. it.lower.0
-
-pub resolver-derived-impl-Resolver-s-derive_methods-add_and_replace-requires-clause-made :
-    resolver-derived-impl-Resolver-s-derive_methods-add_and_replace-requires-clause-made-goal
-resolver-derived-impl-Resolver-s-derive_methods-add_and_replace-requires-clause-made known =
-    of_each (λ it. AreMade known.args.self.old.definitions.items it.made) _ known.map-batches.result
-      known.map-batches.ensures.value λ _ _ it. it.lower.1

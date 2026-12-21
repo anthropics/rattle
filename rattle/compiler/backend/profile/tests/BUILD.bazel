@@ -15,20 +15,3 @@ rattle_library(
         "//compiler/base",
         "//compiler/lemmas/goals:goal_lemmas",
         "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "profile_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":profile_tests.tests",
-)
-
-rattle_test(
-    name = "profile_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":profile_tests",
-    proved = False,
-)

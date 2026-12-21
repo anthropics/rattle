@@ -25,30 +25,3 @@ from std.Option use none, some
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
   abbrev pub mint : Id → Assertion
   mint id = invariant (any_ledger id)
-
-  -- The limit of `no_forging`: a proof that can reach the ledger can issue anything.
-  pub mint_issues : (id : Id) (b : Model) → mint id ⇛ ticket id b
-  unfolding alive
-  mint_issues id b =
-      entailed (alone ⨾ mono itself alone)
-      ▸ invariant_access no_token (any_ledger id) (ticket id b) emp_objective (λ G r. by do
-        begin [ "book", "_", "alive" ]
-        L ← obtain "book" itself
-        update [ "book" ] [ "book" ] (issue id L b)
-        z ← obtain "book" itself
-        have [ "book" ] [ "book", "ticket" ] itself
-        finish [ "book", "ticket", "alive" ]
-            (mono (choosing _ (with_row L z.0 (some b)) itself) itself))
-      ▸ entailed (first _)
-
-  pub mint_redeems : (id : Id) (b : Model) → mint id ∗ ticket id b ⇛ emp
-  unfolding alive
-  mint_redeems id b =
-      entailed (mono itself alone)
-      ▸ invariant_access no_token (any_ledger id) emp (ticket_objective id b) (λ G r. by do
-        begin [ "book", "ticket", "alive" ]
-        L ← obtain "book" itself
-        update [ "book", "ticket" ] [ "book" ] (redeem G id L b)
-        z ← obtain "book" itself
-        finish [ "book", "alive" ] (mono (choosing _ (with_row L z.0 none) itself) add_emp))
-      ▸ entailed (first _)

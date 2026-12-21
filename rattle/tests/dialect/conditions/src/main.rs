@@ -35,39 +35,3 @@ macro_rules! record {
 record!(#[doc = "It stays."] first: u8, #[cfg(test)] pub second: u16, third: bool);
 
 #[cfg(false)]
-missing! { anything }
-
-fn width(#[cfg(windows)] unused: bool, extra: u8) -> u8 {
-    #[cfg(target_pointer_width = "64")]
-    {
-        64 + extra
-    }
-    #[cfg(target_pointer_width = "32")]
-    {
-        32 + extra
-    }
-}
-
-fn main() {
-    #[cfg(feature = "quiet")]
-    return;
-
-    let bits = width(#[cfg(windows)] true, 1);
-    let list = [1, #[cfg(windows)] 2, #[cfg(unix)] 3];
-    assert_eq!(vec![#[cfg(unix)] 1, #[cfg(windows)] 2, 3], list);
-    assert!(match bits { #[cfg(windows)] _ => false, _ => true });
-    let name = match Unit::Bar {
-        #[cfg(not(debug_assertions))]
-        Unit::Bar => "b",
-        #[allow(unreachable_patterns)]
-        Unit::Bar => "bar",
-        _ => "#[cfg(any())] other",
-    };
-
-    #[cfg(feature = "loud")]
-    println!("{bits} {list:?} {name} {} {:?}", order(), Record::default());
-    println!("{:?} {} {}", Shape::Square, Shape::Square as u8, Shape::Dot == Shape::Dot);
-    println!("{:?} {}", Pair(5), shapes::sides::COUNT);
-    println!("{} {}", cfg!(feature = "loud"), gauges::IS_LOUD);
-    println!("{}", gauges::level_in(Box::new(Reading::default())));
-}

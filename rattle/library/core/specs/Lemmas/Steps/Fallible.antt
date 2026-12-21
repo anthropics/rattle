@@ -21,25 +21,3 @@ mod _ (wanted : Wanted) ⦃free : IsAllowed fallible_allocations wanted.may⦄ w
   pub may_map_pages : (size : ℕ) → wanted.may (on_world (plain (map_pages size))) ≡ true
   may_map_pages size =
       free.lets (on_world (plain (map_pages size))) (record { no_panic = refl }) refl
-
-  pub may_unmap_pages :
-      (p : Pointer) (size : ℕ) → wanted.may (on_world (plain (unmap_pages p size))) ≡ true
-  may_unmap_pages p size =
-      free.lets (on_world (plain (unmap_pages p size))) (record { no_panic = refl }) refl
-
-  pub may_remap_pages :
-      (p : Pointer) (size new : ℕ) → wanted.may (on_world (remap_pages p size new)) ≡ true
-  may_remap_pages p size new =
-      free.lets (on_world (remap_pages p size new)) (record { no_panic = refl }) refl
-
--- What a total callee with no bounds asks. The first argument is `refl`.
-pub asking_fallibly : {requires : Type 𝓁} {allowance : Allowance}
-    → Fits allowance fallible_allocations
-    → (wanted : Wanted) ⦃free : IsAllowed fallible_allocations wanted.may⦄
-    → requires
-    → requires
-      × (wanted.is_total ≡ true → Unit {𝓁})
-      × AreCovered (keeping_to allowance no_effects (Lift {0, 𝓁} ⊥)) wanted.may
-      × Unit {0}
-asking_fallibly {allowance} fits wanted ⦃free⦄ =
-    asking_listed {own = fallible_allocations} wanted free {smaller = allowance} fits

@@ -22,26 +22,3 @@ abbrev pub solver-rivals-impl-Solver-a-has_named_candidate :
 solver-rivals-impl-Solver-a-has_named_candidate = record { loop-id = λ now. Unit }
 
 abbrev pub solver-rivals-impl-Solver-a-has_rival :
-    goal.solver-rivals-impl-Solver-a-has_rival-given {0}
-solver-rivals-impl-Solver-a-has_rival = record { loop-id = λ now. Unit }
-
-abbrev pub solver-rivals-impl-Solver-a-lacks_held_impl :
-    goal.solver-rivals-impl-Solver-a-lacks_held_impl-given {0}
-solver-rivals-impl-Solver-a-lacks_held_impl = record {
-  loop-goal = λ now. loops.Counted now.goal-iterator-initial now.goal-iterator λ goal-index. Unit;
-}
-
-abbrev pub solver-rivals-impl-Solver-a-plain_rival :
-    goal.solver-rivals-impl-Solver-a-plain_rival-given {0}
-solver-rivals-impl-Solver-a-plain_rival = record {
-  loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index. Unit;
-}
-
-abbrev pub solver-rivals-require_screened : goal.solver-rivals-require_screened-given {0}
-solver-rivals-require_screened = record {
-  loop-argument = λ now.
-      loops.Counted now.argument-iterator-initial now.argument-iterator λ argument-index.
-        AddsNothing now.inference-initial.old.table now.inference.old.table
-        × HasAll now.inference.old.table now.own
-        × (length now.own ≡ argument-index);
-}

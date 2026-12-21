@@ -33,38 +33,3 @@ impl<T, const N: usize> Buffer<T, N> {
     }
 }
 
-pub fn four() -> usize
-    ensures { result ≡ 4 }
-{
-    Buffer::<u8, 5>::spare(&[1])
-}
-
-pub trait Pair {
-    ghost { use Rattle.imports.specs.Bounded Self 2 as two };
-
-    fn join(all: &[Self])
-        requires { two.IsShort all.now };
-
-    final fn most() -> u8
-        ensures { result ≡ two.capacity }
-    {
-        2
-    }
-}
-
-pub struct Fixed<const n: u8>;
-
-impl<const n: u8> Fixed<n> {
-    ghost { from Rattle.imports.specs.Bounded ℕ n use capacity };
-
-    pub fn later() -> impl Fn() -> u8 {
-        || -> u8 ensures { result ≡ capacity } { n }
-    }
-}
-
-/// The parameter isn't the `limit` of the import's terms.
-pub fn hiding(limit: u8) -> u8
-    ensures { result ≡ eleven }
-{
-    11
-}

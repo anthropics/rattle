@@ -29,34 +29,3 @@ scope-level-impl-Levels-a-declare = record {
         now.index λ index-at. Unit;
   loop-index-2 = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-2-at. Unit;
-}
-
-abbrev pub scope-level-impl-Levels-a-evaluate : scope-level-impl-Levels-a-evaluate-given {0}
-scope-level-impl-Levels-a-evaluate = record {
-  loop-left = λ now. Unit;
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub scope-level-impl-Scope-a-is_at_any_levels :
-    scope-level-impl-Scope-a-is_at_any_levels-given {0}
-scope-level-impl-Scope-a-is_at_any_levels = record {
-  loop-walk = λ now. HasAll now.types.now.table now.walk;
-}
-
-abbrev pub scope-level-impl-Scope-a-refuse_further_levels :
-    scope-level-impl-Scope-a-refuse_further_levels-given {0}
-scope-level-impl-Scope-a-refuse_further_levels = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub scope-level-logic_in : scope-level-logic_in-given {0}
-scope-level-logic_in = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}

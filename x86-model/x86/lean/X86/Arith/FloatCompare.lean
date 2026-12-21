@@ -29,34 +29,3 @@ def CompareKind.raises (kind : CompareKind) (t : FloatFormat) (a b : FloatValue)
 
 /-- `x` if it compares to `y` as `wanted`, and otherwise `y`, even if that is a NaN. -/
 def pickFloat (wanted : FloatOrder) (t : FloatFormat) (c : Mxcsr) (x y : Bits t.width) :
-    FloatResult t.width :=
-  let a := Ieee.unpack t c x
-  let b := Ieee.unpack t c y
-  ⟨Ieee.asRead t c (if Ieee.compare a b == wanted then x else y),
-   CompareKind.signaling.raises t a b⟩
-
-def FloatPredicate.answer (q : FloatPredicate) : FloatOrder → Bool
-  | .less => q.less
-  | .equal => q.equal
-  | .greater => q.greater
-  | .unordered => q.unordered
-
-def FloatPredicate.bit (q : FloatPredicate) (t : FloatFormat) (c : Mxcsr) (x y : Bits t.width) :
-    FloatResult 1 :=
-  let a := Ieee.unpack t c x
-  let b := Ieee.unpack t c y
-  ⟨Bits.ofBool 1 (q.answer (Ieee.compare a b)), q.kind.raises t a b⟩
-
-end Insn
-
-def FloatOrder.flags (order : FloatOrder) (f : Flags) : Flags :=
-  let nan := order == .unordered
-  { f with cf := nan || order == .less, pf := nan, zf := nan || order == .equal
-           af := false, sf := false, of := false }
-
-/-- Unsigned conditions test for greater and signed ones for less; both fail on a NaN. -/
-def FloatOrder.extendedFlags (order : FloatOrder) (f : Flags) : Flags :=
-  { order.flags f with
-    zf := order == .equal, of := order != .greater, sf := order == .equal || order == .unordered }
-
-end X86

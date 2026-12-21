@@ -16,21 +16,3 @@ from Rattle.x64_linking.specs.Lemmas.Theorem use objects_run_with_copies
 from RattleBehavior.Budget use RuntimeConfig
 from RattleGuarantees.Crates use CrateCode
 from RattleLanguage.Limits use CompilationConfig
-from RattleMirOptimizer.Foreign use Foreign
-from std.List use List
-
--- The premises after the first are what `link` ensures.
-pub fast_build :
-    (foreign : Foreign) (limits : CompilationConfig) (config : RuntimeConfig) (old : List CrateCode)
-    (main : ℕ) (objects : List Object) (bytes : List ℕ)
-    → AreBuiltFast foreign limits config old main objects
-    → CanLink (as_linked objects)
-    → Loading.IsStaticPie bytes
-    → Loading.WhenLoaded bytes (HasProgram (as_linked objects))
-    → IsCompiledBeside foreign limits config old main bytes
-fast_build foreign limits config old main objects bytes it can_link is_static loads =
-    declaring_build foreign limits config old it.new it.declared main it.keeps bytes it.specializes
-      it.are_instances it.keeps_declared
-      λ closed.
-        let (holds, has_declared) = it.hold closed in
-        rw (← has_declared) (objects_run_with_copies _ objects bytes holds can_link is_static loads)

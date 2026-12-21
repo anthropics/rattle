@@ -31,36 +31,3 @@ winding_loop⁻¹ = refl
 pub winding_loop⁻¹' : winding (sym' loop) ≡ negsuc 0
 unfolding sym'
 winding_loop⁻¹' = refl
-
-pub winding_loop⁻² : winding (sym loop ∙ sym loop) ≡ negsuc 1
-winding_loop⁻² = refl
-
-pub winding-int_loop⁵ : winding (int_loop (pos 5)) ≡ pos 5
-winding-int_loop⁵ = refl
-
-pub winding-int_loop⁻⁴ : winding (int_loop (negsuc 3)) ≡ negsuc 3
-unfolding ◌∙⁻¹'◌
-winding-int_loop⁻⁴ = refl
-
--- there and back: five loops forward composed with five backward winds to zero
-pub winding_cancel : winding (int_loop (pos 5) ∙ int_loop (negsuc 4)) ≡ pos 0
-unfolding ◌∙⁻¹'◌
-winding_cancel = refl
-
--- ua of the theorem ΩS¹ ≃ ℤ itself: transporting a loop along it is the loop's winding number,
--- and an integer transported back is int_loop of it on the nose (V's coercion from 1 to 0 at the
--- constant 1 returns the fiber's center outright, and coe at the closed ℤ is the identity), which
--- winds to the same integer
-pub ua-ΩS¹≃ℤ : transport (ua ΩS¹≃ℤ) (loop ∙ loop) ≡ pos 2
-unfolding ΩS¹≃ℤ transport
-ua-ΩS¹≃ℤ = refl
-
-pub ua_ΩS¹≃ℤ⁻¹ : winding (transport⁻¹ (ua ΩS¹≃ℤ) (negsuc 1)) ≡ negsuc 1
-unfolding ΩS¹≃ℤ transport⁻¹ ◌∙⁻¹'◌
-ua_ΩS¹≃ℤ⁻¹ = refl
-
-pub windings : ℤ × ℤ × ℤ × ℤ × ℤ × ℤ × ℤ × ℤ × ℤ × ℤ
-windings = (winding loop, winding (loop ∙ loop), winding (sym loop), winding (sym' loop),
-    winding (sym loop ∙ sym loop), winding (int_loop (pos 5)), winding (int_loop (negsuc 3)),
-    winding (int_loop (pos 5) ∙ int_loop (negsuc 4)), transport (ua ΩS¹≃ℤ) (loop ∙ loop),
-    winding (transport⁻¹ (ua ΩS¹≃ℤ) (negsuc 1)))

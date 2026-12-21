@@ -9,13 +9,3 @@ trait Named: Future<Output = u8> {}
 fn unpinned<'a>(it: Pin<&'a mut dyn Named>) -> &'a mut dyn Future<Output = u8> {
     it
 }
-
-fn sent(it: Pin<Box<dyn Named>>) -> Pin<Box<dyn Future<Output = u8> + Send>> {
-    it
-}
-
-fn longer<'a>(it: Pin<Box<dyn Named + 'a>>) -> Pin<Box<dyn Future<Output = u8>>> {
-    it
-}
-
-fn main() {}

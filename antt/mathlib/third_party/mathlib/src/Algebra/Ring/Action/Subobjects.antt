@@ -33,38 +33,3 @@ pub mod Submonoid where
 instance abbrev pub mul_semiring_action_subtype_mem {ℓ κ μ} :
     {M : Type ℓ} ⦃cM : Coded M⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃mM : Monoid M⦄ ⦃sR : Semiring R⦄
     ⦃actMR : MulSemiringAction M R⦄ {S : Type μ} ⦃cS : Coded S⦄ ⦃slSM : SetLike S M⦄ (s : S)
-    ⦃subSM : SubmonoidClass S M⦄
-    → MulSemiringAction (Subtype λ (x : M). x ∈ᵖ s) R
-mul_semiring_action_subtype_mem s = record {
-  to_distrib_mul_action = Submonoid.distrib_mul_action_subtype_mem s;
-  smul_one' = (Submonoid.mul_distrib_mul_action_subtype_mem s).smul_one';
-  smul_mul' = (Submonoid.mul_distrib_mul_action_subtype_mem s).smul_mul';
-}
-
-pub mod Submonoid where
-  -- A stronger version of `Submonoid.distrib_mul_action`.
-  instance abbrev pub mul_semiring_action {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃mM : Monoid M⦄ ⦃sR : Semiring R⦄
-      ⦃actMR : MulSemiringAction M R⦄ (H : Submonoid M)
-      → MulSemiringAction (↥ H) R
-  mul_semiring_action H = record {
-    to_distrib_mul_action = distrib_mul_action H;
-    smul_one' = (mul_distrib_mul_action H).smul_one';
-    smul_mul' = (mul_distrib_mul_action H).smul_mul';
-  }
-
-pub from Submonoid use mul_semiring_action as Submonoid-mul_semiring_action
-
-pub mod Subgroup where
-  -- A stronger version of the distributive multiplicative action of a subgroup.
-  instance abbrev pub mul_semiring_action {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃gG : Group G⦄ ⦃sR : Semiring R⦄
-      ⦃actGR : MulSemiringAction G R⦄ (H : Subgroup G)
-      → MulSemiringAction (↥ H) R
-  mul_semiring_action H = record {
-    to_distrib_mul_action = Submonoid.distrib_mul_action_subtype_mem H;
-    smul_one' = (Submonoid.mul_distrib_mul_action_subtype_mem H).smul_one';
-    smul_mul' = (Submonoid.mul_distrib_mul_action_subtype_mem H).smul_mul';
-  }
-
-pub from Subgroup use mul_semiring_action as Subgroup-mul_semiring_action

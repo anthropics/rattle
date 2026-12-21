@@ -35,39 +35,3 @@ def anyPart (x : Lease) : Sem Loc := do
   physical (x.start + skipped) (← anyUpTo (x.size - skipped))
 
 def setLeases (f : List Lease → List Lease) : Sem Unit :=
-  persistVirt fun v => { v with leases := f v.leases }
-
-def release (pages : List PAddr) : Sem Unit :=
-  setLeases (·.filter fun x => !pages.contains (x.start - x.start % pageBytes))
-
-/-- Write any bytes to occupied memory, then remember any part of the lease. A store to any byte
-is then noticed in some run. -/
-def renew (x : Lease) : Sem Unit := do
-  when x.occupied do
-    let loc ← anyPart x
-    ask (.store .plain (loc.place (← anyBits (8 * loc.length))))
-  let loc ← anyPart x
-  let seen := loc.place (← ask (.load loc))
-  setLeases fun xs => { x with seen := seen } :: xs.filter (·.start != x.start)
-
-def lease (start : PAddr) (size : Nat) : Sem Unit :=
-  renew { start := start, size := size, occupied := false, seen := [] }
-
-def occupy (start : PAddr) (size : Nat) : Sem Unit :=
-  renew { start := start, size := size, occupied := true, seen := [] }
-
-/-- What follows a store to leased memory is undefined. SDM 3C 27.11, APM 2 15.5.1. -/
-def checkLeases : Sem Unit := do
-  Sem.forM (fun x => do misusedIf (x.seen.loc.place (← ask (.load x.seen.loc)) != x.seen))
-    (← regs).virt.leases
-
-/-- The leases may go unchecked, since loading them would hold back later loads. -/
-def mapBit (map : Bits 64) (i : Nat) : Sem Bool := do
-  let byte ← loadPhysical 8 (map.toNat + i / 8)
-  maySkip checkLeases
-  pure (byte.bit (i % 8))
-
-def anyMapBit (map : Bits 64) (bits : List Nat) : Sem Bool := do
-  pure ((← parAll (bits.map (mapBit map))).any id)
-
-end X86.Virt

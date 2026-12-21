@@ -20,24 +20,3 @@ double (suc n) = suc (suc (double n))
 one : ℕ
 one = suc zero
 
-mod _ (n : ℕ) where
-  unfolding double
-
-  abbrev Same : ℕ → Type 0
-  Same m = m ≡ m
-
-  double-zero : double zero ≡ zero
-  double-zero = refl
-
-  double-one : double one ≡ suc (suc zero)
-  unfolding one
-  double-one = refl
-
-  mod _ where
-    unfolding one
-
-    again : double one ≡ suc one
-    again = refl
-
-  same : Same n → n ≡ n
-  same p = p

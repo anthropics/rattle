@@ -32,36 +32,3 @@ impl Source for Zeros {
     type Item = u8;
 
     fn next(&self) -> u8 {
-        0
-    }
-}
-
-struct Ones;
-
-impl Source for Ones {
-    type Item = u8;
-
-    fn next(&self) -> u8 {
-        1
-    }
-
-    fn measure(&self) -> u8
-    where
-        Self::Item: Size + Drop,
-    {
-        let size_of = |item: u8| item.size();
-        size_of(self.next())
-    }
-}
-
-fn of_any<S: Source>(source: &S) -> S::Item {
-    source.next()
-}
-
-fn of_bytes<S: Source<Item = u8>>(source: &S) -> u8 {
-    of_any(source) ^ source.measure()
-}
-
-fn of_both(zeros: &Zeros, ones: &Ones) -> u8 {
-    of_any(zeros) ^ of_bytes(zeros) ^ of_any(ones) ^ of_bytes(ones)
-}

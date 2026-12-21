@@ -27,31 +27,3 @@ data Tm : ℕ → Type 0 where
 data Vec : ℕ → Type 0 where
   vnil : Vec zero
   vcons : {n : ℕ} → ℕ → Vec n → Vec (suc n)
-
-data M (A : Type 0) : Type 0 where
-  no : M A
-  ju : A → M A
-
-abbrev isVar : (n : ℕ) → M (Tm n) → Bool
-isVar n m = elim m [ no ↦ false | ju (var i) ↦ true | ju (app f a) ↦ false | ju (lam b) ↦ false ]
-
-abbrev keep : (n : ℕ) → M (Tm n) → Tm n → Tm n
-keep n m d = elim m [ no ↦ d | ju (var i) ↦ var i | ju (app f x) ↦ f | ju (lam t) ↦ lam t ]
-
-abbrev tail : (n : ℕ) → Vec n → M (Vec (suc n)) → Vec n
-tail n d m = elim m [ no ↦ d | ju (vcons x xs) ↦ xs ]
-
-abbrev two : (n : ℕ) → Vec n → Vec (suc (suc n)) → Vec n
-two n d v = elim v [ vcons x (vcons y ys) ↦ d ]
-
-abbrev up : (n : ℕ) → Fin n → Fin (suc (suc n)) → Fin (suc n)
-up n d i = elim i [ fz ↦ fs d | fs fz ↦ fs d | fs (fs j) ↦ fs j ]
-
-abbrev «use» : Bool × Bool × Bool × Tm (suc zero) × Vec zero
-«use» =
-  ( isVar zero no
-  , isVar (suc zero) (ju (var fz))
-  , isVar zero (ju (lam (var fz)))
-  , keep (suc zero) no (var fz)
-  , tail zero vnil (ju (vcons zero vnil))
-  )

@@ -13,17 +13,3 @@ data ℕ : Type 0 where
 
 symbol υf
 
-δf : ℕ → ℕ
-δf = λ n. suc (suc n)
-
-sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
-
-g : ℕ → ℕ
-g = λ n. f n
-
-claim : (P : ℕ → Type 0) → P (suc (suc zero)) → P (g zero)
-claim = λ P x.
-  let a : [Υ υf] → P (g zero) = λ [Υ υf]. x in
-  let b : [Υ υf] → P (g zero) = λ [Υ υf]. x in
-  let c : [Υ υf] → P (g zero) = λ [Υ υf]. x in
-  x

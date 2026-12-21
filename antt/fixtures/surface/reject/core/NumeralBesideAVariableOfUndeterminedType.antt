@@ -30,35 +30,3 @@ abbrev returns {ℓ κ} : {R : Type κ} {Res : Type ℓ} → (Res → R → R) �
 returns t = after t
 
 abbrev Pr : Type 1
-Pr = Type 0
-
-abbrev claim : Type 0 → Pr → Pr
-claim P X = P × X
-
-abbrev Clause : Type 0 → Type 1
-Clause Res = Ask Pr (Res → Pr → Pr)
-
-abbrev typed : Clause ℕ
-typed = returns (λ (r : ℕ). claim (r ≡ 0))
-
-abbrev bound-again : Clause ℕ
-bound-again = returns (λ r. let r : ℕ = r in claim (r ≡ 0))
-
-abbrev named : Clause ℕ
-named = returns {Res = ℕ} (λ r. claim (r ≡ 0))
-
-abbrev bare : Clause ℕ
-bare = after (λ r. claim (r ≡ 0))
-
--- something else in the body says what `r` is before the numeral is read
-abbrev told : ℕ → Clause ℕ
-told n = returns (λ r. claim ((r ≡ n) × (r ≡ 0)))
-
-abbrev by-the-result : Clause ℕ
-by-the-result = returns (λ r. claim (r ≡ 0))
-
-abbrev ignore {ℓ} : {X : Type ℓ} → X → ℕ
-ignore x = zero
-
-abbrev t : ℕ
-t = ignore (returns {R = Pr} (λ r. claim (r ≡ 0)))

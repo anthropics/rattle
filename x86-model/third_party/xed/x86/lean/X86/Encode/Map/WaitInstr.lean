@@ -23,28 +23,3 @@ module
 public import X86.Encode.SystemField
 
 /-! Forms of waiting.
-
-Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE). -/
-
-@[expose] public section
-namespace X86.Encode
-open Insn Decode
-
-def waitForms : WaitInstr → List Form
-  | .monitor s asz =>
-    op 0x0F01 [.mandatory .np, .modrm 0xC8, .has .monitor] [dataSeg s, addressSize asz]
-  | .monitorx s asz =>
-    op 0x0F01 [.mandatory .np, .modrm 0xFA, .has .monitorx] [dataSeg s, addressSize asz]
-  | .umonitor s asz address =>
-    op 0x0FAE [.mandatory .pF3, .register, .digit 6, .has .waitpkg]
-      [dataSeg s, addressSize asz, rmGpr address]
-  | .mwait =>
-    op 0x0F01 [.mandatory .np, .modrm 0xC9, .has .monitor] [] ++
-    op 0x0F01 [.mandatory .np, .modrm 0xC9, .has .mwait] []
-  | .mwaitx => op 0x0F01 [.mandatory .np, .modrm 0xFB, .has .monitorx] []
-  | .tpause control =>
-    op 0x0FAE [.mandatory .p66, .register, .digit 6, .has .waitpkg] [rmGpr control]
-  | .umwait control =>
-    op 0x0FAE [.mandatory .pF2, .register, .digit 6, .has .waitpkg] [rmGpr control]
-
-end X86.Encode

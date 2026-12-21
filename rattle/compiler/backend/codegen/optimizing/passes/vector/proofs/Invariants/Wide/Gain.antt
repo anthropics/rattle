@@ -33,37 +33,3 @@ wide-gain-loads_first = record {
               → access (row_of now.f.now now.t.now u) ≡ some (a, n)
               → is_store (row_of now.f.now now.t.now u) ≡ true);
 }
-
-abbrev pub wide-gain-only_multiplies : goal.wide-gain-only_multiplies-given {0}
-wide-gain-only_multiplies = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
-}
-
-abbrev pub wide-gain-moves_once : goal.wide-gain-moves_once-given {0}
-wide-gain-moves_once = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at.
-          (now.stores ≤ row-at)
-          × Passes (leb_by_signs (pos 0) now.carried)
-          × Passes (leb_by_signs now.carried (pos row-at));
-}
-
-abbrev pub wide-gain-pays_gathers : goal.wide-gain-pays_gathers-given {0}
-wide-gain-pays_gathers = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
-}
-
-abbrev pub wide-gain-shifts : goal.wide-gain-shifts-given {0}
-wide-gain-shifts = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
-  loop-other = λ now.
-      loops.Ranged now.other-initial (λ at. now.other-initial ≤ now.other-end → at ≤ now.other-end)
-        now.other λ other-at. Unit;
-}

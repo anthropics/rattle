@@ -11,15 +11,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 abbrev k : (i : 𝕀) → ([ i = 0 ] → ℕ) → ℕ
-k i u = zero
-
-abbrev g : (t : ℕ) (i : 𝕀) (u : [ i = 0 ] → ℕ) → ℕ
-g zero i u = k i u
-g (suc n) i u = suc (g n i u)
-
-abbrev h : (i : 𝕀) (u : [ i = 0 ] → ℕ) (t : ℕ) → ℕ
-h i u zero = zero
-h i u (suc n) = suc (h i u n)
-
-abbrev «use» : ℕ
-«use» = g (suc (suc zero)) 0 ([ 0 = 0 ↦ zero ])

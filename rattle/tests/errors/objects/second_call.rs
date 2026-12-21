@@ -6,10 +6,3 @@
 
 trait Twice: Fn(&'static u64) -> u8 + Fn(&u8) -> [u64; 8] {}
 
-fn run<F: Fn(&'static u8) -> [u64; 8]>(_fill: F) {}
-
-fn pass(it: &dyn Twice) {
-    run(it)
-}
-
-fn main() {}

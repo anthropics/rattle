@@ -34,39 +34,3 @@ A function or an impl can't be used where its bounds would mix a name with a def
 
 These are refused too, as they would run another impl than the one that was chosen:
 
-- A `dyn`, a returned `impl Trait` or an `into_iter`, if its impl rests on other impls than the module would use.
-- A name for a bound on anything but a parameter or an associated type, as in `where Point: Ord`.
-- A name for a bound that the callee may also get from a blanket impl.
-- A name for a bound whose operation is built in, such as `u8: PartialEq` or `E: From<E>`.
-- A name behind an associated type that a bound fixes, as in `T: IntoIterator<IntoIter = Counter>`.
-
-A name reaches a function only through its bounds. So another parameter's impl, a function that is passed in, and a blanket impl of a trait that no bound asks for all run what was chosen for them, which may be the default.
-
-A `dyn` hides the impls that its trait's arguments were given. A method's own bound on such an argument, or generic code that is given the `dyn`, gets the caller's impl, which may be another, so that both run. Such a program can get a verdict, which is about the code that runs.
-
-## Types
-
-```rattle
-#[keyed_by(Ord)]
-pub struct Set<T: Ord> { .. }
-```
-
-The attribute says that a type's contents depend on an impl. With the bound as well, the type holds that impl. So `Set<ByX>` and `Set<Point>` are different types, and a set's methods run the order in its type. `Set<_>` and `Set::new()` infer it from the rest of the body. They take the module's impl as soon as code needs a type that only the impl tells. A cast, a comparison with a scalar, a literal in a pattern and an argument of a generic call wait. So such a literal doesn't look behind a reference, and a borrow of what such a call returns isn't dereferenced to fit. A trait with an associated type needs only the bound.
-
-A type with just the attribute or just the bound can't be used with a named impl of the trait, and nor can a generic type that contains it. With neither, each call picks its own impl, as a sort should.
-
-**A named impl can still reach the dialect's maps and sets.** Plain Rattle's hold their impl, but these don't, and the check that keeps names out reads only a callee's header. So it misses a map that comes from a trait's method or a wrapper's `DerefMut`. Such a map stays memory safe, and the program can get a verdict, but its keys may be out of order or repeated.
-
-Holding an impl has costs, which is why a type has to ask:
-
-- Generic code that names the type needs the bound, and a struct that contains it needs the attribute.
-- Two routes to the impl make two types, as `Ord` has two to `PartialEq`. So declare the strongest bound that the type's methods need.
-- A struct that contains it may be invariant, and a `dyn` can't hide the impl.
-
-## Not supported
-
-- Importing a name inside a function, or naming the default in a module that overrides it.
-- An imported `Step` in `for i in a..b` over integers, which counts with no impl.
-- Looking up a key in a `BTreeMap<ByX, V>`, since the lookup's own bounds get the default. Import `ByX`, or look it up in a function that is generic in the key.
-- Naming a keyed type's impl only after a cast, a `match` or an `==` has needed it. That use takes the default, so write the type where the value is made.
-- Naming a bound. A function over two orders takes two type parameters.

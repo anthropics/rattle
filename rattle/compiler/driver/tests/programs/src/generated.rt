@@ -28,33 +28,3 @@ fn bodies_of(program: &test_programs::Program) -> Bodies {
     for (id, function) in &program.functions {
         functions.push(Defined {
             id: *id,
-            name: name_of(*id),
-            header: None,
-            source: Some(Source::new(function.clone(), hint_for(*id))),
-        });
-    }
-    for (id, declaration) in &program.declarations {
-        declarations.push(Declared {
-            id: *id,
-            name: name_of(*id),
-            declaration: declaration.clone(),
-        });
-    }
-    Bodies::new(functions, declarations, vec![Fixed::Main.id()])
-}
-
-fn name_of(id: ItemId) -> Name {
-    if id == Fixed::Main.id() {
-        return Name::new("app::main");
-    }
-    Name::new(&format!("app::item{}", id.to_bits()))
-}
-
-/// Every third function is `inline`.
-fn hint_for(id: ItemId) -> Hint {
-    if id.to_bits() % 3 == 0 {
-        Hint::INLINE
-    } else {
-        Hint::UNMARKED
-    }
-}

@@ -16,21 +16,3 @@ from std.Path use ◌≡◌
 
 abbrev pub shared-fuse-write_others : goal.shared-fuse-write_others-given {1}
 shared-fuse-write_others = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. record {
-          main :
-              let sources = map operand_of now.args.fields in
-              ((i : ℕ) → get_elem? (map operand_of now.fields) i ≡ get_elem? sources (index-at + i))
-              × WritesClosed now.args.whole now.args.variant sources now.args.pass.old now.pass.old
-                  now.args.shared.now λ index. index < index-at × IsOther now.args.open_field index;
-          exists :
-              Stays now.args.pass.old now.pass.old
-              × Knows now.pass.old (greatest named_by now.fields);
-          counted : index-at + length now.fields ≡ length now.args.fields;
-          closed :
-              AreClosedFrom now.args.pass.old.layouts.now now.args.shared.now.types
-                now.args.open_field index-at now.fields;
-        };
-}

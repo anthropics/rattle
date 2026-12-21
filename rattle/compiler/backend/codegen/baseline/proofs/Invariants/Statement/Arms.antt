@@ -20,24 +20,3 @@ statement-arms-cases_of = record {
     count : (now.left ≡ length now.arms) × (now.left ≤ length now.labels.now);
     cases :
         now.cases ++ cases_of now.arms (reverse (take now.left now.labels.now))
-        ≡ cases_of now.args.arms (reverse now.labels.now);
-  };
-}
-
-abbrev pub statement-arms-impl-Arms-b-new : goal.statement-arms-impl-Arms-b-new-given {0}
-statement-arms-impl-Arms-b-new = record {
-  loop-made = λ now.
-      loops.Ranged now.made-initial (λ at. now.made-initial ≤ now.made-end → at ≤ now.made-end)
-        now.made
-        λ made-at.
-          Writes now.args.pass.old now.pass.old Nothing
-          × OpensAll now.args.pass.old.asm now.pass.old.asm (reverse now.labels)
-          × (length now.labels ≡ made-at);
-}
-
-abbrev pub statement-arms-push_keys : goal.statement-arms-push_keys-given {0}
-statement-arms-push_keys = record {
-  loop-keys = λ now.
-      now.cases.old ++ with_label now.keys now.label
-      ≡ now.args.cases.old ++ with_label now.args.keys now.label;
-}

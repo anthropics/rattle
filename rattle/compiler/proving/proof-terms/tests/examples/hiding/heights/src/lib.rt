@@ -26,31 +26,3 @@ pub struct Marked<T> {
     mark: usize,
     ghost inside: { mark ≤ length pile },
 }
-
-pub fn above<T>(marked: &Marked<T>) -> usize {
-    marked.pile.len() - marked.mark
-}
-
-pub struct Pallet<T> {
-    pub pile: Pile<T>,
-}
-
-/// This one's doesn't, so it has an `is_parametric` goal.
-pub struct Loaded<T> {
-    pallet: Pallet<T>,
-    ghost has_one: { 0 < length pallet.pile },
-}
-
-pub fn top<T>(loaded: &Loaded<T>) -> usize {
-    loaded.pallet.pile.len() - 1
-}
-
-/// Its own law is proved from the pile's.
-pub struct Tower<T> {
-    pile: Pile<T>,
-}
-
-impl<T> Model for Tower<T> {
-    ghost Value = { List T };
-    ghost Tower = { λ pile. pile };
-}

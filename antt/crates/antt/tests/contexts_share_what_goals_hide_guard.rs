@@ -22,27 +22,3 @@ fn peak_memory() -> Option<u64> {
 #[test]
 fn a_deep_nest_of_matches_with_many_hypotheses_takes_memory_in_proportion() {
     antt_process_sys::no_huge_pages(); // as antt does when it starts: where a machine hands them out, they raise the peak
-    const DEPTH: usize = 8_192;
-    let src = format!(
-        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata T8 : Type 0 where\n  leaf : T8\n  node : T8 → T8 → T8 → T8 → T8 → T8 → T8 → T8 → T8\n\nabbrev f : T8 → ℕ\nf t = {}zero{}\n",
-        "elim (node t t t t t t t t) [ leaf ↦ zero | node a b c d e g h i ↦ ".repeat(DEPTH),
-        " ]".repeat(DEPTH)
-    );
-    antt_terms::with_large_stack(move |stack| {
-        let opts = antt_elab::session::CheckOptions::on(stack);
-        let checked = antt_elab::session::check_file_with(&src, opts);
-        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-        let admitted =
-            |d: &antt_elab::session::DeclReport| d.status == antt_elab::session::Status::Admitted;
-        assert!(checked.decls.iter().all(admitted), "the nest is well typed");
-    });
-    let Some(peak) = peak_memory() else {
-        println!("no /proc/self/status here: nothing measured");
-        return;
-    };
-    println!("{DEPTH} matches with eight recursive fields: the process peaked at {peak} bytes");
-    assert!(
-        peak < 900 << 20,
-        "checking {DEPTH} nested matches with eight recursive fields each took the process to {peak} bytes, over the ceiling of 900 MiB: something is copied whole at every match again. Look at `Cx::displaying` and the collections of `Display` (crates/antt-elab/src/elab/mod.rs)."
-    );
-}

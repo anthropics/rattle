@@ -8,12 +8,3 @@ from std.Logic use ◌↔◌
 from std.Option use Option, some as Some
 from std.Path use ◌≡◌
 
-mod _ {K : Type 0} where
-  -- `find` gives each key's position in `keys`.
-  abbrev pub IsIndex : (K → Option ℕ) → List K → Type 0
-  IsIndex find keys =
-      (key : K) (slot : ℕ) → (find key ≡ Some slot) ↔ (get_elem? keys slot ≡ Some key)
-
-  abbrev pub HasNoRepeats : List K → Type 0
-  HasNoRepeats keys =
-      (key : K) (i j : ℕ) → get_elem? keys i ≡ Some key → get_elem? keys j ≡ Some key → i ≡ j

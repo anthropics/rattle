@@ -31,36 +31,3 @@ twice _ = record {
   once-2-ends = λ known _. known.requires.ends;
   returns = λ known. known.once-2.ensures.value ∙ λ i. known.once.ensures.value i / 2;
 }
-
-pub halve {𝓁} : halve-needs {𝓁}
-halve = record { returns = λ known. known.into_inner.ensures.value ∙ known.new.ensures.value }
-
-halves {𝓁} : (step : Model) → Halves {𝓁} halving step
-halves _ = record {
-  takes_any = λ _. tt;
-  gives_half = λ _ _ is_half. is_half.lower;
-  never_panics = λ _. impossible;
-}
-
-pub impl-Drop-for-Last-drop {𝓁} : impl-Drop-for-Last-drop-needs {𝓁}
-impl-Drop-for-Last-drop = record {
-  pointer_to-halve = λ _ _ _ _ _. record {
-    requires = record {};
-    ensures = λ _ is_half. record { lower = is_half.lower };
-    allowed = λ _ _ does. does;
-  };
-  twice-requires-clause-halves = λ _. halves _;
-  twice-requires-clause-ends = λ _. refl;
-}
-
-pub main {𝓁} : main-needs {𝓁}
-main = record {
-  pointer_to-halve = λ _ _ _ _ _. record {
-    requires = record {};
-    ensures = λ _ is_half. record { lower = is_half.lower };
-    allowed = λ _ _ does. does;
-  };
-  twice-requires-clause-halves = λ _. halves _;
-  twice-requires-clause-ends = λ _. refl;
-  returns = λ known. known.twice.ensures.value;
-}

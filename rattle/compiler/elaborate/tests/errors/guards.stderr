@@ -24,28 +24,3 @@ error: a guard could write this through a raw pointer between two tests, so matc
   --> guards.rt:30:16
    |
 30 |         match *pair {
-   |                ^^^^
-
-error: this value may have been moved
-  --> guards.rt:42:14
-   |
-42 |         2 => take(value),
-   |              ^^^^^^^^^^^
-note: the move is at guards.rt:41:14
-   |
-41 |         1 if take(value) => true,
-   |              ^^^^^^^^^^^
-
-error: a guard or an index can't change what it applies to
-  --> guards.rt:61:21
-   |
-61 |         (2, _) if { pair.1 = 0; holds } => 3,
-   |                     ^^^^^^^^^^
-
-error: this place isn't mutable
-  --> guards.rt:78:46
-   |
-78 |         ref mut it @ Some(_) if { look(&it); *it = None; false } => 1,
-   |                                              ^^^^^^^^^^
-
-found 7 errors

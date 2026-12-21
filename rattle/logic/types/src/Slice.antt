@@ -26,31 +26,3 @@ from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Slice {𝓁} use
     array_id, array_type, mut_slice_id, mut_slice_type, ref_slice_id, ref_slice_type
-from RattleOwnership.Source {𝓁} use SourceType
-from RattleOwnership.Stored.Setting {𝓁} use Defines
-from RattleOwnership.Values use
-    IsPlace, first_value, number_of as number_in, other_values, pointer_of, type_align, type_size,
-    values_in
-from RattleTriples.Locations use offset_by
-from native.List use length
-from std.List use List, [], ◌∷◌
-from std.Option use none
-from std.Path use ◌≡◌
-pub mod Elements
-pub mod Lengths
-pub mod Arrays
-pub mod References
-pub mod Buffers
-pub mod Masks
-
--- ---- Slices. Each takes its MIR struct.
-
--- The crate that declares the two structs exports these.
-abbrev pub slice_definitions : ⦃D : Declarations⦄ → List (ℕ × (Name → Definition))
-slice_definitions =
-    [ (array_id, array_type), (ref_slice_id, ref_slice_type), (mut_slice_id, mut_slice_type) ]
-
-pub record HasSlices ⦃R : Resources⦄ ⦃S : Setting⦄ : Type (𝓁 + 1) where
-  pub arrays : Defines array_id array_type
-  pub refs : Defines ref_slice_id ref_slice_type
-  pub muts : Defines mut_slice_id mut_slice_type

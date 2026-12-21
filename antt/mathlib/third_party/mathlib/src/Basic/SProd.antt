@@ -16,20 +16,3 @@
 -- We introduce the notation `x ×ˢ y` for the `sprod` of any `SProd` structure.
 
 from mathlib.Prelude.Base use Coded, codes, Π_coded
-
--- Notation class for the set product `×ˢ`.
-pub record SProd {ℓ κ μ} (α : Type ℓ) (β : Type κ) (γ : Type μ) : Type (ℓ ⊔ κ ⊔ μ) where
-  -- The Cartesian product `s ×ˢ t` is the set of `(a, b)` such that `a ∈ s` and `b ∈ t`.
-  pub sprod : α → β → γ
-
-pub mod SProd where
-  instance pub coded {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      → Coded (SProd α β γ)
-  coded = hlevel codes
-
-pub from SProd use coded as SProd-coded
-
-abbrev pub SProd-sprod {ℓ κ μ} :
-    {α : Type ℓ} {β : Type κ} {γ : Type μ} ⦃i : SProd α β γ⦄ → α → β → γ
-SProd-sprod ⦃i⦄ a b = i.sprod a b

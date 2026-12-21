@@ -22,27 +22,3 @@ parser-item_text-skip_item-returns-then-at_list_end-clause-len known = grind_qf 
     after_item_step (MAX_FILE_BYTES - known.loop-parser.for-counter) known.loop-parser.part
       known.loop-parser.parser.tokens.rest)
 
-pub parser-item_text-skip_item-returns-then-skip_tree-clause-len :
-    goal.parser-item_text-skip_item-returns-then-skip_tree-clause-len-goal
-unfolding item_len
-parser-item_text-skip_item-returns-then-skip_tree-clause-len known = grind_qf (
-    after_item_step (MAX_FILE_BYTES - known.loop-parser.for-counter) known.loop-parser.part
-      known.loop-parser.parser.tokens.rest)
-
-pub parser-item_text-skip_item-loop-parser-preserved :
-    goal.parser-item_text-skip_item-loop-parser-preserved-goal
-parser-item_text-skip_item-loop-parser-preserved known =
-    loops.ranged_at (known.loop-parser.for-counter + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds = grind_qf (
-          after_item_step (MAX_FILE_BYTES - known.loop-parser.for-counter) known.loop-parser.part
-            known.loop-parser.parser.tokens.rest);
-    })
-
-pub parser-item_text-skip_item-returns-clause-len :
-    goal.parser-item_text-skip_item-returns-clause-len-goal
-unfolding item_len
-parser-item_text-skip_item-returns-clause-len known = grind_qf (
-    after_item_step (MAX_FILE_BYTES - known.loop-parser.for-counter) known.loop-parser.part
-      known.loop-parser.parser.tokens.rest)

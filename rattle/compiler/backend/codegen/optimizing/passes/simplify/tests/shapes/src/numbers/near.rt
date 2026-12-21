@@ -24,29 +24,3 @@ fn divided(f: &mut Func, op: DivOp, word: Operand, by: u64) {
     };
     build::push(f, line);
     give(f, entry, reg(part));
-}
-
-fn multiplies(f: &Func) -> bool {
-    for k in 0..f.ninsts {
-        if let Inst::Bin {
-            op: BinOp::MulHigh, ..
-        } = f.insts[k]
-        {
-            return true;
-        }
-    }
-    false
-}
-
-pub fn all(r: &mut Run) {
-    let param = reg(Reg { id: 0 });
-    for (op, picks) in [(DivOp::Rem, 1), (DivOp::Div, 0)] {
-        divided(&mut r.f, op, param, 513);
-        let near = r.simplified(false);
-        assert!(!multiplies(near) && selects(near) == picks);
-        divided(&mut r.f, op, param, 511);
-        assert!(multiplies(r.simplified(false)));
-        divided(&mut r.f, op, imm(600), 513);
-        assert!(selects(r.simplified(false)) == 0);
-    }
-}

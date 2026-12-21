@@ -16,20 +16,3 @@ from RattleGenerated.Prelude use Err, Ok, Result
 from native.List use length
 from std.Option use none as None, some as Some
 from std.Path use ◌≡◌
-
-abbrev pub IsFile : Text → FileView → Type 0
-IsFile text parsed =
-    (length (errors_of parsed) ≡ 0 → Grammar.file text ≡ Some (items_of parsed))
-    × (0 < length (errors_of parsed) → Grammar.file text ≡ None)
-
-abbrev pub IsExpansion : Input → FileView → Type 0
-IsExpansion input parsed =
-    (length (errors_of parsed) ≡ 0 → Grammar.expansion input ≡ Some (items_of parsed))
-    × (0 < length (errors_of parsed) → Grammar.expansion input ≡ None)
-
-unfoldable pub HasItem : FileView → Type 0
-HasItem parsed = items_of parsed ≡ Ast.nil → ⊥
-
-abbrev pub IsBody : Input → Result BodyView (Extent × Error) → Type 0
-IsBody input (Ok parsed) = Grammar.body input ≡ Some (body_of parsed)
-IsBody input (Err _) = Grammar.body input ≡ None

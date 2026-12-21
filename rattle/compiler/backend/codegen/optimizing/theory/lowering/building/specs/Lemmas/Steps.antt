@@ -25,30 +25,3 @@ hand_in : (o : Option ℕ) (w : Written) (G : Graph) (e : End)
     → HandAt o w.lines G ([], e)
 hand_in none w G e x = tt
 hand_in (some l) w G e x =
-    rw (append-nil w.lines) (x.0 l (w.lines, e) (rw (true_of_Passes (eqb l l) (Passes-eqb_self l))))
-
-pub Hand-End : (w : Written) (G : Graph) (e : End) → Extends (finished w e) G → Hand w G ([], e)
-Hand-End w G e x = hand_in w.here w G e x
-
--- the block that starts is the block of that label
-pub Hand-label : (w : Written) (G : Graph) (l : ℕ) (c : Code)
-    → Hand (started w l) G c
-    → get_elem? G.blocks l ≡ some c
-Hand-label w G l c h = h
-
-pub Grows-start : (w : Written) (l : ℕ) → Grows w (started w l)
-Grows-start w l = (λ x c e. e, omega)
-
-Grows-in : (o : Option ℕ) (w : Written) (e : End)
-    → ((x : ℕ) → o ≡ some x → w.ended x ≡ none)
-    → Grows w (end_in o w e)
-Grows-in none w e k = (λ l c p. p, omega)
-Grows-in (some y) w e k =
-    (λ x d q. elim (ℕ_discrete x y) [
-      | yes same ↦ absurd (none-ne-some d (sym (k y refl) ∙ rw same at q))
-      | no other ↦ rw (false_unless_Passes (eqb x y) λ t. other (eq_of_Passes-eqb x y t)) q
-    ],
-      omega)
-
-pub Grows-End : (w : Written) (e : End) → Open w → Grows w (finished w e)
-Grows-End w e o = Grows-in w.here w e o

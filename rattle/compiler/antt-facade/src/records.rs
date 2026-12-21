@@ -22,27 +22,3 @@ pub fn records_length(interface: &[u8]) -> usize {
 fn lines_of(bytes: &[u8]) -> impl Iterator<Item = &[u8]> {
     let lines = bytes.split_inclusive(|&byte| byte == b'\n');
     lines.take_while(|line| line.starts_with(b"{"))
-}
-
-#[derive(Default)]
-pub(crate) struct Records(BTreeSet<Vec<u8>>);
-
-impl Records {
-    /// Adds those that the bytes start with, and returns the rest.
-    pub(crate) fn take_from<'a>(&mut self, bytes: &'a [u8]) -> &'a [u8] {
-        let records = lines_of(bytes).map(|line| line.trim_ascii_end().to_vec());
-        self.0.extend(records);
-        bytes.get(records_length(bytes)..).unwrap_or_default()
-    }
-
-    pub(crate) fn to_vec(&self) -> Vec<Vec<u8>> {
-        self.0.iter().cloned().collect()
-    }
-
-    /// A check hands on its own record, and all that it was given.
-    pub(crate) fn encode_with(&self, own: Vec<u8>) -> Vec<u8> {
-        let all = BTreeSet::from_iter(self.0.iter().chain([&own]));
-        let lines = all.into_iter().flat_map(|record| [record, &b"\n"[..]]);
-        Vec::from_iter(lines).concat()
-    }
-}

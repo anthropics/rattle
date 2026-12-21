@@ -30,34 +30,3 @@ abbrev idf : {A : Type 0} → A → A
 idf x = x
 
 abbrev cast : ℕ
-cast = idf {A = ?} true
-
-abbrev index : (n : ℕ) → Vec ℕ n → ℕ
-index n v = let w : Vec ℕ ? = v in zero
-
-abbrev each : ℕ
-each = let a : ℕ = idf {A = ?} zero in let b : Bool = idf {A = ?} true in zero
-
-abbrev sig : (v : Vec ℕ ?) → Eq (Vec ℕ zero) v nil → ℕ
-sig v p = zero
-
-abbrev around : (i : 𝕀) → ℕ [ i = 0 ↦ suc zero ]
-around i = suc ?
-
-abbrev face : (i : 𝕀) → ℕ [ i = 0 ↦ zero ]
-face i = ?
-
-abbrev line : (i : 𝕀) → ℕ [ i = 0 ↦ zero ]
-line = λ i. ?
-
-abbrev tube : (p : (i : 𝕀) → ℕ [ i = 0 ↦ zero | i = 1 ↦ suc zero ]) → (i : 𝕀) → ℕ [ i = 0 ↦ suc zero | i = 1 ↦ zero ]
-tube p = λ i. hcom 0 1 zero [ i = 0 ↦ j. p j | i = 1 ↦ j. ? ]
-
-abbrev two : ℕ
-two = let w : Vec ℕ ? = idf {A = Vec ℕ ?} nil in zero
-
-abbrev thrice : (n : ℕ) → Vec ℕ n → ℕ
-thrice n v = let k : ℕ = ? in let a : Vec ℕ k = v in let b : Vec ℕ k = v in let c : Vec ℕ k = v in zero
-
-abbrev nothing : ℕ → ℕ
-nothing n = suc ?

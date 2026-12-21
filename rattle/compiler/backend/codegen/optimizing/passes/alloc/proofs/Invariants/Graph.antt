@@ -31,36 +31,3 @@ graph-impl-Graph-fill generics = record { loop-k = λ now. Unit; loop-k-measure 
 
 abbrev pub graph-impl-Graph-read : (generics : _) → goal.graph-impl-Graph-read-given {0} generics
 graph-impl-Graph-read generics = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. now.first ≡ edges_to now.f.now b-at;
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          (now.first ≡ edges_to now.f.now now.b)
-          × (now.len ≡ edge_count (block_at now.f.now now.b).term)
-          × (now.first + now.len ≤ EDGES);
-}
-
-abbrev pub graph-impl-Graph-walk : goal.graph-impl-Graph-walk-given {0}
-graph-impl-Graph-walk = record {
-  loop-top = λ now. (now.top ≤ BLOCKS) × (now.reached ≤ BLOCKS);
-  loop-top-measure = λ now. now.turns;
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. now.reached ≤ BLOCKS;
-}
-
-abbrev pub graph-work_in : (generics : _) → goal.graph-work_in-given {0} generics
-graph-work_in generics = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub graph-only_sets : (generics : _) → goal.graph-only_sets-given {0} generics
-graph-only_sets generics = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}

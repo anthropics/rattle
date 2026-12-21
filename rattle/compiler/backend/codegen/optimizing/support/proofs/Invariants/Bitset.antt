@@ -21,26 +21,3 @@ bitset-clear = record {
 }
 
 abbrev pub bitset-copy : goal.bitset-copy-given {0}
-bitset-copy = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at.
-          (i-at ≤ length now.into.old)
-          × (length now.into.old ≡ length now.into-initial.old)
-          × ((k : ℕ) → k < i-at → get_or now.into.old k 0 ≡ get_or now.from.now k 0);
-}
-
-abbrev pub bitset-is_subset : goal.bitset-is_subset-given {0}
-bitset-is_subset = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at.
-          (i-at ≤ length now.part.now) × ((k : ℕ) → k < i-at → Inside now.part.now now.whole.now k);
-}
-
-abbrev pub bitset-union : goal.bitset-union-given {0}
-bitset-union = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. (i-at ≤ length now.into.old) × (length now.into.old ≡ length now.into-initial.old);
-}

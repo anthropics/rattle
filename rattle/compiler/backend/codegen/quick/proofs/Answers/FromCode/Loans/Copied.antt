@@ -24,29 +24,3 @@ from_code-loans-copied-store-requires known = search bounds
 pub from_code-loans-copied-returns-clause-copies :
     goal.from_code-loans-copied-returns-clause-copies-goal
 from_code-loans-copied-returns-clause-copies known =
-    let made = known.room-room.ensures.makes in
-    let stored = known.store.ensures.stores in
-    record {
-      was_supported = λ is. made.was_supported (stored.was_supported is);
-      claim = λ is fit (there, is_type, form).
-          let added =
-            made.claim (stored.was_supported is) fit (grind_qf only (rw form at is_type)) in
-          let still = still_fit added.runs.writes fit in
-          let has = added.is_room.has in
-          let is_address = known.address-to.ensures.fine still.1 has in
-          let finds =
-            (known.address-to.ensures.meaning
-              (has_value known.borrow-room.new.b _ has.is_there)).0 in
-          let kept = still_there added.runs.writes.extends fit.1 known.args.value there in
-          rw known.at.ensures.value (
-            has_copied _ _ known.args.l.new _ known.address-to.result known.args.value added
-              ((fit.1, still.1), there, form) (finds, is_address)
-              (stored.claim is still (is_address, kept, is_type))
-              (known.store.ensures.objects still (is_address, kept, is_type)));
-    }
-
-pub from_code-loans-copied-returns-clause-exists :
-    goal.from_code-loans-copied-returns-clause-exists-goal
-from_code-loans-copied-returns-clause-exists known = grind_qf only (known.requires,
-    known.room-room.ensures.exists, known.address-to.ensures.exists, known.store.ensures.exists,
-    known.at.ensures.value)

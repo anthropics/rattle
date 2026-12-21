@@ -16,21 +16,3 @@ pub fn latter(first: bool, second: bool) -> bool
 
 pub fn forward(flag: bool) -> bool
     ensures { result ≡ flag }
-{
-    latter(true, flag)
-}
-
-#[partial]
-pub fn confined() {}
-
-#[partial]
-#[unconfined]
-pub fn roaming() {
-    confined()
-}
-
-#[partial]
-#[unconfined]
-pub fn roaming_too() {
-    roaming()
-}

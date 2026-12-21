@@ -25,29 +25,3 @@ pub(super) unsafe fn add_one<'a>(count: *mut usize)
         out_of_memory();
     }
 }
-
-/// It fails if the count of owners is 0, full or locked, or changes meanwhile.
-pub(super) unsafe fn try_add_one<'a>(count: *mut usize) -> bool
-    ghost sharing: { specs.Sharing }
-    requires* { specs.arc.fcount_at (specs.of_owners, sharing) lifetime-a count }
-    ensures* { specs.arc.fone_more_if result-mir (specs.of_owners, sharing) }
-{
-    let seen = unsafe { intrinsics::atomic_load_seq_cst(count) };
-    if (seen == 0) | (seen > max_count!()) {
-        return false;
-    }
-    unsafe { intrinsics::compare_exchange_seq_cst(count, seen, seen + 1) == seen }
-}
-
-/// How many owners a count stands for. It is all ones while the only owner looks for weak pointers.
-pub(super) fn owners_in(count: usize) -> usize {
-    if count == !0 { 1 } else { count }
-}
-
-/// Whether `try_add_one` may yet succeed, given the count of owners.
-pub(super) fn may_retry(count: usize) -> bool {
-    if owners_in(count) > max_count!() {
-        out_of_memory();
-    }
-    count != 0
-}

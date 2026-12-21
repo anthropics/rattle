@@ -28,32 +28,3 @@ mod _ {κ} {B : Type 1} {Q : B → Type κ} where
       → (step Spec.>>= rest) allows Q
   (a, picked, fact) >>= later =
       let (b, way, holds) = later (a, fact) in (b, (a, picked, way), holds)
-
-  pub pick {ℓ} : {A : Type ℓ} {set : A → Type 0} {rest : A → May B} (a : A)
-      → a ∈ set
-      → rest a allows Q
-      → (b : B) × (b ∈ (set Spec.>>= rest)) × Q b
-  pick a picked (b, way, holds) = (b, (a, picked, way), holds)
-
-  pub meet {ℓ} : {Condition : Type ℓ} {rest : May B}
-      → Condition
-      → rest allows Q
-      → (b : B) × (b ∈ (Condition Spec.>> rest)) × Q b
-  meet met (b, way, holds) = (b, (met, way), holds)
-
-  pub this_way : {one other : May B} → one allows Q → (one or other) allows Q
-  this_way (b, way, holds) = (b, inl way, holds)
-
-  pub next_way : {one other : May B} → other allows Q → (one or other) allows Q
-  next_way (b, way, holds) = (b, inr way, holds)
-
-  pub done : {b : B} → Q b → Spec.only b allows Q
-  done holds = (_, refl, holds)
-
-  pub weaken {μ} :
-      {step : May B} {P : B → Type μ} → step allows P → ((b : B) → P b → Q b) → step allows Q
-  weaken (b, way, holds) implies = (b, way, implies b holds)
-
--- It states the fact, which a proof by cases needs.
-pub showing {κ} : {A : Type 1} {step : May A} (P : A → Type κ) → step allows P → step allows P
-showing _ proof = proof

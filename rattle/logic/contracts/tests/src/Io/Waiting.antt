@@ -25,29 +25,3 @@ from RattleTriples.Triple {𝓁} use Triple
 from std.Bool use true
 from std.List use List, []
 from std.Path use sym, ◌≡◌
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (t : Thread) (clear : t.owes ≡ []) where
-  -- For the invariant of a loop that need never end.
-  pub free_with : (P : Assertion) → on_thread t ∗ P ⊢ free t.id (on_thread t ∗ P)
-  free_with P = mono (thread_is_free t clear) itself ⨾ free_beside t.id _ _ itself
-
-  -- A system call, whether or not it may hang.
-  pub waiting :
-      {fold : Fold} {call : SystemRequest} {P U : Assertion} (name : String) (operands : List Value)
-      (Φ : ℤ → Assertion)
-      → may_deadlock fold ≡ true
-      → Answers (record { thread = t.id; fold = fold }) name operands call P U Φ
-      → Triple
-          (record { thread = t.id; fold = fold })
-          (on_thread t ∗ P)
-          (asking name operands)
-          λ code. on_thread t ∗ Φ code
-  waiting _ _ _ may answers =
-      strengthen
-        (assoc _ _ _
-          ⨾ comm _ _
-          ⨾ mono (comm _ _ ⨾ mono itself (along (obligations t.id) clear)) itself)
-        (weaken (frame _ (idle_rule answers may)) λ _.
-          comm _ _
-          ⨾ mono itself (comm _ _ ⨾ mono (along (obligations t.id) (sym clear)) itself)
-          ⨾ assoc' _ _ _)

@@ -11,15 +11,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 infixl 6 ◌⟨◌⟩◌
-abbrev ◌⟨◌⟩◌ : ℕ → ([ 0 = 0 ] → ℕ) → ([ 0 = 1 ] → [ ]) → ℕ
-n ⟨ u ⟩ v = n
-
-infixl 6 ◌⟪◌⟫◌
-abbrev ◌⟪◌⟫◌ : ℕ → ([ 0 = 1 ] → [ ]) → ([ 0 = 0 ] → ℕ) → ℕ
-n ⟪ u ⟫ v = n
-
-abbrev liveThenDead : ℕ → ℕ → ℕ
-liveThenDead = (zero ⟨◌⟩◌)
-
-abbrev deadThenLive : ℕ → ℕ → ℕ
-deadThenLive = (zero ⟪◌⟫◌)

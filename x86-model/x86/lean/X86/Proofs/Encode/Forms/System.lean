@@ -3,8 +3,3 @@
 module
 
 public import X86.Proofs.Encode.Tactic
-
-@[expose] public section
-open X86.Encode.Prover
-
-forms_decode state system privileged wait tsx cet uintr vmx svm confidential

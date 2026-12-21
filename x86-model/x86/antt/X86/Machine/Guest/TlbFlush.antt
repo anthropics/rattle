@@ -34,39 +34,3 @@ invvpidAddress vpid la = record {
   nested = guestTables;
 }
 
-unfoldable pub invvpidContext : (vpid : Bits 32) → TlbFlush
-invvpidContext vpid = whole (only vpid) true guestTables
-
-unfoldable pub invvpidAll : TlbFlush
-invvpidAll = whole allButZero true guestTables
-
-unfoldable pub invvpidKeepGlobals : (vpid : Bits 32) → TlbFlush
-invvpidKeepGlobals vpid = whole (only vpid) false guestTables
-
--- Entry and exit without VPIDs.
-unfoldable pub withoutVpids : TlbFlush
-withoutVpids = invvpidContext (0 # 32)
-
--- TLB control 01h, 03h and 07h.
-
-unfoldable pub allAsids : TlbFlush
-allAsids = whole all true bothTables
-
-unfoldable pub oneAsid : (asid : Bits 32) → TlbFlush
-oneAsid asid = whole (only asid) true bothTables
-
-unfoldable pub asidKeepGlobals : (asid : Bits 32) → TlbFlush
-asidKeepGlobals asid = whole (only asid) false guestTables
-
--- INVLPGA.
-
-unfoldable pub invlpga : (asid : Bits 32) (la : Bits 64) (nested : NestedReach) → TlbFlush
-invlpga asid la nested = record {
-  pages = some [ la ];
-  tables = some [ la ];
-  pcid = none;
-  globals = true;
-  widePages = true;
-  asids = only asid;
-  nested = nested;
-}

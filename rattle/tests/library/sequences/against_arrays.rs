@@ -16,21 +16,3 @@ fn answers<A: PartialEq<B>, B>(left: A, right: B) -> (bool, bool) {
 
 fn compare<T: PartialEq<U>, U, const N: usize>(vector: Vec<T>, array: &[U; N]) {
     let of_slice = answers::<&[T], &[U; N]>(&vector, array);
-    println!("{of_slice:?} {:?}", answers::<Vec<T>, &[U; N]>(vector, array));
-}
-
-fn main() {
-    compare(vec![1u8, 2, 3], &[1u8, 2, 3]);
-    compare(vec![1u8, 2, 3], &[0u8, 2, 3]);
-    compare(vec![1u8, 2, 3], &[1u8, 2, 4]);
-
-    compare(vec![1u8, 2], &[1u8, 2, 3]);
-    compare(vec![1u8, 2, 3, 4], &[1u8, 2, 3]);
-    compare(Vec::<u8>::new(), &[0u8; 0]);
-    compare(vec![1u8], &[0u8; 0]);
-
-    compare(vec![Meters(5)], &[5u8]);
-    compare(vec![Meters(5)], &[6u8]);
-    compare(vec![f64::NAN], &[f64::NAN]);
-    compare(vec![0.0f64], &[-0.0f64]);
-}

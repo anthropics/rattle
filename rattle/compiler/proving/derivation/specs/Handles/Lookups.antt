@@ -33,37 +33,3 @@ mod _ (body : Function) (found : Lookups) where
   AreLong =
       (length found.kinds ≡ length body.table.entries)
       × (length found.called ≡ length body.tables.callees)
-
-  abbrev pub kind_at : Place → Option Kind
-  kind_at place =
-      and_then (λ entry. get_elem? found.kinds entry.ty.index)
-        (get_elem? body.tables.places.entries place.field-0)
-
-  abbrev pub HasReceiver : CalleeId → Operands → Type 0
-  HasReceiver callee operands = IfSome (get_elem? found.called callee.field-0) λ it.
-      IsTrue (it.is_closure || it.gives_place)
-      → 0 < length (within body.tables.operands operands.field-0)
-
-  abbrev pub Lends : Variable → Type 0
-  Lends x =
-      IfSome (get_elem? body.tables.places.roots x.field-0)
-        λ whole. IfSome (kind_at whole) λ it. IsSome it.access
-
-  abbrev pub ArmsFit : Place → List Arm → Type 0
-  ArmsFit place arms = IfSome (kind_at place) λ it. All (ArmFits body it.variants) arms
-
-  abbrev pub ValueFits : Variable → Rvalue → Type 0
-  ValueFits x (Rvalue.Reborrow _) = Lends x
-  ValueFits _ _ = ⊤
-
-  abbrev pub Fits : Statement → Type 0
-  Fits (Statement.Call _ callee operands) = HasReceiver callee operands
-  Fits (Statement.Assign x value) = ValueFits x value
-  Fits (Statement.Switch place arms _) = ArmsFit place (within body.tables.arms arms.field-0)
-  Fits _ = ⊤
-
-  abbrev pub AllFit : Type 0
-  AllFit = All (λ node. Fits node.statement) body.tables.nodes
-
-  abbrev pub AreFor : Type 0
-  AreFor = AreLong × AllFit

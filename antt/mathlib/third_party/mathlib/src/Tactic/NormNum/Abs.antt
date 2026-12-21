@@ -29,34 +29,3 @@ from mathlib.Data.Int.Cast.Defs use
     AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one
 from mathlib.Data.Nat.Cast.Defs use
     AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast,
-    AddMonoidWithOne-to_one
-from mathlib.Order.Defs.Lattice use
-    DistribLattice-to_lattice, Lattice-to_semilattice_inf, SemilatticeInf-to_partial_order
-from mathlib.Order.Defs.LinearOrder use LinearOrder
-from mathlib.Order.Defs.PartialOrder use PartialOrder-to_preorder, Preorder-to_le
-from mathlib.Order.Lattice use distrib_lattice_of_linear_order
-from mathlib.Prelude.Base use Coded, El-mere, in_eq, ℕ
-mod Nat where
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast_nonneg'
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast_nonneg
-
-pub mod NormNum where
-  pub from mathlib.Tactic.NormNum.Result.NormNum use IsNnRat
-
-  pub mod IsNnRat where
-    pub from mathlib.Tactic.NormNum.Result.NormNum.IsNnRat use mk, rec
-
-pub mod NormNum where
-  pub mod IsNnRat where
-    pub abs_nonneg {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : DivisionRing α⦄ ⦃oα : LinearOrder α⦄
-        ⦃sorα : IsStrictOrderedRing α⦄ {a : α} {num den : ℕ} (ra : IsNnRat a num den)
-        → IsNnRat (∣ a ∣) num den
-    abs_nonneg {num} {den} ra =
-        rec
-          (λ h e. rw e (
-            mk h (
-              in_eq (abs_of_nonneg (
-                mul_nonneg (Nat.cast_nonneg' num)
-                  (simp (inv_of-eq-inv _ ⦃inva = h⦄, inv_nonneg) (Nat.cast_nonneg den)))))))
-          ra

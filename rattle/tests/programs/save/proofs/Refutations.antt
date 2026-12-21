@@ -12,16 +12,3 @@ from std.Bool use Bool, false
 from std.List use [], ◌++◌, ◌∷◌
 from std.Path use ap, ◌≡◌
 
-abbrev is_write : SystemRequest → Bool
-is_write it = is_named "write" it.name
-
-no_write_comes_first :
-    {call : Exchange} {session : ℕ} → IsNext no_calls call session → false ≡ is_write call.request
-no_write_comes_first (starts is) = λ i. is_write (is i).request
-no_write_comes_first (reads _ is) = ap is_write is.request
-no_write_comes_first (creates is) = ap is_write is
-no_write_comes_first (closes _ _ is) = ap is_write is
-no_write_comes_first (writes _ before later read is _) =
-    let is_empty : length ((before ++ [ read ]) ++ later) ≡ 0 = ap length is in
-    absurd (omega only (is_empty, length-append before [ read ],
-      length-append (before ++ [ read ]) later))

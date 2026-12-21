@@ -31,35 +31,3 @@ motion-versions-last-lead_on = record {
 
 abbrev pub motion-versions-last-moves : goal.motion-versions-last-moves-given {0}
 motion-versions-last-moves = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
-}
-
-abbrev pub motion-versions-last-stores : goal.motion-versions-last-stores-given {0}
-motion-versions-last-stores = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
-}
-
-abbrev pub motion-versions-last-stores_data : goal.motion-versions-last-stores_data-given {0}
-motion-versions-last-stores_data = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
-}
-
-abbrev pub motion-versions-last-takes_away : goal.motion-versions-last-takes_away-given {0}
-motion-versions-last-takes_away = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
-}
-
-abbrev pub motion-versions-last-write : goal.motion-versions-last-write-given {0}
-motion-versions-last-write = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Grew now.args.out.old now.out.old;
-}

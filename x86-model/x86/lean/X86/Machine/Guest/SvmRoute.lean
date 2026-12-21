@@ -24,28 +24,3 @@ def takesVirtual : Bool := acceptsEvents r && (!g.vmcb.flag vGifEnable || g.vmcb
 
 def nmiPending : Bool := g.vmcb.flag vNmiEnable && g.vmcb.flag vNmi
 
-def nmiDue : Bool := g.nmiPending && !g.vmcb.flag vNmiMask && g.takesVirtual r
-
-def requested : Bool := if g.vmcb.flag avicEnable then g.offered.isSome else g.vmcb.flag vIrq
-
-def interruptOffered : Bool :=
-  if g.vmcb.flag avicEnable then g.offered.any (g.vmcb.vTpr <ᵇ ·.field 4 4)
-  else g.vmcb.flag vIrq && (g.vmcb.flag vIgnTpr || g.vmcb.vTpr <ᵇ g.vmcb.vIntrPrio)
-
-def interruptDue : Bool := g.interruptOffered && r.systemFlags.ie && g.takesVirtual r
-
-def route : Arrival → Route
-  | .init => .divert
-  | .nmi =>
-    (Route.divertIf (g.vmcb.intercepts SvmExit.nmi)).unless
-      ((r.nmiBlocked || r.interruptShadow == .movSs) && !g.exitsEarly || r.trapDue)
-  | .interrupt =>
-    (Route.divertIf (g.vmcb.intercepts SvmExit.intr)).unless
-      !(g.interruptFlag r && (acceptsEvents r || g.exitsEarly && !r.trapDue))
-  | .sipi | .user | .preemption => .deliver
-  | .doorbell => Route.divert.unless !g.vmcb.flag avicEnable
-  | .virtualNmi => Route.divert.unless !g.nmiDue r
-  | .owed => Route.divert.unless !g.interruptDue r
-
-end SvmGuest
-end X86

@@ -34,38 +34,3 @@ pub fn next(n: u32) -> u32
     n + 1
 }
 
-pub fn longest() -> u32
-    ensures { specs.IsShort result }
-{
-    LONGEST
-}
-
-mod imported {
-    ghost { from Rattle.limits.types use imported-LOW as low };
-
-    const LOW: u8 = 1;
-
-    pub fn least() -> u8
-        ensures { result ≡ low }
-    {
-        LOW
-    }
-}
-
-pub fn unsigned() -> (u32, u128)
-    ensures { result ≡ (types.COMPUTED, types.impl-Window-ALL) }
-{
-    (COMPUTED, Window::ALL)
-}
-
-pub fn signed() -> (i128, i8, isize)
-    ensures { result ≡ (types.signs-LEAST, types.signs-GREATEST, types.signs-BACK) }
-{
-    (signs::LEAST, signs::GREATEST, signs::BACK)
-}
-
-pub fn others() -> (bool, char)
-    ensures { result ≡ (types.IS_ON, types.LETTER) }
-{
-    (IS_ON, LETTER)
-}

@@ -12,16 +12,3 @@ from std.Logic use inl, inr
 
 pub call-address-address_of-returns-in-Copy-clause-emits :
     goal.call-address-address_of-returns-in-Copy-clause-emits-goal
-call-address-address_of-returns-in-Copy-clause-emits known = grind (usual, appending)
-
-pub call-address-constant_address-returns-2-clause-emits :
-    goal.call-address-constant_address-returns-2-clause-emits-goal
-call-address-constant_address-returns-2-clause-emits known = elim known.after-match.branch [
-  | inl way ↦ grind (usual, appending)
-  | inr (inl way) ↦ grind (usual, appending)
-  | inr (inr (inl way)) ↦ grind (usual, appending)
-  | inr (inr (inr way)) ↦ grind (usual, appending)
-]
-
-pub call-address-load_if_lent-returns : goal.call-address-load_if_lent-returns-goal
-call-address-load_if_lent-returns known = grind (usual, appending)

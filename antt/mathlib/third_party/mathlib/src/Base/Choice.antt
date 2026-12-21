@@ -8,13 +8,3 @@ from Prim.Axiom use ac
 pub from coded.Choice use Eps, eps
 from mathlib.Base.Codes use U, U-coded, of_prop, Σ_coded
 from mathlib.Base.Sets.Iter use Coded
-from std.Logic use ∥∥₁_map
-mod Coded where
-  pub from mathlib.Base.Sets.Iter.Coded use set
-
-pub eps_exists {ℓ} : ∥ Eps {ℓ} ∥₁
-eps_exists =
-    ∥∥₁_map
-      (ac ((A : U {ℓ}) × ∥ A.carrier ∥₁) (Coded.set (Σ_coded ⦃b = λ _. of_prop squash₁⦄))
-        (λ x. x.0.carrier) (λ x. Coded.set x.0.coded) λ x. x.1)
-      λ f. record { pick = λ α ⦃c⦄ h. f (record { carrier = α; coded = c }, h) }

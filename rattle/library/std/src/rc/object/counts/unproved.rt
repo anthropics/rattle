@@ -14,19 +14,3 @@ use crate::sync::{from_boxed_dyn, round_up, value_offset};
 
 from_boxed_dyn!(RcDyn);
 
-macro_rules! downcast {
-    ($($bound:ident)*) => {
-        impl<'b> Rc<dyn Any $(+ $bound)* + 'b> {
-            pub fn downcast<T: Any>(self) -> Result<Rc<T>, Self> {
-                if !self.is::<T>() {
-                    return Err(self);
-                }
-                let inner = self.0.inner;
-                intrinsics::forget(self);
-                Ok(unsafe { mem::transmute(inner) })
-            }
-        }
-    };
-}
-
-downcast!(Drop);

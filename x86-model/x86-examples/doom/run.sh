@@ -25,29 +25,3 @@ draw() {
     }'
 }
 
-# The game ends a timed recording with status 255.
-play() {
-  environment="HOME=. SDL_VIDEODRIVER=offscreen SDL_VIDEO_OFFSCREEN_SAVE_FRAMES=1
-    SDL_FRAMEBUFFER_ACCELERATION=0 SDL_NO_SIGNAL_HANDLERS=1"
-  run "$root/usr/games/chocolate-doom" -iwad "$wad" -mmap -nosound -nogui -geometry 320x200 \
-    -config "$here/doom.cfg" -extraconfig "$here/doom.cfg" -timedemo demo >&2 2> messages
-}
-
-# Shows the newest complete frame until the game ends. The first is black.
-watch() {
-  while [ -t 1 ] && [ ! -s finished ]; do
-    sleep 1
-    newest=$(find . -name '*.bmp' -size 192054c | sort | sed -n '1d; $p')
-    [ -z "$newest" ] || { printf %b "${back:-}"; draw "$newest"; back='\033[25A'; }
-  done
-}
-
-echo "Starting Doom."
-{ status play > finished; } | watch
-cat messages
-
-# The opening screen melt follows the clock, so only the frames after it count.
-n=0
-for frame in $(printf '%s\n' SDL_window* | tail -n $frames); do mv "$frame" $((n += 1)).bmp; done
-cat ./?.bmp ./??.bmp | sha256sum | cat - finished | expect
-echo "Open $here/play.html to watch the frames at full size."

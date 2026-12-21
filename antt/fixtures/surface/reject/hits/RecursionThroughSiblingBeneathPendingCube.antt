@@ -14,19 +14,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 data Susp (A : Type 0) : Type 0 where
-  north south : Susp A
-  merid : (a : A) (i : 𝕀) → Susp A [ i = 0 ↦ north | i = 1 ↦ south ]
-data Qn : Type 0 where
-  qp : ℕ → Qn
-  ln : (a : Susp Bool) (b : ℕ) (i : 𝕀) → Qn [ i = 0 ↦ qp b | i = 1 ↦ qp b ]
-abbrev f : Qn → ℕ
-f (qp n) = n
-f (ln north b i) = b
-f (ln south b i) = b
-f (ln (merid true k) zero i) = zero
-f (ln (merid true k) (suc n) i) = suc (f (ln (merid true k) n i))
-f (ln (merid false k) zero i) = zero
-f (ln (merid false k) (suc n) i) = suc (f (ln (merid false k) n i))
-
-abbrev probe : (k i : 𝕀) → ℕ
-probe k i = f (ln (merid true k) (suc (suc zero)) i)

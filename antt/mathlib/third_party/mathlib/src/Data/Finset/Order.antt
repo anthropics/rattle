@@ -26,30 +26,3 @@ mod Multiset where
 pub mod Directed where
   pub Finset-le {ℓ κ} :
       {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃hι : Nonempty ι⦄ {r : α → α → Ω}
-      ⦃transαr : IsTrans α r⦄ {f : ι → α} (D : Directed r f) (s : Finset ι)
-      → ∃ λ (z : ι). (i : ι) → i ∈ s → El (r (f i) (f z))
-  unfolding Multiset Multiset.Memᵖ Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-  Finset-le {ι} ⦃hι⦄ {r} {f} D s =
-      let m : ∥ ((z : ι) × ((i : ι) → i ∈ s.val → El (r (f i) (f z)))) ∥₁ = dec (
-        Multiset.induction_on s.val
-          (nonempty_elim hι
-            λ z. in_ex z (in_all λ i. in_all λ hi. absurd (Multiset.not_mem-zero i hi)))
-          λ a l hm. obtain (out_ex hm) λ j H. obtain (Directed.unfold D a j) λ k hk. in_ex k (
-            in_all λ i. in_all λ hi.
-              or_elim ((Multiset.mem-cons {s = l}).0 hi)
-                (λ q. subst (λ t. El (r (f t) (f k))) (sym q) hk.0)
-                λ q. trans {r = r} (H ⬝ i ⬝ q) hk.1)) in
-      ∥∥₁_map m λ (z, H). (z, H)
-
-pub mod Finset where
-  pub exists_ge {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃neα : Nonempty α⦄ ⦃oα : Preorder α⦄ ⦃coα : IsCodirectedOrder α⦄
-      (s : Finset α)
-      → ∃ λ (M : α). (i : α) → i ∈ s → M ≤ i
-  exists_ge s = ∥∥₁_map (Directed.Finset-le Directed.id s) λ (M, h). (M, h)
-
-  pub exists_le {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃neα : Nonempty α⦄ ⦃oα : Preorder α⦄ ⦃doα : IsDirectedOrder α⦄
-      (s : Finset α)
-      → ∃ λ (M : α). (i : α) → i ∈ s → i ≤ M
-  exists_le s = ∥∥₁_map (Directed.Finset-le Directed.id s) λ (M, h). (M, h)

@@ -19,23 +19,3 @@ rattle_library(
         "//compiler/lemmas/goals:goal_lemmas",
         "//compiler/lower",
         "//compiler/mir",
-        "//compiler/types",
-        "//compiler/types/tests/expecting",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "lower_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":lower_tests.tests",
-)
-
-rattle_test(
-    name = "lower_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":lower_tests",
-    proved = False,
-)

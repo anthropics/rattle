@@ -35,39 +35,3 @@ pub from mathlib.Condensed.Explicit.Condensed use
     EqualizerCondition-Profinite, equalizer_condition, preserves_finite_products_opposite_comp,
     preserves_finite_products_opposite_profinite, preserves_finite_products_opposite_stonean
 unfoldable pub from mathlib.Condensed.Explicit.Condensed use
-    of_sheaf_comp_haus, of_sheaf_forget_comp_haus, of_sheaf_forget_profinite,
-    of_sheaf_forget_stonean, of_sheaf_profinite, of_sheaf_stonean
-unfoldable pub from mathlib.Condensed.Functors.Condensed use ulift
-pub from mathlib.Condensed.Limits.Condensed use
-    has_colimits_of_shape, has_finite_colimits, has_finite_limits, has_limits_of_shape
-pub from mathlib.Condensed.Module.Condensed use ab_forget, free_ab, set_ab_adjunction
-unfoldable pub from mathlib.Condensed.Module.Condensed use forget, free, free_forget_adjunction
-pub from mathlib.Condensed.Solid.Condensed use
-    fin_free, is_right_kan_extension_fintype_cat, profinite_free
-unfoldable pub from mathlib.Condensed.Solid.Condensed use
-    profinite_solid, profinite_solid_counit, profinite_solid_is_pointwise_right_kan_extension,
-    profinite_solidification
-pub mod StoneanProfinite where
-  pub from mathlib.Condensed.Equivalence.Condensed.StoneanProfinite use
-      effectively_enough, preserves_effective_epis, reflects_effective_epis
-  unfoldable pub from mathlib.Condensed.Equivalence.Condensed.StoneanProfinite use
-      equivalence, stonean_to_profinite_effective_presentation
-
--- ── rulesets
-pub ruleset simps =
-    (mathlib.Condensed.Discrete.Colimit.Condensed.LocallyConstant-Iso-fin_yoneda-hom-app,
-      mathlib.Condensed.Discrete.Colimit.Condensed.is_colimit_locally_constant_presheaf-desc_apply,
-      mathlib.Condensed.Discrete.Colimit.Condensed.is_colimit_locally_constant_presheaf_diagram-desc_apply,
-      mathlib.Condensed.Discrete.Colimit.Condensed.iso_fin_yoneda-hom-app-hom_apply,
-      mathlib.Condensed.Discrete.Colimit.Condensed.iso_fin_yoneda-inv-app-hom_apply,
-      mathlib.Condensed.Discrete.Colimit.Condensed.iso_fin_yoneda_components-hom,
-      mathlib.Condensed.Discrete.Colimit.Condensed.lan_presheaf_ext-hom,
-      mathlib.Condensed.Discrete.Colimit.Condensed.lan_presheaf_ext-inv,
-      mathlib.Condensed.Discrete.Colimit.Condensed.lan_presheaf_iso-hom,
-      mathlib.Condensed.Discrete.Colimit.Condensed.lan_presheaf_nat_iso-hom-app)
-
-pub ruleset unmarked =
-    (mathlib.Condensed.Discrete.Colimit.Condensed.preserves_limits_of_shape_opposite_profinite,
-      mathlib.Condensed.Explicit.Condensed.preserves_finite_products_opposite_comp,
-      mathlib.Condensed.Explicit.Condensed.preserves_finite_products_opposite_profinite,
-      mathlib.Condensed.Explicit.Condensed.preserves_finite_products_opposite_stonean)

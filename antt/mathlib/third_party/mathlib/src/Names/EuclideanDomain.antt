@@ -28,33 +28,3 @@ pub from mathlib.Instances.SpecialCases.Ring.EuclideanDomain use is_dedekind_dom
 pub from mathlib.RingTheory.EuclideanDomain.EuclideanDomain use
     IsCoprime-of_dvd, dvd-or-IsCoprime, gcd-IsUnit_iff, gcd_monoid, span-gcd
 pub from mathlib.RingTheory.PrincipalIdealDomain.EuclideanDomain use is_principal_ideal_ring
-pub from mathlib.RingTheory.Radical.Basic.EuclideanDomain use
-    div_radical-IsUnit, div_radical-dvd_self, div_radical-mul, div_radical-mul-radical,
-    div_radical-ne-zero, eq-div_radical, radical-mul-div_radical
-unfoldable pub from mathlib.RingTheory.Radical.Basic.EuclideanDomain use div_radical
-pub mod P where
-  pub from mathlib.Algebra.EuclideanDomain.Basic.EuclideanDomain.P use fold, «unfold»
-
--- ── rulesets
-pub ruleset simps = (mathlib.Algebra.EuclideanDomain.Basic.EuclideanDomain.div-one,
-    mathlib.Algebra.EuclideanDomain.Basic.EuclideanDomain.div_self,
-    mathlib.Algebra.EuclideanDomain.Basic.EuclideanDomain.gcd-mul-lcm,
-    mathlib.Algebra.EuclideanDomain.Basic.EuclideanDomain.gcd-one_left,
-    mathlib.Algebra.EuclideanDomain.Basic.EuclideanDomain.gcd-zero_right,
-    mathlib.Algebra.EuclideanDomain.Basic.EuclideanDomain.gcd_self,
-    mathlib.Algebra.EuclideanDomain.Basic.EuclideanDomain.lcm-dvd_iff,
-    mathlib.Algebra.EuclideanDomain.Basic.EuclideanDomain.lcm-eq-zero_iff,
-    mathlib.Algebra.EuclideanDomain.Basic.EuclideanDomain.lcm-zero_left,
-    mathlib.Algebra.EuclideanDomain.Basic.EuclideanDomain.lcm-zero_right,
-    mathlib.Algebra.EuclideanDomain.Basic.EuclideanDomain.mod-eq-zero,
-    mathlib.Algebra.EuclideanDomain.Basic.EuclideanDomain.mod-one,
-    mathlib.Algebra.EuclideanDomain.Basic.EuclideanDomain.mod_self,
-    mathlib.Algebra.EuclideanDomain.Basic.EuclideanDomain.xgcd_aux-fst,
-    mathlib.Algebra.EuclideanDomain.Basic.EuclideanDomain.zero-div,
-    mathlib.Algebra.EuclideanDomain.Basic.EuclideanDomain.zero-mod,
-    mathlib.Algebra.EuclideanDomain.Defs.EuclideanDomain.div-zero,
-    mathlib.Algebra.EuclideanDomain.Defs.EuclideanDomain.gcd-zero_left,
-    mathlib.Algebra.EuclideanDomain.Defs.EuclideanDomain.gcd_a-zero_left,
-    mathlib.Algebra.EuclideanDomain.Defs.EuclideanDomain.gcd_b-zero_left,
-    mathlib.Algebra.EuclideanDomain.Defs.EuclideanDomain.mod-zero,
-    mathlib.Algebra.EuclideanDomain.Defs.EuclideanDomain.xgcd-zero_left)

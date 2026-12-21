@@ -32,37 +32,3 @@ pub mod IsBigO where
       ⦃normE : Norm E⦄ ⦃gF : SeminormedAddCommGroup F⦄ {f : α → E} {g : α → F} {l : Filter α} where
     pub Completion_left : (λ x. UniformSpace.Completion.coe' (g x)) =O⟨ l ⟩ f ↔ g =O⟨ l ⟩ f
     Completion_left = simp (iff, UniformSpace.Completion.norm-coe) Iff.rfl
-
-    pub Completion_leftᵖ : (λ x. UniformSpace.Completion.coe' (g x)) =Oᵖ⟨ l ⟩ f ≡ g =Oᵖ⟨ l ⟩ f
-    Completion_leftᵖ = propext Completion_left
-
-    pub Completion_right : f =O⟨ l ⟩ (λ x. UniformSpace.Completion.coe' (g x)) ↔ f =O⟨ l ⟩ g
-    Completion_right = simp (iff, UniformSpace.Completion.norm-coe) Iff.rfl
-
-    pub Completion_rightᵖ : f =Oᵖ⟨ l ⟩ (λ x. UniformSpace.Completion.coe' (g x)) ≡ f =Oᵖ⟨ l ⟩ g
-    Completion_rightᵖ = propext Completion_right
-
-pub mod IsTheta {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-    ⦃cF : Coded F⦄ ⦃normE : Norm E⦄ ⦃gF : SeminormedAddCommGroup F⦄ {f : α → E} {g : α → F}
-    {l : Filter α} where
-  pub Completion_left : (λ x. UniformSpace.Completion.coe' (g x)) =Θ⟨ l ⟩ f ↔ g =Θ⟨ l ⟩ f
-  unfolding IsThetaᵖ
-  Completion_left = iff_by (simp (IsBigO.Completion_rightᵖ, IsBigO.Completion_leftᵖ))
-
-  pub Completion_right : f =Θ⟨ l ⟩ (λ x. UniformSpace.Completion.coe' (g x)) ↔ f =Θ⟨ l ⟩ g
-  unfolding IsThetaᵖ
-  Completion_right = iff_by (simp (IsBigO.Completion_rightᵖ, IsBigO.Completion_leftᵖ))
-
-pub mod IsLittleO where
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃normE : Norm E⦄ ⦃gF : SeminormedAddCommGroup F⦄ {f : α → E} {g : α → F} {l : Filter α} where
-    pub Completion_left : (λ x. UniformSpace.Completion.coe' (g x)) =o⟨ l ⟩ f ↔ g =o⟨ l ⟩ f
-    Completion_left = simp (iff, UniformSpace.Completion.norm-coe) Iff.rfl
-
-    pub Completion_right : f =o⟨ l ⟩ (λ x. UniformSpace.Completion.coe' (g x)) ↔ f =o⟨ l ⟩ g
-    Completion_right = simp (iff, UniformSpace.Completion.norm-coe) Iff.rfl
-
--- ── rulesets
-pub ruleset simps = (IsLittleO.Completion_right, IsBigO.Completion_right, IsBigO.Completion_rightᵖ,
-    IsBigO.Completion_left, IsBigO.Completion_leftᵖ, IsTheta.Completion_right,
-    IsTheta.Completion_left, IsLittleO.Completion_left)

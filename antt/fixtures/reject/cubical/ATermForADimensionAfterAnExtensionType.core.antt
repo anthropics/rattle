@@ -5,10 +5,3 @@
 
 data N : Type 0 where
   z : N
-  s : N → N
-
-axiom P : N → Type 0
-
-axiom p : Path N z z
-
-axiom t : ((i : 𝕀) → (x : N) → P (p @ i)) → (n : N) → {a : Ext (k. N) []; b : P (p @ n)}

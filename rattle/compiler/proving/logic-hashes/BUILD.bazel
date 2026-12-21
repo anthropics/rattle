@@ -7,12 +7,3 @@ genrule(
     name = "source",
     srcs = ["//bazel:compiler_hashes"],
     outs = ["src/lib.rt"],
-    cmd = "$(location quote.sh) < $< > $@",
-    tools = ["quote.sh"],
-)
-
-rattle_library(
-    name = "logic_hashes",
-    srcs = ["source"],
-    root = "source",
-)

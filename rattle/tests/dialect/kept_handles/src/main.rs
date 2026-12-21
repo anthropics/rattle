@@ -10,15 +10,3 @@ thread_local! {
     static PENDING: RefCell<Vec<JoinHandle<u8>>> = RefCell::new(Vec::new());
 }
 
-fn start(result: u8) {
-    PENDING.with_borrow_mut(|pending| pending.push(thread::spawn(move || result)));
-}
-
-fn main() {
-    // This thread ends with a handle that it didn't join.
-    thread::spawn(|| start(1)).join().unwrap();
-
-    start(4);
-    let handle = PENDING.with_borrow_mut(|pending| pending.pop()).unwrap();
-    assert_eq!(handle.join().unwrap(), 4);
-}

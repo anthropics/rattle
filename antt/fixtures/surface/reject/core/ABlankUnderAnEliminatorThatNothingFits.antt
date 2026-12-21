@@ -11,15 +11,3 @@ data List : Type 0 where
   nil : List
   cons : ℕ → List → List
 data Tag (A : Type 0) (a : A) : Type 0 where
-  tag : Tag A a
-abbrev length : List → ℕ
-length nil = zero
-length (cons x xs) = suc (length xs)
-abbrev size : List → ℕ
-size nil = suc zero
-size (cons x xs) = suc (size xs)
-abbrev the-list : (l : List) → Tag ℕ (length l) → List
-the-list l t = l
-
-f : (xs : List) → Tag ℕ (size xs) → List
-f xs t = the-list _ t

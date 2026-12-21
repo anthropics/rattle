@@ -20,25 +20,3 @@ pub from mathlib.Geometry.Manifold.Sheaf.LocallyRingedSpace.ChartedSpace use
     restrict_locally_ringed_space_iso-inv, stalk_map-locally_ringed_space_map-eval_hom,
     stalk_map-locally_ringed_space_map-eval_hom_assoc, stalk_map-locally_ringed_space_map_aux
 unfoldable pub from mathlib.Geometry.Manifold.Sheaf.LocallyRingedSpace.ChartedSpace use
-    locally_ringed_space_map, locally_ringed_space_map_aux, restrict_locally_ringed_space_iso
-pub mod LiftProp where
-  pub from mathlib.Geometry.Manifold.LocalInvariantProperties.ChartedSpace.LiftProp use
-      fold, iff, «unfold»
-pub mod LiftPropAt where
-  pub from mathlib.Geometry.Manifold.LocalInvariantProperties.ChartedSpace.LiftPropAt use
-      fold, iff, «unfold»
-pub mod LiftPropOn where
-  pub from mathlib.Geometry.Manifold.LocalInvariantProperties.ChartedSpace.LiftPropOn use
-      fold, «unfold»
-pub mod LiftPropWithinAt where
-  pub from mathlib.Geometry.Manifold.LocalInvariantProperties.ChartedSpace.LiftPropWithinAt use
-      continuous_within_at, encodes, iff', mere, mk, prop, subtype_val-comp_iff
-
--- ── rulesets
-pub ruleset simps =
-    (mathlib.Geometry.Manifold.LocalInvariantProperties.ChartedSpace.LiftPropWithinAt.subtype_val-comp_iff,
-      mathlib.Geometry.Manifold.Sheaf.LocallyRingedSpace.ChartedSpace.locally_ringed_space_map-base,
-      mathlib.Geometry.Manifold.Sheaf.LocallyRingedSpace.ChartedSpace.restrict_locally_ringed_space_iso-hom,
-      mathlib.Geometry.Manifold.Sheaf.LocallyRingedSpace.ChartedSpace.restrict_locally_ringed_space_iso-inv,
-      mathlib.Geometry.Manifold.Sheaf.LocallyRingedSpace.ChartedSpace.stalk_map-locally_ringed_space_map-eval_hom,
-      mathlib.Geometry.Manifold.Sheaf.LocallyRingedSpace.ChartedSpace.stalk_map-locally_ringed_space_map-eval_hom_assoc)

@@ -28,33 +28,3 @@ pub(crate) const unsafe fn swap_bytes(one: *mut u8, other: *mut u8, end: usize)
 {
     let mut done = 0;
 
-    let size = intrinsics::size_of::<MaybeUninit<[u8; 64]>>();
-    while end - done >= size {
-        let here = intrinsics::with_addr(one, intrinsics::addr(one) + done) as *mut MaybeUninit<[u8; 64]>;
-        let there = intrinsics::with_addr(other, intrinsics::addr(other) + done) as *mut MaybeUninit<[u8; 64]>;
-        let block = unsafe { intrinsics::load(here) };
-        unsafe { intrinsics::store(here, intrinsics::load(there)) };
-        unsafe { intrinsics::store(there, block) };
-        done += size;
-    }
-
-    let size = intrinsics::size_of::<MaybeUninit<[u8; 8]>>();
-    while end - done >= size {
-        let here = intrinsics::with_addr(one, intrinsics::addr(one) + done) as *mut MaybeUninit<[u8; 8]>;
-        let there = intrinsics::with_addr(other, intrinsics::addr(other) + done) as *mut MaybeUninit<[u8; 8]>;
-        let block = unsafe { intrinsics::load(here) };
-        unsafe { intrinsics::store(here, intrinsics::load(there)) };
-        unsafe { intrinsics::store(there, block) };
-        done += size;
-    }
-
-    let size = intrinsics::size_of::<MaybeUninit<[u8; 1]>>();
-    while end - done >= size {
-        let here = intrinsics::with_addr(one, intrinsics::addr(one) + done) as *mut MaybeUninit<[u8; 1]>;
-        let there = intrinsics::with_addr(other, intrinsics::addr(other) + done) as *mut MaybeUninit<[u8; 1]>;
-        let block = unsafe { intrinsics::load(here) };
-        unsafe { intrinsics::store(here, intrinsics::load(there)) };
-        unsafe { intrinsics::store(there, block) };
-        done += size;
-    }
-}

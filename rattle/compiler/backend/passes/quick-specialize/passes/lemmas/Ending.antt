@@ -31,35 +31,3 @@ mod _ (it : Frame) (floor : ℕ) (listed : AreListed it.store floor it.listing) 
       → IsOrderly it.store it.listing floor
   is_orderly earlier (small, short) = record {
     first = λ here p. earlier here _ (first_is_listed it (at it here) _ p);
-    second = λ here p. earlier here _ (second_is_listed it (at it here) _ p);
-    listed = λ here index p low high. earlier here _ (
-        rw (list_is_listed it (at it here) _ p)
-          (in_slice it.store.lists (at it here).a (at it here).b index low high));
-    lists = listed;
-    is_small = small;
-    is_short = short;
-  }
-
-  pub are_inside : {before after : Ready} {body : Body} (count : ℕ)
-      → ((index : ℕ) → index < count → (at it index).op ≡ Op.parameter)
-      → Spells it [] before count (length it.listing) body after
-      → ((position : ℕ) → is_address (at it position).op ≡ true → HasConstants it (at it position))
-      → (row : Instruction) → IsIn row it.listing
-      → IsInside it.store row
-  are_inside count parameters spells addresses _ is_in =
-      let (position, there) = at_in it.listing is_in in
-      let which : (position < count) ⊎ (count ≤ position) = omega only in
-      rw (← or_is it.listing position blank there) (record {
-        list = λ p. omega only (listed.inside position p).1;
-        leaf = λ p.
-            let (_, end, inside) = listed.inside position (rw p refl) in
-            let (leaf, found) = at_below it.store.others (at it position).c (inside p) in
-            (leaf, found, rw (p, found) at end);
-        constants = elim which [
-          | inl early ↦ λ value p.
-              absurd
-                (no_operands_of it position value Op.parameter (parameters position early) refl p)
-          | inr late ↦
-              have_constants it addresses spells position (late, is_below it.listing position there)
-        ];
-      })

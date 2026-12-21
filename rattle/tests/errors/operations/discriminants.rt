@@ -7,12 +7,3 @@ use std::mem::discriminant;
 struct Plain {
     byte: u8,
 }
-
-fn same<T>(a: &T, b: &T) -> bool {
-    discriminant(a) == discriminant(b)
-}
-
-fn main() {
-    discriminant(&1u8);
-    discriminant(&Plain { byte: 0 });
-}

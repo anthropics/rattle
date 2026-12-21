@@ -20,24 +20,3 @@ fn a_tenth() -> f64
 fn a_tie() -> f64
     ensures { result ≡ specs.f64.from_bits 0xc340_0000_0000_0000 }
 {
-    match "-9007199254740993".parse::<f64>() {
-        Ok(number) => number,
-        Err(_) => 0.0,
-    }
-}
-
-fn lacks_exponent() -> bool
-    ensures { result ≡ true }
-{
-    match "1e".parse::<f32>() {
-        Ok(_) => false,
-        Err(_) => true,
-    }
-}
-
-/// It is halfway between 0.12 and 0.13.
-fn two_places(buffer: &mut [u8; MOST_DIGITS]) -> usize
-    ensures { drop result buffer.new ≡ [ 49, 50 ] }
-{
-    Magnitude::of(0.125).spell_rounded(ONES + 2, buffer)
-}

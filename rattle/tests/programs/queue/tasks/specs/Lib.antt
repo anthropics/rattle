@@ -20,24 +20,3 @@ pub from RattleOwnership.Model use Model
 
 pub mod Jobs
 pub mod Panics
-pub mod Task
-pub mod Log
-pub mod Workers
-pub mod Queue
-
-abbrev pub jobs {𝓁} : Queue-Ghosts {𝓁} → Predicates {𝓁}
-jobs ghosts = record { IsReady = ghosts.is_ready; IsKept = ghosts.is_kept }
-
-abbrev pub pending {𝓁} :
-    ⦃D : Declarations⦄ → (Self : Concrete) → Lifetime → Pending-Ghosts {𝓁} → Definition {𝓁}
-pending ⦃D⦄ Self a ghosts =
-    let its_jobs : Predicates {𝓁} = record { IsReady = ghosts.is_ready; IsKept = ghosts.is_kept } in
-    pending_definition Self (Tasks D a its_jobs) items ghosts.has_names its_jobs
-
-abbrev pub queue {𝓁} : ⦃D : Declarations⦄ → (Self : Concrete) → Lifetime → Queue-Ghosts {𝓁} → Definition {𝓁}
-queue Self a ghosts = queue_definition Self λ q.
-    sync-mutex-Mutex-name (Pending-name a (record {
-      is_ready = ghosts.is_ready;
-      is_kept = ghosts.is_kept;
-      has_names = AreNames {𝓁} q;
-    })) (sync-mutex-Leveled-name)

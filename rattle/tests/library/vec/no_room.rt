@@ -23,27 +23,3 @@ unsafe impl Allocator for Loud {
         println!("deallocate {}", size);
         unsafe { Global.deallocate(block, size, align) }
     }
-
-    unsafe fn reallocate(
-        &self,
-        block: *mut u8,
-        size: usize,
-        new_size: usize,
-        align: usize,
-    ) -> Result<*mut u8, AllocError> {
-        println!("grow {} to {}", size, new_size);
-        unsafe { Global.reallocate(block, size, new_size, align) }
-    }
-}
-
-fn main() {
-    let _unused: Vec<u64, Loud> = Vec::new_in(Loud);
-
-    let mut numbers: Vec<u64, Loud> = Vec::new_in(Loud);
-    for number in 0..5 {
-        numbers.push(number);
-    }
-    numbers.clear();
-    numbers.shrink_to_fit();
-    println!("capacity {}", numbers.capacity());
-}

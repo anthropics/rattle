@@ -13,17 +13,3 @@ pub from_mir-callees-method_in_slot-own_word-requires :
 from_mir-callees-method_in_slot-own_word-requires known = grind_qf
 
 pub from_mir-callees-method_in_slot-returns-clause-meaning :
-    goal.from_mir-callees-method_in_slot-returns-clause-meaning-goal
-from_mir-callees-method_in_slot-returns-clause-meaning known = method_by_slot _ _ _ _ _ _ (
-    checks_then known.args.r.old _ _ (λ flag. grind_qf only flag)
-      (asks_then _ _ known.borrow-method.new
-        (known.method-slot.ensures.grows, known.method-slot.ensures.only)
-        (finds_method _ _ _ _ _ _ _
-          (λ flag.
-            rw (← known.len.ensures.value, ← known.clone.ensures.value)
-              (known.are_terms.ensures.value (grind_qf only flag)))
-          known.method-slot.ensures.asks known.own_word.ensures.meaning)))
-
-pub from_mir-callees-method_in_slot-returns-clause-exists :
-    goal.from_mir-callees-method_in_slot-returns-clause-exists-goal
-from_mir-callees-method_in_slot-returns-clause-exists known = known.own_word.ensures.exists

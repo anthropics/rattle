@@ -14,18 +14,3 @@ from std.Path use ◌≡◌
 
 pub draft-enclosing-impl-Draft-enclose-loop-scope-preserved :
     draft-enclosing-impl-Draft-enclose-loop-scope-preserved-goal
-draft-enclosing-impl-Draft-enclose-loop-scope-preserved known =
-    let scope-same : known.into_iter.result ≡ known.open_at.result = grind_qf in
-    let scope-loop = known.loop-scope.invariant in
-    let scope-holds = scope-loop.holds in
-    let scope-fits = loops.counted_fits scope-loop scope-same in
-    let scope-steps : known.loop-scope.scope-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    let scope-test = loops.counted_inside scope-loop scope-same scope-steps in
-    let scope-item =
-      loops.counted_item scope-loop scope-same scope-steps known.in-Some-next.field-0.now in
-    let scope-number = loops.counted_item scope-loop scope-same scope-steps 0 in
-    loops.counted_step scope-loop scope-steps (
-      first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-        grind (usual, elements)))

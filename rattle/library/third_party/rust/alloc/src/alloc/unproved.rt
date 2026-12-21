@@ -14,18 +14,3 @@ impl<T> Box<T> {
     pub fn new_zeroed() -> Box<MaybeUninit<T>> {
         unsafe { Box::from_raw(allocate_zeroed::<MaybeUninit<T>>(1).as_ptr()) }
     }
-}
-
-impl<T> Box<MaybeUninit<T>> {
-    pub unsafe fn assume_init(self) -> Box<T> {
-        unsafe { Box::from_raw(Box::into_raw(self) as *mut T) }
-    }
-
-    pub fn write(mut room: Self, value: T) -> Box<T>
-    where
-        T: Drop,
-    {
-        (*room).write(value);
-        unsafe { room.assume_init() }
-    }
-}

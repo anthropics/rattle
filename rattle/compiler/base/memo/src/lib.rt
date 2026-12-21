@@ -29,33 +29,3 @@ impl<K, T: Suits<K>> Memo<K, T> {
     pub fn new(key: &K) -> Self
         ensures { result ≡ key.now }
     {
-        Memo {
-            cell: KeyedOnce::new(key),
-        }
-    }
-
-    #[inline]
-    pub fn get(&self) -> Option<&T>
-        ensures { (it : _) → result ≡ Some it → T-Suits.suits self.now it.now }
-    {
-        self.cell.get()
-    }
-}
-
-impl<K, T: Suits<K> + Drop> Memo<K, T> {
-    /// Drops `value` if it is already filled, and leaks it if another thread is just filling it.
-    pub fn fill(&self, value: T) -> &T
-        requires { T-Suits.suits self.now value }
-        ensures { T-Suits.suits self.now result.now }
-        total_if { T-Drop.drop-total_if this-call value }
-        panics_only_if { T-Drop.drop-allows this-call value panic }
-    {
-        match self.cell.set(value) {
-            Ok(it) => it,
-            Err(spare) => match self.cell.get() {
-                Some(first) => first,
-                None => Box::leak(Box::new(spare)),
-            },
-        }
-    }
-}

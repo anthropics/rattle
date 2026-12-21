@@ -8,12 +8,3 @@ fn max(_first: u8, _second: u8) -> u8 {
 }
 
 fn main() {
-    use handlers::prelude::*;
-
-    assert!(handlers::run(7) == 1);
-    assert!(matches!(handlers::fail(), Err(handlers::Error(3))));
-    assert!(max(1u8, 2) == 2);
-
-    let map: std::collections::BTreeMap<u8, u8> = BTreeMap::new();
-    assert!(map.is_empty());
-}

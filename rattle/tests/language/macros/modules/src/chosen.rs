@@ -1,6 +1,3 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-macro_rules! one { () => { 1 }; }
-
-first! { { pub mod below; } else {} }

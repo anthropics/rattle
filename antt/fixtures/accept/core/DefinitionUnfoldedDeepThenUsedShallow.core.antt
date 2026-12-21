@@ -12,16 +12,3 @@
 
 data Bool : Type 0 where
   true : Bool
-  false : Bool
-
-data Id (A : Type 0) (a : A) : (b : A) → Type 0 where
-  refl : Id A a a
-
-v : Id Bool true true
-v = fcoe 0 1 (z. Id Bool true true) refl
-
-both : (j : 𝕀) → Sub (Id Bool true true) [j = 0 ↦ fcoe 0 1 (z. Id Bool true true) refl]
-both =
-  let deep : (i j k : 𝕀) → Path (Id Bool true true) v (fcoe 0 1 (z. Id Bool true true) refl)
-    = λ (i j k : 𝕀). ⟨_⟩ fcoe 0 1 (z. Id Bool true true) refl
-  in λ (j : 𝕀). let y : Id Bool true true = hcom 0 1 (Id Bool true true) [j = 0 ↦ k. v] v in in_s y

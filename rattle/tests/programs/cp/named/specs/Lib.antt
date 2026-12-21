@@ -18,23 +18,3 @@ abbrev pub Paths : Type 0
 Paths = List ℕ × List ℕ
 
 abbrev pub paths_in : (arguments : List (List ℕ)) → Paths
-paths_in (_ ∷ source ∷ target ∷ _) = (source, target)
-paths_in _ = ([], [])
-
-pub data IsExpected (paths : Paths) (call : Exchange) : Type 0 where
-  opens : IsOpen (paths.0 ++ [ 0 ]) call → IsExpected paths call
-  creates : IsCreate (paths.1 ++ [ 0 ]) call → IsExpected paths call
-  reads : (descriptor size : ℕ) → IsRead descriptor size call → IsExpected paths call
-  writes : (descriptor : ℕ) (bytes : List ℕ) → IsWrite descriptor bytes call → IsExpected paths call
-  closes : (descriptor : ℕ) → IsClose descriptor call → IsExpected paths call
-
-abbrev pub OpensOnly : Paths → Log → Type 0
-OpensOnly _ no_calls = Unit {0}
-OpensOnly paths (then_call earlier _ call) = OpensOnly paths earlier × IsExpected paths call
-
-abbrev pub ArePaths : Paths → (source target : List ℕ) → Type 0
-ArePaths paths source target = (source ≡ paths.0) × (target ≡ paths.1) × IsPath source × IsPath target
-
-abbrev pub TakesPath : (old : List (List ℕ)) → Option (List ℕ) → (new : List (List ℕ)) → Type 0
-TakesPath old (Some path) new = (old ≡ path ∷ new) × IsPath path
-TakesPath _ None _ = Unit {0}

@@ -19,24 +19,3 @@ pub context-items-impl-Context-src-item-returns :
 unfolding IsListed
 context-items-impl-Context-src-item-returns known = grind common_steps
 
-pub context-items-impl-Context-src-lang-returns :
-    goal.context-items-impl-Context-src-lang-returns-goal
-context-items-impl-Context-src-lang-returns known =
-    let knowledge : KnowsLang known.fields_of-self.scope.items known.args.lang =
-      unfold IsClosed in known.invariant_of-self.invariant.1.1.0.1 known.args.lang in
-    grind knowledge
-
-pub context-items-impl-Context-src-owning_impl-known-requires :
-    goal.context-items-impl-Context-src-owning_impl-known-requires-goal
-unfolding IsListed
-context-items-impl-Context-src-owning_impl-known-requires known = grind
-
-pub context-items-impl-Context-src-owning_impl-known_impl-requires :
-    goal.context-items-impl-Context-src-owning_impl-known_impl-requires-goal
-unfolding IsListed
-context-items-impl-Context-src-owning_impl-known_impl-requires known = grind
-
-pub context-items-impl-Context-src-owning_impl-returns-in-Impl :
-    goal.context-items-impl-Context-src-owning_impl-returns-in-Impl-goal
-unfolding IsListed
-context-items-impl-Context-src-owning_impl-returns-in-Impl known = grind common_steps

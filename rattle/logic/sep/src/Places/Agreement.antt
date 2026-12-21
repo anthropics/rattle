@@ -29,33 +29,3 @@ same_tests zero _ _ _ = refl
 same_tests (suc size) f g agree =
     rw (agree size omega, same_tests size f g λ i below. agree i omega)
 
-pub same_origin : (size : ℕ) (a b : Bytes)
-    → 0 < size
-    → Agree size a b
-    → read_provenance size a ≡ read_provenance size b
-same_origin size a b not_empty agree =
-    let first = ap byte_provenance (agree 0 not_empty) in
-    let uniform =
-      same_tests size (λ i. same_provenance (byte_provenance (a i)) (byte_provenance (a 0)))
-        (λ i. same_provenance (byte_provenance (b i)) (byte_provenance (b 0)))
-        λ i below j. same_provenance (byte_provenance (agree i below j)) (first j) in
-    λ j. cond (uniform j) (first j) no_provenance
-
-abbrev pub Below : {A : Type 0} → Option A → Option A → Type 0
-Below {A} less more = (a : A) → less ≡ some a → more ≡ some a
-
-pub bind_below : {A B : Type 0} (less more : Option A) (f g : A → Option B)
-    → Below less more
-    → ((a : A) → Below (f a) (g a))
-    → Below (bind less f) (bind more g)
-bind_below less _ f g first second b found =
-    let (a, is_a, rest) = bind_found less f found in
-    ap (λ o. bind o g) (first a is_a) ∙ second a b rest
-
-pub traverse_below : {A B : Type 0} (f g : A → Option B)
-    → ((a : A) → Below (f a) (g a))
-    → (list : List A) → Below (traverse f list) (traverse g list)
-traverse_below _ _ _ [] = λ _ found. found
-traverse_below f g each (first ∷ rest) = bind_below (f first) (g first) _ _ (each first) λ _.
-    bind_below (traverse f rest) (traverse g rest) _ _ (traverse_below f g each rest)
-      λ _ _ found. found

@@ -27,31 +27,3 @@ pub mod Nat where
   pub mod Prime where
     pub from mathlib.Data.Nat.Factorial.BigOperators.Nat.Prime use dvd-asc_factorial_iff
     pub from mathlib.Data.Nat.Prime.Factorial.Nat.Prime use Coprime-factorial_of_lt
-
-pub mod Nat where
-  pub mod Prime where
-    pub dvd-choose-add-sub-one_iff : {p k n : ℕ} (hp : Prime p) (hpn : n < p)
-        → p ∣ choose (k + n - 1) n ↔ ∃ λ (i : ℕ). i < n × p ∣ k + i
-    dvd-choose-add-sub-one_iff {p} {k} {n} hp hpn =
-        let h : p ∣ choose (k + n - 1) n ↔ p ∣ asc_factorial k n =
-          rw (asc_factorial-eq-factorial-mul-choose' k n) (λ h. dvd-mul_of_dvd_right h (n !),
-            Coprime-dvd_of_dvd-mul_left (Coprime-factorial_of_lt hp hpn)) in
-        Iff.trans h (dvd-asc_factorial_iff hp)
-
-    pub dvd-choose_iff : {p k n : ℕ} (hp : Prime p) (hpn : n < p) (hnk : n ≤ k)
-        → p ∣ choose k n ↔ ∃ λ (i : ℕ). i < n × p ∣ k - i
-    dvd-choose_iff {k} {n} hp hpn hnk =
-        rw (let a : k ≡ k - n + 1 + n - 1 = omega only (nat_arith, hnk) in a) (
-          Iff.trans (dvd-choose-add-sub-one_iff hp hpn)
-            (λ a. obtain a λ i (hlt, hdvd). ∣ (n - i - 1, (omega only (nat_arith, hlt),
-                rw
-                  (let a' : k - n + 1 + n - 1 - (n - i - 1) ≡ k - n + 1 + i =
-                      omega only (nat_arith, hlt) in
-                    a')
-                  hdvd)) ∣₁,
-              λ a. obtain a λ i (hlt, hdvd). ∣ (n - i - 1, (omega only (nat_arith, hlt),
-                rw
-                  (let a' : k - n + 1 + (n - i - 1) ≡ k - n + 1 + n - 1 - i =
-                      omega only (nat_arith, hlt) in
-                    a')
-                  hdvd)) ∣₁))

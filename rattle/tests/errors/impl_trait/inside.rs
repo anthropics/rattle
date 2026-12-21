@@ -16,20 +16,3 @@ fn holds_what_it_leaves_out(number: &u8) -> Vec<impl Copy + use<>> {
 }
 
 fn is_beside_another<'a>(first: &'a u8, second: &u8) -> (impl Copy, &'a u8) {
-    (first, second)
-}
-
-fn promises_too_much(all: &[u8]) -> Peekable<impl Iterator<Item = &'static u8>> {
-    all.iter().peekable()
-}
-
-fn pair() -> (impl Sized, impl Sized) {
-    (1u8, Rc::new(1u8))
-}
-
-fn send<T: Send>(_: T) {}
-
-fn sends_the_second() {
-    send(pair().0);
-    send(pair().1);
-}

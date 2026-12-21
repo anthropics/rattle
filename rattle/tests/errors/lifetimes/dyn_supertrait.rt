@@ -16,21 +16,3 @@ impl<'a, 'b: 'a> Gives<'a, &'b u8> for bool {
 }
 
 impl<'a, 'b: 'a> Sub<'a, &'b u8, &'a &'b u8> for bool {}
-
-fn accepted<'x, 'y>(it: &dyn for<'a> Sub<'a, u8, u8>) -> (&'x u8, &'y u8) {
-    (it.give(1), it.give(2))
-}
-
-fn takes<T: Copy>(_value: T, _it: &dyn for<'a> Sub<'a, T, &'a T>) {}
-
-fn refused(byte: &u8) {
-    takes(byte, &true)
-}
-
-trait Other<'c> {}
-
-trait Both<'a>: Gives<'a, u8> + for<'c> Other<'c> {}
-
-fn accepted_beside_a_binder<'x>(it: &dyn for<'a> Both<'a>) -> &'x u8 {
-    it.give(1)
-}

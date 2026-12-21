@@ -22,26 +22,3 @@ f zero m i = (m, rfl)
 f (suc n) m i = (suc (f n (suc m) fzero).0, elim m [ zero ↦ rfl | suc j ↦ rfl ])
 
 abbrev tf : Eq ℕ (f (suc (suc zero)) zero fzero).0 (suc (suc (suc (suc zero))))
-tf = rfl
-
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-
-abbrev rep : (n : ℕ) → Vec ℕ n
-rep zero = nil
-rep (suc n) = cons zero (rep n)
-
-abbrev g : ℕ → (k : ℕ) × Vec ℕ k → ℕ
-g zero p = p.0
-g (suc n) p = let r = the ((m : ℕ) → Eq ℕ (g n (m, rep m)) (g n (m, rep m))) (λ m. elim m [ zero ↦ rfl | suc k ↦ rfl ]) in suc (g n p)
-
-abbrev tg : Eq ℕ (g (suc (suc zero)) (suc zero, rep (suc zero))) (suc (suc (suc zero)))
-tg = rfl
-
-abbrev h : ℕ → (m : ℕ) → Vec ℕ m → ℕ
-h zero m v = m
-h (suc n) m v = let r = the (Eq ℕ (h n (suc m) (cons zero (rep m))) (h n (suc m) (cons zero (rep m)))) (elim m [ zero ↦ rfl | suc k ↦ rfl ]) in suc (h n (suc m) (cons zero (rep m)))
-
-abbrev th : Eq ℕ (h (suc (suc zero)) (suc zero) (rep (suc zero))) (suc (suc (suc (suc (suc zero)))))
-th = rfl

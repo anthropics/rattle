@@ -6,11 +6,3 @@ load("//tests:defs.bzl", "program_test")
 # Don't regenerate an output with the compiler that it tests.
 program_test(
     name = "offsets",
-    srcs = ["main.rt"],
-    optimize_too = True,
-    output = "main.stdout",
-    # It has forms that proofs don't support yet.
-    proved = False,
-    root = "main.rt",
-    deps = ["//library/std"],
-)

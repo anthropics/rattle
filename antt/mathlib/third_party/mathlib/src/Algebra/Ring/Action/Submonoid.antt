@@ -31,36 +31,3 @@ pub mod FixedPoints {ℓ κ} (M : Type ℓ) ⦃cM : Coded M⦄ (α : Type κ) �
     unfoldable pub add_submonoid : AddSubmonoid α
     add_submonoid = record {
       to_add_subsemigroup = record {
-        carrier = MulAction.fixed_points M α;
-        add_mem'' =
-            unfold MulAction.fixed_points Set ◌∈ᵖ◌ in
-            λ a b ha hb. in_all λ x. rw (smul-add x a b, out_eq (ha ⬝ x), out_eq (hb ⬝ x)) in_refl;
-      };
-      zero_mem'' = unfold MulAction.fixed_points Set ◌∈ᵖ◌ in enc (smul-zero {M = M} {A = α});
-    }
-
-    pub mem-add_submonoid : (a : α) → a ∈ add_submonoid ↔ ((m : M) → m • a ≡ a)
-    unfolding add_submonoid MulAction.fixed_points Set SetLike.coe ∀ᵖ ◌∈ᵖ◌
-    mem-add_submonoid a = (dec, enc)
-
-  mod _ ⦃gα : AddGroup α⦄ ⦃actMα : DistribMulAction M α⦄ where
-    -- The additive subgroup of elements fixed under the whole action.
-    unfoldable pub add_subgroup : AddSubgroup α
-    add_subgroup = record {
-      to_add_submonoid = add_submonoid;
-      neg_mem'' =
-          unfold MulAction.fixed_points Set Up.Submonoid.FixedPoints.add_submonoid ◌∈ᵖ◌ in
-          λ x ha. in_all λ x'. rw (smul-neg x' x, out_eq (ha ⬝ x')) in_refl;
-    }
-
-    pub mem-add_subgroup : (a : α) → a ∈ add_subgroup ↔ ((m : M) → m • a ≡ a)
-    unfolding add_subgroup add_submonoid MulAction.fixed_points Set SetLike.coe ∀ᵖ ◌∈ᵖ◌
-    mem-add_subgroup a = (dec, enc)
-
-    pub add_subgroup-to_add_submonoid : add_subgroup.to_add_submonoid ≡ add_submonoid
-    unfolding add_subgroup add_submonoid
-    add_subgroup-to_add_submonoid = refl
-
--- ── rulesets
-pub ruleset simps = (FixedPoints.mem-add_subgroup, FixedPoints.mem-add_submonoid,
-    FixedPoints.add_subgroup-to_add_submonoid)

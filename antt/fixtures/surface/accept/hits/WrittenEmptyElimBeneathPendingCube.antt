@@ -31,35 +31,3 @@ data Susp (A : Type 0) : Type 0 where
   merid : (a : A) (i : 𝕀) → Susp A [ i = 0 ↦ north | i = 1 ↦ south ]
 data W (A : Type 0) : Type 0 where
   wc : A → W A
-  wl1 : (a : A) (i : 𝕀) → W A [ i = 0 ↦ wc a | i = 1 ↦ wc a ]
-  wl2 : (a : A) (i j : 𝕀) → W A [ i = 0 ↦ wl1 a j | i = 1 ↦ wl1 a j | j = 0 ↦ wc a | j = 1 ↦ wc a ]
-data J : Type 0 where
-  ja jb : J
-  jp : (i : 𝕀) → J [ i = 0 ↦ ja | i = 1 ↦ jb ]
--- merid's clause written over the empty x
-abbrev f : Susp Bool → Fin zero → J
-f north x = ja
-f south x = jb
-f (merid a i) x = elim x [ ]
--- wc, wl1 and wl2 written
-abbrev g : W One → Fin zero → J
-g (wc a) y = elim y [ ]
-g (wl1 a i) y = elim y [ ]
-g (wl2 a i j) y = elim y [ ]
--- the same beneath a determined index (n ≔ zero by vnil), the empty type mentioning it
-abbrev h : (n : ℕ) → Vec One n → W One → Fin n → J
-h zero vnil (wc a) y = elim y [ ]
-h zero vnil (wl1 a i) y = elim y [ ]
-h zero vnil (wl2 a i j) y = elim y [ ]
-h (suc k) xs w y = jb
--- always admitted, and unchanged: no cube pending; a field; an `elim` expression's own field
-abbrev k1 : ⊥ → J
-k1 x = elim x [ ]
-abbrev k2 : Susp ⊥ → J
-k2 north = ja
-k2 south = jb
-k2 (merid a i) = elim a [ ]
-abbrev k3 : W (Fin zero) → J
-k3 w = elim w [ wc y ↦ elim y [ ] | wl1 y i ↦ elim y [ ] | wl2 y i j ↦ elim y [ ] ]
-abbrev probe : J
-probe = h (suc zero) (vcons u1 vnil) (wc u1) fz

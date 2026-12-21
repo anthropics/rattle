@@ -29,33 +29,3 @@ abbrev pub tree_impls : List Earned
 tree_impls =
     [ earned 710 (λ _ T. alias_of (tree_variants T)) (send_if [ [] ])
         ((710, send_if [ [] ]) ∷ rules_with box_impls)
-        λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape),
-      earned 711 (λ _. computes_meaning) (send_if []) []
-        λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape),
-      earned 712 (λ _. ends_meaning) (send_if []) []
-        λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape) ]
-
-abbrev pub tree_rules : Rules
-tree_rules = rules_with (box_impls ++ tree_impls)
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (each : FollowsEach S.mark tree_rules) where
-  pub ends_send : (γ : ℕ) (m : Model) → Sends (EndsAs γ m)
-  ends_send γ m = sends_by tree_rules each (EndsAs γ m) (hlevel by_shape)
-
-  pub captures_send :
-      (id : ℕ) (κ : Lifetime) (T : Name) (f : StepModel) → Sends T → Sends (Captures id κ T f)
-  captures_send id κ T f labels =
-      let K = known_by_rules tree_rules each in
-      let label : IsSend K T = as_is_send tree_rules each T labels in
-      let tree : IsSend K (Tree T) = hlevel (by_shape, label) in
-      let lent : IsSend K (Mut κ (Tree T)) = hlevel (by_shape, tree) in
-      let step : IsSend K (Computes T f) = hlevel by_shape in
-      sends_by tree_rules each (Captures id κ T f) (
-        an_elastic {K = K} send _ 3 _
-          (send_args _ _ (send_args _ _ lent (send_args _ _ label (send_args _ _ step send_none)))
-              send_none,
-            tt))
-
-  pub bytes_send : Sends Byte × Sends (Box Byte)
-  bytes_send = (sends_by tree_rules each Byte (search by_shape depth 20),
-      sends_by tree_rules each (Box Byte) (search by_shape depth 20))

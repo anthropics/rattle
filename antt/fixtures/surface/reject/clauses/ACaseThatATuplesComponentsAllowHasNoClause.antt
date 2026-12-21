@@ -7,11 +7,3 @@
 -- (§4.8).
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-data DT : ℕ × ℕ → Type 0 where
-  dt0 : {a b : ℕ} → DT (a , b)
-  dt2 : {b : ℕ} → DT (zero , b)
-
-abbrev c : DT (zero , suc zero) → ℕ
-c (dt0 {a = a}) = a

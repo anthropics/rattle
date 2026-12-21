@@ -9,13 +9,3 @@
 -- twin: accept/clauses/AReflexiveIndexEquationIsLeftStandingTwin.antt; its `g`; broken: the family is matched at one index twice
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-data Q : ℕ → Type 0 where
-  q : (n : ℕ) → Q n
-
-data D : ℕ → ℕ → ℕ → Type 0 where
-  c : (k : ℕ) → D k k zero
-
-abbrev f : (w : ℕ) → (g : Q w → ℕ) → (z : Q w) → D (g z) (g z) w → ℕ
-f w g z (c k) = zero

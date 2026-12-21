@@ -29,34 +29,3 @@ data P : T 6 → Type 0 where
 abbrev names-it : (x : T 6) → P x
 names-it six = p six
 names-it (any n) = p (any n)
-
-computes : Id (P six) (names-it six) (p six)
-computes = refl
-
--- a local match
-local : T 6 → ℕ
-local x = elim x [ six ↦ 1 | any n ↦ n ]
-
--- a goal in a larger universe
-large : T 6 → Type 0
-large six = ℕ
-large (any n) = T n
-
-data Op : String → Type 0 where
-  add : Op "add"
-  adc : Op "adc"
-  mov : Op "mov"
-  movzx : Op "movzx"
-
-abbrev width : Op "movzx" → ℕ
-width movzx = 8
-
-width-computes : Id ℕ (width movzx) 8
-width-computes = refl
-
-data Letter : Char → Type 0 where
-  a : Letter "a"
-  b : Letter "b"
-
-abbrev second : Letter "b" → ℕ
-second b = 2

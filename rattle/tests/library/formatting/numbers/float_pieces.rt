@@ -25,29 +25,3 @@ impl Write for Pieces {
 
 fn main() {
     for value in [
-        0.0,
-        -0.0,
-        1.0,
-        -2.5,
-        0.001,
-        1e70,
-        -1e-70,
-        123.456,
-        f64::NAN,
-        f64::NEG_INFINITY,
-    ] {
-        let mut all = Pieces {
-            text: String::new(),
-            room: usize::MAX,
-        };
-        let outcome = write!(all, "{value} {}", value as f32);
-        println!("{outcome:?} {}", all.text);
-
-        let mut two = Pieces {
-            text: String::new(),
-            room: 2,
-        };
-        let outcome = write!(two, "{value}");
-        println!("{outcome:?} {}", two.text);
-    }
-}

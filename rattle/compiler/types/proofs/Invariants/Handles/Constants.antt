@@ -7,11 +7,3 @@ from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.types.crate.given {𝓁} as goal
 
-abbrev pub handles-constants-impl-TraitRef-a-constants :
-    goal.handles-constants-impl-TraitRef-a-constants-given {0}
-handles-constants-impl-TraitRef-a-constants = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. Unit;
-}

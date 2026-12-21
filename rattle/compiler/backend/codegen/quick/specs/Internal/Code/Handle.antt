@@ -26,30 +26,3 @@ mod _ (it : Handle) where
 
   abbrev pub terms_in : Terms
   terms_in = (specializer_in it).b.terms
-
-  abbrev pub store_of : Store
-  store_of = View.store_of (specializer_in it)
-
-  abbrev pub reading_of : Reading
-  reading_of = View.reading_of (specializer_in it)
-
-  abbrev pub is_owed : (term : ℕ) → Bool
-  is_owed = View.is_owed (specializer_in it)
-
-  abbrev pub CanServe : Program → Type 1
-  CanServe = Specializer.IsReady (specializer_in it)
-
-abbrev pub IsFollowing : Buffers → Handle → Program → Type 0
-IsFollowing buffers it = Plain.IsFollowing buffers (specializer_in it)
-
-abbrev pub StillFollows : (old new : Buffers) (before after : Handle) → Type 1
-StillFollows old new before after =
-    Plain.StillFollows old new (specializer_in before) (specializer_in after)
-
-pub record IsKept (old new : Handle) : Type 1 where
-  pub same : SameCode old new
-  pub each : (program : Program)
-      → CanServe old program
-      → CanServe new program
-        × Keeps (specializer_in old) (specializer_in new)
-        × OwesNoOther (specializer_in old) (specializer_in new)

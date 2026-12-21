@@ -32,37 +32,3 @@ generics-picked-impl-Generics-a-passed = record {
       loops.Counted now.value-iterator-initial now.value-iterator
         λ value-index. Grows now.args.self.old now.self.old;
 }
-
-abbrev pub generics-picked-impl-Generics-a-picked_names :
-    goal.generics-picked-impl-Generics-a-picked_names-given {0}
-generics-picked-impl-Generics-a-picked_names = record {
-  loop-name = λ now.
-      loops.Counted now.name-iterator-initial now.name-iterator
-        λ name-index. Grows now.args.self.old now.self.old;
-}
-
-abbrev pub generics-picked-impl-Values-a-generic_methods :
-    goal.generics-picked-impl-Values-a-generic_methods-given {0}
-generics-picked-impl-Values-a-generic_methods = record { loop-index = λ now. Unit }
-
-abbrev pub generics-picked-impl-Values-a-picked_members :
-    goal.generics-picked-impl-Values-a-picked_members-given {0}
-generics-picked-impl-Values-a-picked_members = record {
-  loop-name = λ now. loops.Counted now.name-iterator-initial now.name-iterator λ name-index. Unit;
-}
-
-abbrev pub generics-picked-impl-Values-a-type_of_ghosts :
-    goal.generics-picked-impl-Values-a-type_of_ghosts-given {0}
-generics-picked-impl-Values-a-type_of_ghosts = record {
-  loop-binder =
-      λ now. loops.Counted now.binder-iterator-initial now.binder-iterator λ binder-index. Unit;
-}
-
-abbrev pub generics-picked-picked_arguments : goal.generics-picked-picked_arguments-given {0}
-generics-picked-picked_arguments = record {
-  loop-name = λ now. loops.Counted now.name-iterator-initial now.name-iterator λ name-index.
-      (now.lifetimes ≤ name-index)
-      × (now.types ≤ name-index)
-      × (now.witnesses ≤ name-index)
-      × (now.constants ≤ name-index);
-}

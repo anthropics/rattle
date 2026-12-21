@@ -28,32 +28,3 @@ str-whitespace-impl-RefStr-a-before_spaces = record {
   loop-last-measure = λ now. length now.rest.now;
 }
 
-abbrev pub str-whitespace-impl-RefStr-a-after_word : asked_for.str-whitespace-impl-RefStr-a-after_word-given
-str-whitespace-impl-RefStr-a-after_word = record {
-  loop-rest = λ now. StripsWordStart now.only_ascii now.self.now now.rest.now;
-  loop-rest-measure = λ now. length now.rest.now;
-}
-
-abbrev pub str-whitespace-impl-RefStr-a-before_word : asked_for.str-whitespace-impl-RefStr-a-before_word-given
-str-whitespace-impl-RefStr-a-before_word = record {
-  loop-last = λ now. StripsWordEnd now.only_ascii now.self.now now.rest.now;
-  loop-last-measure = λ now. length now.rest.now;
-}
-
-abbrev pub str-whitespace-plain_start : asked_for.str-whitespace-plain_start-given
-str-whitespace-plain_start = record {
-  loop-len = λ now. now.index ≤ now.len × ArePlain now.only_ascii now.bytes.now 0 now.index;
-  loop-len-measure = λ now. now.len - now.index;
-  loop-index = λ now. now.index ≤ now.len × ArePlain now.only_ascii now.bytes.now 0 now.index;
-  loop-index-measure = λ now. now.len - now.index;
-}
-
-abbrev pub str-whitespace-plain_end : asked_for.str-whitespace-plain_end-given
-str-whitespace-plain_end = record {
-  loop-end = λ now.
-      now.end ≤ length now.bytes.now × ArePlain now.only_ascii now.bytes.now now.end (length now.bytes.now);
-  loop-end-measure = λ now. now.end;
-  loop-end-2 = λ now.
-      now.end ≤ length now.bytes.now × ArePlain now.only_ascii now.bytes.now now.end (length now.bytes.now);
-  loop-end-2-measure = λ now. now.end;
-}

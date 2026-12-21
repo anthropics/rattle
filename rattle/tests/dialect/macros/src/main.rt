@@ -9,13 +9,3 @@ mod ported {
     #![dialect(Rust)]
 
     writers::discarder!(discard);
-
-    pub fn wrap(value: u32) -> u8 {
-        discard(Box::new(value));
-        writers::low_byte!(value)
-    }
-}
-
-fn main() -> u8 {
-    written::saturate(300.0) - ported::wrap(300)
-}

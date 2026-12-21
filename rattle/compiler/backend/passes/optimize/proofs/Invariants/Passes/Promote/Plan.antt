@@ -18,22 +18,3 @@ passes-promote-plan-impl-Plan-follow = record {
         ≡ after_steps (plan_of now.self.now) now.steps (some now.id))
       × Has now.self.now now.id;
 }
-
-abbrev pub passes-promote-plan-impl-Plan-follow_within :
-    goal.passes-promote-plan-impl-Plan-follow_within-given {0}
-passes-promote-plan-impl-Plan-follow_within = record {
-  loop-steps = λ now.
-      (within_steps (plan_of now.self.now) now.args.steps (id_of now.args.start)
-        ≡ within_steps (plan_of now.self.now) now.steps (some now.id))
-      × Has now.self.now now.id;
-}
-
-abbrev pub passes-promote-plan-impl-Plan-is_under :
-    goal.passes-promote-plan-impl-Plan-is_under-given {0}
-passes-promote-plan-impl-Plan-is_under = record {
-  loop-id = λ now. record {
-    part : Has now.self.now now.id;
-    outside :
-        IsOutside now.self.now now.outer now.id → IsOutside now.self.now now.outer now.args.inner;
-  };
-}

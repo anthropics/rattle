@@ -10,14 +10,3 @@ data ℕ : Type 0 where
 
 data Q (n : ℕ) : Type 1 where
   q : Q n
-
-small : {A : Type 0} → A → ℕ
-small a = zero
-
-big : ℕ
-big =
-    let k : ℕ = _ in
-    let v : Q k = q in
-    let r = small v in
-    let e : Id ℕ k zero = refl in
-    zero

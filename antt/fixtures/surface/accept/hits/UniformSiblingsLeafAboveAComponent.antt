@@ -13,18 +13,3 @@ data S¹ : Type 0 where
   base : S¹
   loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
 data W : Type 0 where
-  wr : ℕ → W
-data D : Type 0 where
-  d0 : D
-  d1 : D → D
-data B : Type 0 where
-  bx : ℕ × D → B
-abbrev EB : S¹ → Type 0
-EB base = B
-EB (loop i) = B
-abbrev f : W → (a : S¹) → EB a → ℕ
-f (wr m) base (bx (p , d0)) = m
-f (wr m) base (bx (p , d1 n)) = suc m
-f (wr m) (loop k) (bx t) = elim t.1 [ d0 ↦ m | d1 (n → h) ↦ suc m ]
-abbrev probe : (k : 𝕀) → ℕ × ℕ
-probe k = (f (wr (suc zero)) (loop k) (bx (zero , d1 d0)) , f (wr (suc zero)) base (bx (zero , d0)))

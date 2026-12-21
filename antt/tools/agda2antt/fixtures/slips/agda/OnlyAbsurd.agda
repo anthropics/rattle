@@ -16,21 +16,3 @@ data ⊥ : Set where
 ¬_ : Set → Set
 ¬ A = A → ⊥
 
-not : Bool → Bool
-not true = false
-not false = true
-
-data ⊤ : Set where
-  tt : ⊤
-
-T : Bool → Set
-T true = ⊤
-T false = ⊥
-
-T-not : ∀ a → T (not a) → ¬ T a
-T-not true ()
-T-not false _ ()
-
--- a use: from 'T (not true)', which is ⊥, anything
-use : T (not true) → T true → ⊥
-use p q = T-not true p q

@@ -14,18 +14,3 @@ from std.Path use ◌≡◌
 
 pub draft-enclosing-early-impl-Draft-is_left_out-loop-variable-preserved :
     draft-enclosing-early-impl-Draft-is_left_out-loop-variable-preserved-goal
-draft-enclosing-early-impl-Draft-is_left_out-loop-variable-preserved known =
-    let variable-same : known.into_iter.result ≡ known.args.variables.now = grind_qf in
-    let variable-loop = known.loop-variable.invariant in
-    let variable-holds = variable-loop.holds in
-    let variable-fits = loops.counted_fits variable-loop variable-same in
-    let variable-steps : known.loop-variable.variable-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    let variable-test = loops.counted_inside variable-loop variable-same variable-steps in
-    let variable-item =
-      loops.counted_item variable-loop variable-same variable-steps
-        known.in-Some-next.field-0.now in
-    loops.counted_step variable-loop variable-steps (
-      first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-        grind (usual, elements)))

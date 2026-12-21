@@ -9,14 +9,3 @@ module HiddenLabel where
 
 open import Base
 
-f : ℕ → (x : ℕ) {x′ : ℕ} → x ≡ x′ → ℕ
-f _ x p = x
-
-use : (a b : ℕ) → a ≡ b → ℕ
-use a b p = f zero a {b} p
-
-data D : Set where
-  c : ℕ → (x : ℕ) {x′ : ℕ} → x ≡ x′ → D
-
-mkD : (a b : ℕ) → a ≡ b → D
-mkD a b p = c zero a {b} p

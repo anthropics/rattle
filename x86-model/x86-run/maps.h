@@ -13,18 +13,3 @@ enum {
   KEEP = SYS_pause,      // how many, one unused, and the numbers: let go of the others
   PLACE = SYS_mprotect,  // the old and the new number; gives 1 if it can never be writable
   STORE = SYS_madvise,   // a name, an offset, the guest's page, and room for what it changed
-  PUNCH = SYS_mlock,     // a number, an offset and a size: make a hole
-  REPORT = SYS_mincore,  // two unused, the end and the start of room for changes to files
-};
-
-// Answers the request if it is one of these. An error is negative.
-int keep_maps(long number, const long *args, long *result);
-
-// Replaces a pointer to a name and an offset, unless it is null, by the address of those bytes.
-void locate(long *place);
-
-// The call may cut pages off a mapped file, so it must not run beside these functions.
-int may_shorten(long number, const long *args);
-
-// After any call: there may be changes to report.
-int note_change(long number, const long *args, long result);

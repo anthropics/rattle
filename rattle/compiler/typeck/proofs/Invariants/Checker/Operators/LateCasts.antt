@@ -10,14 +10,3 @@ from Rattle.typeck.specs.Ids use Grows
 
 abbrev pub checker-operators-late_casts-impl-Checker-settle_casts :
     goal.checker-operators-late_casts-impl-Checker-settle_casts-given {0}
-checker-operators-late_casts-impl-Checker-settle_casts = record {
-  loop-self = λ now. Grows now.self-initial.old.cx now.self.old.cx;
-}
-
-abbrev pub checker-operators-late_casts-impl-Checker-settle_ready_casts :
-    goal.checker-operators-late_casts-impl-Checker-settle_ready_casts-given {0}
-checker-operators-late_casts-impl-Checker-settle_ready_casts = record {
-  loop-index = λ now.
-      loops.Counted now.index-iterator-initial now.index-iterator
-        λ index-index. Grows now.self-initial.old.cx now.self.old.cx;
-}

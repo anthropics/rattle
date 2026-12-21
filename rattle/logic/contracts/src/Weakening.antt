@@ -13,17 +13,3 @@ from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Weakening {𝓁} use Implies, MayWeaken, Weakening
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- What the link needs of all of them.
-  abbrev pub WeakeningsAreSound : Type (𝓁 + 1)
-  WeakeningsAreSound =
-      (Index : Type 0) (stronger : Index → Row) (s : Row)
-      → S.interface.Weakens Index stronger s
-      → Implies Index stronger s
-
-  -- ---- Using one
-
-  pub weakened : {w : Weakening} {f : Callee}
-      → MayWeaken w
-      → (c : w.Case) → ((i : w.Index c) → Declared f (w.stronger c i))
-      → Declared f (w.weaker c)
-  weakened {w} it c = by_weakening (w.Index c) (w.stronger c) (w.weaker c) (it.listed c)

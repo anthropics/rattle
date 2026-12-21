@@ -9,13 +9,3 @@ cc_library(
     srcs = ["helpers.c"],
 )
 
-program_test(
-    name = "verdict",
-    axioms = ["verdict"],
-    cc_deps = [":helpers"],
-    const_eval = True,
-    interpret = False,
-    optimize_too = True,
-    rust_deps = [],
-    deps = ["//library/std"],
-)

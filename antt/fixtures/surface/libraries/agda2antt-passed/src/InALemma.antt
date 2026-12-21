@@ -22,26 +22,3 @@ g1 (lf v) a = cons v (cons a nil)
 g1 (node l r) a = go l r a (suc a) (λ x. g1 l x) (λ x. g1 r x)
 
 -- @generated g1-a
-abbrev pub g1-a : Base⋅.◌≡◌ {A = L} (g1 tC n1) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc zero)) (cons (suc (suc zero)) (cons (suc (suc zero)) (cons (suc (suc (suc zero))) (cons (suc zero) nil))))))))))
-g1-a = refl
-
--- @generated with-40
-abbrev pub with-40 : (a : ℕ) → (w : Bool) → (l : T) → (r : T) → Base⋅.◌≡◌ {A = L} (app (g1 l (suc a)) (g1 r a)) (app (g1 l (suc a)) (g1 r a))
-with-40 a true l r = refl
-with-40 a false l r = refl
-
--- @generated lem2
-abbrev pub lem2 : (t : T) → (a : ℕ) → Base⋅.◌≡◌ {A = L} (g1 t a) (g1 t a)
-lem2 (lf v) a = refl
-lem2 (node l r) a = with-40 a (even? a) l r
-
--- @generated with-82
-abbrev pub with-82 : (l : T) → (a : ℕ) → (w : L) → (r : T) → Base⋅.◌≡◌ {A = L} (app (app w (g1 r a)) nil) (app (app w (g1 r a)) nil)
-with-82 l a nil r = refl
-with-82 l a (cons x xs) r = refl
-
--- @generated lem3
-abbrev pub lem3 : (t : T) → (a : ℕ) → Base⋅.◌≡◌ {A = L} (app (g1 t a) nil) (app (g1 t a) nil)
-lem3 (lf v) a = refl
-lem3 (node l r) a = with-82 l a (g1 l (suc a)) r
-

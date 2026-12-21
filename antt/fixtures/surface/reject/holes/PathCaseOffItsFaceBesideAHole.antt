@@ -10,15 +10,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-
-abbrev k : S¹ → ℕ
-k base = zero
-k (loop i) = ?
-
-abbrev g : S¹ → ℕ
-g base = zero
-g (loop i) = let h : Type 1 = ? in suc zero

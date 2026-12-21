@@ -25,30 +25,3 @@ Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
 abbrev rid : R → R
 rid r = r
-
-data W (r : R) : Type 0 where
-  mkW : W r
-
-abbrev kp : (u v : R) {p : Path R u v} → ((i : 𝕀) → W (rid (p i))) → ℕ
-kp u v f = zero
-
-abbrev tp1 : (u v : R) (q : Path R u v) → ((i : 𝕀) → W (rid (q i))) → ℕ
-tp1 u v q f = kp u v f
-
-abbrev tp2 : (t : R) → ((i : 𝕀) → W (rid t)) → ℕ
-tp2 t f = kp t t f
-
-abbrev tp4 : (t : R) → ((i : 𝕀) → W (rid (t.0 , t.1))) → ℕ
-tp4 t f = kp t t f
-
-abbrev kq : (u v : R) {p : Path R u v} → ((i : 𝕀) → W (p i)) → ℕ
-kq u v f = zero
-
-abbrev tq1 : (u v : R) (q : Path R u v) → ((i : 𝕀) → W (q i)) → ℕ
-tq1 u v q f = kq u v f
-
-abbrev tq2 : (t : R) → ((i : 𝕀) → W t) → ℕ
-tq2 t f = kq t t f
-
-abbrev tq3 : (t : R) → ((i : 𝕀) → W (t.0 , t.1)) → ℕ
-tq3 t f = kq t t f

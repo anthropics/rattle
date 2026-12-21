@@ -15,20 +15,3 @@ symbol υl
 
 sealed line : Sub (𝕀 → ℕ) [Υ υl ↦ δl]
 
-stuck : (i : 𝕀) → Path ℕ (line i) (line i)
-stuck = λ (i : 𝕀). ⟨_⟩ line i
-
-computes : [Υ υl] → (i : 𝕀) → Path ℕ (line i) (suc zero)
-computes = λ [Υ υl]. λ (i : 𝕀). ⟨_⟩ suc zero
-
-symbol υg
-
-symbol υp
-
-δp : [Υ υg] → ℕ
-δp = λ [Υ υg]. zero
-
-sealed part : Sub ([Υ υg] → ℕ) [Υ υp ↦ δp]
-
-both : [Υ υp] → [Υ υg] → Path ℕ (part *) zero
-both = λ [Υ υp]. λ [Υ υg]. ⟨_⟩ zero

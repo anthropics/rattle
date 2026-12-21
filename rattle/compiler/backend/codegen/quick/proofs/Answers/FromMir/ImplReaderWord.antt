@@ -16,21 +16,3 @@ pub from_mir-impl-Reader-word-scalar-value-requires :
     goal.from_mir-impl-Reader-word-scalar-value-requires-goal
 from_mir-impl-Reader-word-scalar-value-requires known = grind_qf
 
-pub from_mir-impl-Reader-word-returns-clause-meaning :
-    goal.from_mir-impl-Reader-word-returns-clause-meaning-goal
-from_mir-impl-Reader-word-returns-clause-meaning known = elim known.if-eq.branch [
-  | inl way ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (reads_float _ _ _ _ known.scalar-value.ensures.reads
-            (grind_qf only (way.if-eq.is, known.eq.ensures.value)),
-          refl))
-  | inr way ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (reads_word _ _ _ _ known.scalar-value.ensures.reads known.scalar-value.ensures.is_scalar
-            λ float. grind_qf only (float, way.if-eq.is, known.eq.ensures.value),
-          refl))
-]
-
-pub from_mir-impl-Reader-word-returns-clause-exists :
-    goal.from_mir-impl-Reader-word-returns-clause-exists-goal
-from_mir-impl-Reader-word-returns-clause-exists known = search bounds

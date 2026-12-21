@@ -28,32 +28,3 @@ shut {n} x = n
 abbrev read_off : (m : ℕ) → Shut m → ℕ
 read_off m x = shut x
 
-data Wrap {A : Type 0} : Type 0 where
-  wrap : A → Wrap
-
-data Tagged : Type 0 where
-  tag : {n : ℕ} → Tagged
-  with : {n : ℕ} → ℕ → Tagged
-
-abbrev untag : Tagged → ℕ
-untag (tag {n}) = n
-untag (with {n} _) = n
-
-abbrev short : Tagged
-short = let f = with {n = 0} in f 1
-
-abbrev unwrap : Wrap {A = ℕ} → ℕ
-unwrap (wrap a) = a
-
-record Getter : Type 0 where
-  get : {n : ℕ} → ℕ
-
-mod _ {A : Type 0} where
-  abbrev idle : ℕ
-  idle = zero
-
-abbrev getter : Getter
-getter = record { get = λ {n}. n }
-
-abbrev all : ℕ
-all = untag short + under {n = 0} nil + untag (tag {n = 1}) + unwrap (wrap 2) + getter.get {n = 3} + idle {A = ℕ}

@@ -19,24 +19,3 @@ impl Drop for Peeks<'_> {
     fn drop(&mut self) {
         assert!(*(*self.0).0 == 1);
     }
-}
-
-fn by_an_outer_drop() {
-    let _outer;
-    let byte = 1;
-    _outer = Peeks(ManuallyDrop::new(Reads(&byte)));
-}
-
-fn once_taken_out() {
-    let _taken;
-    let byte = 1;
-    _taken = ManuallyDrop::into_inner(ManuallyDrop::new(Reads(&byte)));
-}
-
-struct Pair<T>(ManuallyDrop<T>, T);
-
-fn by_a_sibling() {
-    let _pair;
-    let byte = 1;
-    _pair = Pair(ManuallyDrop::new(Reads(&1)), Reads(&byte));
-}

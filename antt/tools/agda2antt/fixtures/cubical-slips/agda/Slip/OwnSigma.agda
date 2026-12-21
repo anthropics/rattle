@@ -15,19 +15,3 @@ own : Type
 own = Σ ℕ (λ _ → ℕ)
 
 -- The built-in Σ short of its second argument, for which the converter writes the support
--- module's 'Σ' by name.
-zs : (ℕ → Type) → Type
-zs = Σ-syntax ℕ
-
-zt : Type
-zt = zs (λ _ → ℕ)
-
--- 'own' is the function type and 'zt' the pair type.
-test-own : own ≡ (ℕ → ℕ)
-test-own = refl
-
-test-zt : zt ≡ (Σ[ x ∈ ℕ ] ℕ)
-test-zt = refl
-
-pair : zt
-pair = suc zero , suc (suc zero)

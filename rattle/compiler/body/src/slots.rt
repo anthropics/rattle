@@ -30,34 +30,3 @@ impl Slots {
     }
 
     pub fn of(&self, variable: Variable) -> Option<usize>
-        ensures { result ≡ slot_in self.now variable }
-    {
-        let index = variable.0 as usize;
-        if index < self.first.len() {
-            self.first[index]
-        } else {
-            None
-        }
-    }
-
-    /// Gives the variable this slot, unless it has one.
-    pub(crate) fn add(&mut self, variable: Variable, slot: usize)
-        ensures { Adds self.old self.new [ variable ] slot }
-    {
-        let index = variable.0 as usize;
-        while self.first.len() <= index {
-            self.first.push(None);
-        }
-        if self.first[index].is_none() {
-            self.first[index] = Some(slot);
-        }
-    }
-
-    fn add_all(&mut self, variables: &[Variable], slot: usize)
-        ensures { Adds self.old self.new variables.now slot }
-    {
-        for &variable in variables {
-            self.add(variable, slot);
-        }
-    }
-}

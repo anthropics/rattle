@@ -30,35 +30,3 @@ used_is_visited table it ty visited = elim (test_of (is_scalar table ty)) [
   | inr other ↦ rw other (All-cons (HasVisited it) ty [] visited (All-nil (HasVisited it)))
 ]
 
-same_scalar : (table : Table) (ty : Ty) (head : Head)
-    → (node_at table ty).head ≡ head
-    → structure.is_scalar head ≡ true
-    → is_scalar table ty ≡ true
-same_scalar _ _ (Head.Scalar _) is _ = rw is
-same_scalar _ _ (Head.Reference _) is _ = rw is
-same_scalar _ _ (Head.Pointer _) is _ = rw is
-same_scalar _ _ _ _ never = absurd (cc only never)
-
-mod _ (cx : Context) (table : Table) (it : Erasure) (on : IsOn cx table it) (ty : Ty) where
-  pub has_its_type : (erased : Erased)
-      → get_elem? it.entries ty.index ≡ Some erased
-      → (erased ≡ Erased.Unvisited → ⊥)
-      → GetsTerm cx table it ty
-      → KnowsType it ty
-  unfolding KnowsType
-  has_its_type Erased.Unvisited _ other _ = absurd (other refl)
-  has_its_type Erased.Marker found _ gets =
-      absurd (cc only (rw gets at (on.markers ty (_, found, refl))))
-  has_its_type (Erased.Scalar _) found _ _ = (_, found, refl)
-  has_its_type (Erased.Term _ _) found _ _ = (_, found, refl)
-
-  pub is_visited_or_scalar : (erased : Erased)
-      → get_elem? it.entries ty.index ≡ Some erased
-      → (erased ≡ Erased.Unvisited → ⊥)
-      → All (HasVisited it) (values_use table [ ty ])
-  unfolding HasVisited
-  is_visited_or_scalar Erased.Unvisited _ other = absurd (other refl)
-  is_visited_or_scalar (Erased.Scalar _) found _ =
-      rw (same_scalar table ty _ refl (on.plain ty (_, found, refl))) (All-nil (HasVisited it))
-  is_visited_or_scalar Erased.Marker found _ = used_is_visited table it ty (_, found, tt)
-  is_visited_or_scalar (Erased.Term _ _) found _ = used_is_visited table it ty (_, found, tt)

@@ -5,9 +5,3 @@
 module Dir.Inner where
 
 open import Base
-
-one : ℕ
-one = suc zero
-
-pick : ℕ → ℕ
-pick n = n

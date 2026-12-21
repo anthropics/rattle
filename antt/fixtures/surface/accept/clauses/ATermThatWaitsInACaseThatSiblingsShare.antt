@@ -22,26 +22,3 @@ TT (suc n) A = A
 
 record Bx (n : ℕ) (A : Type 0) : Type 0 where
   un : TT n A
-
-abbrev bx : {A : Type 0} (n : ℕ) → TT n A → Bx n A
-bx n x = record { un = x }
-
-abbrev fin : {A : Type 0} (n : ℕ) → A → Eq n zero → A
-fin n a e = a
-
-mutual
-  data NodeH : Type 0 where
-    lf : ℕ → NodeH
-  data ChainH : Type 0 where
-    cc : NodeH → ChainH
-    lk : (k : ℕ) (i : 𝕀) → ChainH [ i = 0 ↦ cc (lf k) | i = 1 ↦ cc (lf k) ]
-
-abbrev mutual
-  fb : ChainH → ℕ → ℕ
-  fb (cc x) y = fa x y
-  fb (lk k i) y = let n : ℕ = _ in fin n (add (bx n k).un y) rfl
-  fa : NodeH → ℕ → ℕ
-  fa (lf k) y = add k y
-
-abbrev test : ℕ
-test = add (fb (lk (suc zero) 0) (suc zero)) (fb (cc (lf zero)) (suc zero))

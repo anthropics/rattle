@@ -35,39 +35,3 @@ field_of {outcome} {lead} (some text) start second third _ led shows (kept, idle
 
 pub fmt-derived-first-returns : needs.fmt-derived-first-returns-goal
 fmt-derived-first-returns g it =
-    field_of (g.T-Debug.shows.text it.args.value.now) it.args.f.old it.borrow-open.new it.borrow-fmt.new it.args.f.new
-      it.open.ensures.value (g.T-Debug.shows.fits _ _ _ _ it.fmt-outcome.ensures.value) it.end_field.ensures.idle
-      it.end_field.ensures.same
-
-pub fmt-derived-next-returns : needs.fmt-derived-next-returns-goal
-fmt-derived-next-returns g it =
-    field_of (g.T-Debug.shows.text it.args.value.now) it.args.f.old it.borrow-separate.new it.borrow-fmt.new
-      it.args.f.new it.separate.ensures.value (g.T-Debug.shows.fits _ _ _ _ it.fmt-outcome.ensures.value)
-      it.end_field.ensures.idle it.end_field.ensures.same
-
-pub fmt-derived-open-returns : needs.fmt-derived-open-returns-goal
-fmt-derived-open-returns it =
-    let named = wrote_out _ it.args.f.old it.borrow-push_str.new done it.push_str.ensures.value in
-    let opened = wrote_out _ it.borrow-push_str.new it.borrow-push_str-2.new done it.push_str-2.ensures.value in
-    let labeled = wrote_out _ it.borrow-push_str-2.new it.args.f.new done it.start_field.ensures.value in
-    wrote_in _ it.args.f.old it.args.f.new done refl (grind (named, opened, labeled, append_assoc))
-
-pub fmt-derived-separate-returns : needs.fmt-derived-separate-returns-goal
-fmt-derived-separate-returns it =
-    let start = it.args.f.old in
-    let comma : Wrote [ 44, 32 ] start it.if-not-alternate.f = elim it.if-not-alternate.branch [
-      | inl way ↦ rw way.f-is (wrote_out _ start way.borrow-push_str.new done way.push_str.ensures.value).1
-      | inr way ↦ grind
-    ] in
-    let labeled = wrote_out _ it.if-not-alternate.f it.args.f.new done it.start_field.ensures.value in
-    wrote_in _ start it.args.f.new done refl (grind (comma, labeled, append_assoc))
-
-pub fmt-derived-start_field-returns : needs.fmt-derived-start_field-returns-goal
-fmt-derived-start_field-returns it =
-    wrote_in _ it.args.f.old it.args.f.new done refl (elim it.if-not-is_empty.branch [
-      | inl way ↦
-        let middle = way.borrow-push_str.new in
-        grind (wrote_out _ it.if-alternate.f middle done way.push_str.ensures.value, append_assoc,
-          wrote_out _ middle it.args.f.new done way.push_str-then-not-is_empty.ensures.value)
-      | inr way ↦ grind append-nil
-    ])

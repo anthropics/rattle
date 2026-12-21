@@ -18,22 +18,3 @@ Fib A B f b = (a : A) × ((i : 𝕀) → B [ i = 0 ↦ f a | i = 1 ↦ b ])
 
 abbrev Contr : (C : Type 0) → Type 0
 Contr C = (c : C) × ((x : C) → (i : 𝕀) → C [ i = 0 ↦ x | i = 1 ↦ c ])
-
-abbrev Eqv : (A B : Type 0) → Type 0
-Eqv A B = (f : A → B) × ((b : B) → Contr (Fib A B f b))
-
-abbrev ign : ((A B : Type 0) (e : Eqv A B) (j : 𝕀) → A → B → V j A B e) → ℕ → ℕ
-ign w b = b
-
-data Q : ℕ → Type 0 where
-  q : (k : ℕ) → Q k
-
-data W : ℕ → Type 0 where
-  w0 : W zero
-  ws : {m : ℕ} → W m → ((k : ℕ) → Q k) → W (suc m)
-  wv : W zero
-
-abbrev cnt : (n : ℕ) → W n → ℕ
-cnt n w0 = zero
-cnt n (ws {m} x mk) = elim (mk (cnt m x)) [ q k ↦ suc k ]
-cnt n wv = ign (λ A B e j a b. vin j a b) zero

@@ -31,36 +31,3 @@ impl Resolver {
                     Outcome::ServerFailure => has_failed = true,
                     Outcome::Unanswered => {
                         has_failed = true;
-                        break;
-                    }
-                }
-            }
-        }
-
-        let message = if has_failed {
-            io::message!(Uncategorized, "failed to lookup address information: no name server answered")
-        } else {
-            io::message!(Uncategorized, "failed to lookup address information: the name isn't known")
-        };
-        Err(Error::with_message(message))
-    }
-
-    /// The name alone and the names under the search list, in the order to try them. A name that ends in a dot
-    /// is only tried alone, and one with enough dots is tried alone first.
-    #[partial]
-    #[never_panics]
-    fn candidates(&self, host: &[u8]) -> [Vec<Name>; 2] {
-        let (mut alone, mut searched) = (Vec::new(), Vec::new());
-        if let Some(whole) = host.strip_suffix(b".") {
-            alone.extend(Name::new(whole, &[]));
-            return [alone, searched];
-        }
-
-        alone.extend(Name::new(host, &[]));
-        for domain in self.search.iter() {
-            searched.extend(Name::new(host, domain.as_slice()));
-        }
-        let dots = host.iter().filter(|byte| **byte == b'.').count();
-        if dots >= self.dots { [alone, searched] } else { [searched, alone] }
-    }
-}

@@ -7,11 +7,3 @@
 data List (A : Type 0) : Type 0 where
   nil  : List A
   cons : A → List A → List A
-
-idOnDiag : (A : 𝕀 → Type 0) (i : 𝕀) (xs : List (A i)) → Path (List (A i)) (coe i i (j. List (A j)) xs) xs
-idOnDiag = λ A (i : 𝕀) xs. ⟨k⟩ xs
-
--- and hcom r r ≡ cap on a neutral cap with a neutral tube
-capOnDiag : (A : Type 0) (i : 𝕀) (xs ys : List A) (p : Path (List A) xs ys)
-          → Path (List A) (hcom i i (List A) [ i = 0 ↦ j. p @ j ] (p @ i)) (p @ i)
-capOnDiag = λ A (i : 𝕀) xs ys p. ⟨k⟩ p @ i

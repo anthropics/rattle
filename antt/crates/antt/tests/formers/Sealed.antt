@@ -24,28 +24,3 @@ make = roll nodeF
 view : Node → NodeF Node
 unfolding nodeF
 view = out nodeF
-
-view-make : (x : NodeF Node) → view (make x) ≡ x
-unfolding nodeF make view
-view-make = out-roll nodeF
-
-abbrev step : NodeF ℕ → ℕ
-step r = elim r.next [ none ↦ r.v | some b ↦ r.v + b.1 ]
-
-total : Node → ℕ
-unfolding nodeF
-total = fold nodeF ℕ step
-
-total-some : (v p : ℕ) (t : Node) → total (make record { v = v; next = some (p, t) }) ≡ v + total t
-unfolding nodeF total make
-total-some v p t = fold-roll nodeF ℕ step record { v = v; next = some (p, t) }
-
-at-a-variable : (x : NodeF Node) → (view (make x)).next ≡ x.next
-at-a-variable x = search view-make
-
-at-some : (v p : ℕ) (t : Node) → (view (make record { v = v; next = some (p, t) })).next ≡ some (p, t)
-at-some v p t = search view-make
-
-unfolded : (v p : ℕ) (t : Node) → (view (make record { v = v; next = some (p, t) })).next ≡ some (p, t)
-unfolding nodeF view make out roll
-unfolded v p t = refl

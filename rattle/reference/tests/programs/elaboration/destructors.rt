@@ -19,23 +19,3 @@ impl Drop for Two {
 
 struct Fields<X>(X, L);
 
-impl<X: Drop> Drop for Fields<X> {
-    fn drop(&mut self);
-}
-
-fn end<X: Drop>(it: X) {
-    drop(it);
-    say(99);
-}
-
-fn main() -> u8 {
-    end(G(L(1), 0));
-    end([Two::Neither, Two::Both(L(2), L(3))]);
-    end(Fields(L(4), L(5)));
-    let Fields(first, second) = Fields(L(6), L(7));
-    end(second);
-    end(first);
-    end((ManuallyDrop::new(L(8)), ManuallyDrop::into_inner(ManuallyDrop::new(L(9)))));
-    end(([L(10), L(11)], Box::new((L(12), L(13))), &mut 0u8, 0u8));
-    0
-}

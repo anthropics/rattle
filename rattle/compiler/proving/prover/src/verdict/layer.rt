@@ -19,24 +19,3 @@ pub struct Layer {
 
 /// An `asm fn`'s machine code, and the definition that says what it does.
 #[derive(Drop)]
-pub struct Assembled {
-    pub code: Named<Vec<u8>>,
-    pub needs_avx512: bool,
-    pub library: ItemPath,
-    pub routine: Name,
-}
-
-#[never_panics]
-pub fn layers_of(stacked: &[&Theorem]) -> Vec<Layer> {
-    let mut layers = Vec::new();
-    for it in stacked {
-        let of_crate = ItemPath::root("Quoted").child(it.krate.as_str());
-        layers.push(Layer {
-            name: Name::from_string(it.place().name()),
-            proved: it.place().path(it.code_library()),
-            quoted: it.place().within(of_crate),
-            mir: Unit::new(it.mir.functions().to_vec(), it.mir.declarations().to_vec()),
-        });
-    }
-    layers
-}

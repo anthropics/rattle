@@ -23,28 +23,3 @@ abbrev pub pixel-impl-Pixel-render {𝓁} : given.pixel-impl-Pixel-render-given 
 pixel-impl-Pixel-render = record {
   loop-bounce = λ now. (now.bounce ≤ 4) × AllFly now.tracer now.bounce now.live now.self.old;
 }
-
-abbrev pub pixel-impl-Tracer-start {𝓁} : given.pixel-impl-Tracer-start-given {𝓁, _}
-pixel-impl-Tracer-start = record {
-  loop-k = λ now.
-      Midway (λ _ _. Unit) (λ k. Flies 0 (ltb k 32) (nth now.self k)) now.k-iterator now.pixel.old;
-}
-
-abbrev pub pixel-impl-Tracer-arrive {𝓁} : given.pixel-impl-Tracer-arrive-given {𝓁, _}
-pixel-impl-Tracer-arrive = record {
-  loop-k = λ now.
-      Midway
-        (λ k s.
-          IsLive HaveFlown now.bounce (nth now.self k) s
-          × (now.landed k ≡ false)
-          × (now.sunny k ≡ false))
-        (λ k. Lingers now.bounce (now.landed k) (now.sunny k) (nth now.self k)) now.k-iterator
-        now.pixel.old;
-}
-
-abbrev pub pixel-impl-Tracer-leave {𝓁} : given.pixel-impl-Tracer-leave-given {𝓁, _}
-pixel-impl-Tracer-leave = record {
-  loop-k = λ now.
-      Midway (λ k s. Basks now.bounce (nth now.self k) s × (now.landed k ≡ true))
-        (λ k. Flies (now.bounce + 1) (now.landed k) (nth now.self k)) now.k-iterator now.pixel.old;
-}

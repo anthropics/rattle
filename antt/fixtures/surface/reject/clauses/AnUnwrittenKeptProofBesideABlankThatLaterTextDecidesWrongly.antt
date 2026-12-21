@@ -26,31 +26,3 @@ pt zero = λ k. k
 pt (suc n) = zero
 
 abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev us : (n : ℕ) → F n → ℕ
-us zero g = g zero
-us (suc n) y = dbl y
-
-abbrev cast : (n m : ℕ) → Id ℕ n m → F n → F m
-cast n m refl x = x
-
-abbrev pick : ℕ → ℕ → ℕ
-pick zero n = n
-pick (suc m) n = zero
-
-abbrev sel : ℕ → ℕ → ℕ
-sel zero a = suc a
-sel (suc m) a = zero
-
-abbrev idw : ℕ → ℕ → ℕ
-idw zero x = x
-idw (suc b) x = x
-
-data U (n m : ℕ) (e : Id ℕ n m) : Type 0 where
-  uu : U n m e
-
-abbrev g : (n : ℕ) → (m : ℕ) → {e : Id ℕ n m} → Vec ℕ (us m (cast n m e (pt n))) → Vec ℕ (suc n) → U n m e → ℕ
-g n m {e = refl} w (cons x nil) u = m
-g n m {e = refl} w (cons x (cons {n = b} y ys)) u = let q : ℕ = _ in let r : ℕ = g (pick q (suc zero)) (suc zero) nil (cons y ys) uu in let e2 : Eq ℕ q (suc zero) = rfl in r

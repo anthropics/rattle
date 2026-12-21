@@ -23,27 +23,3 @@ well_formed-scopes-bindings-impl-In-bind_parts = record {
 }
 
 abbrev pub well_formed-scopes-bindings-impl-In-binds :
-    goal.well_formed-scopes-bindings-impl-In-binds-given {0}
-well_formed-scopes-bindings-impl-In-binds = record {
-  loop-self = λ now.
-      let Binds =
-        BindsAtAll (seen now.self.view) now.self.table.now now.self.generics.now now.missing in
-      let Bound =
-        BindsAtSome (seen now.self.view) now.self.table.now now.self.generics.now now.missing in
-      record {
-        has : Has now.self.table.now now.at;
-        around : Binds now.of now.at → Binds now.args.trait_id now.args.ty;
-        inside : Bound now.args.trait_id now.args.ty → Bound now.of now.at;
-      };
-}
-
-abbrev pub well_formed-scopes-bindings-takes_types :
-    goal.well_formed-scopes-bindings-takes_types-given {0}
-well_formed-scopes-bindings-takes_types = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          AllWithin (λ it. IsTrue (is_type it)) now.family.now.generics.parameters
-            now.family.now.generics.inherited index-at;
-}

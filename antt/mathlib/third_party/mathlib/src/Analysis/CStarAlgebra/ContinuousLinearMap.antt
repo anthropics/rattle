@@ -29,33 +29,3 @@ from mathlib.Prelude.Base use Coded, law
 from mathlib.Prelude.Topology use
     CompleteSpace, PseudoMetricSpace-to_uniform_space,
     PseudoMetrizableSpace-first_countable_topology, UniformSpace-to_topological_space, ◌→L⟨◌⟩◌
-from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
-    ContinuousLinearMap-complete_space_of_sequential_space
-from mathlib.Topology.Metrizable.CompletelyMetrizable use
-    PseudoMetricSpace-to_is_completely_pseudo_metrizable_space,
-    TopologicalSpace-IsCompletelyPseudoMetrizableSpace-pseudo_metrizable_space
-from mathlib.Topology.Sequences use
-    FirstCountableTopology-frechet_urysohn_space, FrechetUrysohnSpace-to_sequential_space
-pub mod ContinuousLinearMap where
-  pub from mathlib.Analysis.InnerProductSpace.Adjoint.ContinuousLinearMap use
-      cstar_ring, star_module, star_ring
-  pub from mathlib.Analysis.Normed.Operator.Basic.ContinuousLinearMap use to_normed_algebra
-  pub from mathlib.Analysis.Normed.Operator.NormedSpace.ContinuousLinearMap use to_normed_ring
-  pub from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap.ContinuousLinearMap use
-      complete_space_of_sequential_space
-
-pub mod ContinuousLinearMap where
-  instance abbrev pub cstar_algebra {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℂ E⦄
-      ⦃cplE : CompleteSpace E⦄
-      → CStarAlgebra (E →L⟨ ℂ ⟩ E)
-  cstar_algebra = record {
-    to_normed_ring = to_normed_ring;
-    to_star_ring = star_ring;
-    to_complete_space = unfold law in complete_space_of_sequential_space;
-    to_cstar_ring = unfold law in cstar_ring;
-    to_normed_algebra = to_normed_algebra;
-    to_star_module = unfold law in star_module;
-  }
-
-pub from ContinuousLinearMap use cstar_algebra as ContinuousLinearMap-cstar_algebra

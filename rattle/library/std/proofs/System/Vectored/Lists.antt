@@ -24,28 +24,3 @@ take_across zero _ _ _ _ _ _ _ = refl
 take_across (suc count) [] [] later rest _ _ same =
     subst (λ n. take n later ≡ take n rest) {x = suc count - 0} {y = suc count} omega same
 take_across (suc _) [] (_ ∷ _) _ _ starts _ _ = absurd (cc only starts)
-take_across (suc _) (_ ∷ _) [] _ _ _ enough _ = absurd (omega only enough)
-take_across (suc count) (x ∷ new) (y ∷ got) later rest starts enough same =
-    let left : suc count - suc (length new) ≡ count - length new = omega in
-    let others =
-      take_across count new got later rest (ap (drop 1) starts) (omega only enough)
-        (subst (λ n. take n later ≡ take n rest) left same) in
-    λ i. get_or (starts i) 0 0 ∷ others i
-
-pub first_joined :
-    (buffers : List (List ℕ)) → get_or buffers 0 [] ++ joined (drop 1 buffers) ≡ joined buffers
-first_joined [] = refl
-first_joined (_ ∷ _) = refl
-
-pub both_parts :
-    {A : Type 0} (count : ℕ) (items : List A) → take count items ++ drop count items ≡ items
-both_parts zero _ = refl
-both_parts (suc _) [] = refl
-both_parts (suc count) (x ∷ rest) = ap (x ∷◌) (both_parts count rest)
-
-pub takes_all :
-    {A : Type 0} (most : ℕ) (items : List A) → length items ≤ most → take most items ≡ items
-takes_all zero [] _ = refl
-takes_all (suc _) [] _ = refl
-takes_all zero (_ ∷ _) never = absurd (omega only never)
-takes_all (suc most) (x ∷ rest) is_short = ap (x ∷◌) (takes_all most rest (omega only is_short))

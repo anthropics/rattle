@@ -8,12 +8,3 @@
 
 #[total]
 fn ends() {}
-
-macro_rules! escape {
-    () => { mod native { #![dialect(Rattle)] } };
-}
-
-// These are no attributes: #[total]
-fn accepted(total: usize, dialect: [u8; 2]) -> (u8, &'static str) {
-    (dialect[total], "#![dialect(Rust)]")
-}

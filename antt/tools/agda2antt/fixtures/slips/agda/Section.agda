@@ -26,31 +26,3 @@ cnt : {m : ℕ} → D m → ℕ → ℕ
 cnt dl       a = suc a
 cnt (da f x) a = app (λ b → cnt x b) (plus r r)
   where
-  r : ℕ
-  r = app (λ b → cnt f b) (suc a)
-
-d : D zero
-d = da dl (da dl dl)
-
-cnt-it : cnt d zero ≡ suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (zero)))))))))))))
-cnt-it = refl
-
--- a hidden argument between the matched one and the one the section leaves out
-pick : {m : ℕ} → D m → {b : Bool} → ℕ → ℕ
-pick dl       {true}  a = a
-pick dl       {false} a = suc a
-pick (da f x) {b}     a = app (λ c → pick f {b} c) (pick x {b} a)
-
-pick-it : pick d {false} zero ≡ suc (suc (suc zero))
-pick-it = refl
-
--- a where-helper hands its parent over
-tot : {m : ℕ} → D m → ℕ → ℕ
-tot dl       a = suc a
-tot (da f x) a = go (suc a)
-  where
-  go : ℕ → ℕ
-  go y = app (λ b → tot f b) (plus (tot x y) (tot x y))
-
-tot-it : tot d zero ≡ suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (zero)))))))))))))))
-tot-it = refl

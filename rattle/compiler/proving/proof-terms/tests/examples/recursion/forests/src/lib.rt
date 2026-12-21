@@ -27,32 +27,3 @@ pub fn end_of<T>(chain: &mut Chain<T>) -> &mut Chain<T> {
     }
 }
 
-/// Its size isn't that of its first chain, so it has a lemma of its own.
-pub fn along_second<T>(first: &Chain<T>, second: &Chain<T>) {
-    if let Chain::Link(_, rest) = second {
-        along_second(first, rest);
-    }
-}
-
-pub fn walk<T>(mut chain: &Chain<T>) {
-    'links: while let Chain::Link(_, rest) = chain {
-        chain = rest;
-    }
-}
-
-/// Its fields are private, so other crates don't see how it is read.
-pub struct Tree<T> {
-    value: T,
-    children: Vec<Tree<T>>,
-}
-
-impl<T> Model for Tree<T> {
-    ghost Value = { specs.Summary T };
-    ghost Tree = { λ value children. specs.above value children };
-    ghost any = { specs.nothing };
-}
-
-pub fn leftmost<T>(tree: &Tree<T>) -> &T {
-    let Some((first, _)) = tree.children.as_slice().split_first() else { return &tree.value };
-    leftmost(first)
-}

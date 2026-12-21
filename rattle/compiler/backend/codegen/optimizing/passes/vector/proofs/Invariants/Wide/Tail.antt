@@ -9,13 +9,3 @@ use Rattle.vector.crate.given {𝓁} as goal
 from Rattle.vector.specs.View use len_of
 from Rattle.vector.specs.Wide use ReadsAt
 from std.Path use ◌≡◌
-
-abbrev pub wide-tail-works_in_place : goal.wide-tail-works_in_place-given {0}
-wide-tail-works_in_place = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at.
-          (row-at ≤ now.row-end)
-          × (now.row-end ≡ len_of now.f.now now.t.now)
-          × ((u : ℕ) → u < row-at → ReadsAt now.f.now now.t.now now.p.now u);
-}

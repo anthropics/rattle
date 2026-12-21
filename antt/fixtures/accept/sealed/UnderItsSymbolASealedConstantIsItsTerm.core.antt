@@ -14,18 +14,3 @@ symbol υf
 δf : ℕ → ℕ
 δf = λ n. suc (suc n)
 
-sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
-
-sealed f' : Sub (ℕ → ℕ) [Υ υf ↦ δf]
-
-row : (k : Sub (ℕ → ℕ) [Υ υf ↦ δf] → Type 0) → [Υ υf] → k (in_s f) → k (in_s δf)
-row = λ k. λ [Υ υf]. λ x. x
-
-both : (k : Sub (ℕ → ℕ) [Υ υf ↦ δf] → Type 0) → [Υ υf] → k (in_s f) → k (in_s f')
-both = λ k. λ [Υ υf]. λ x. x
-
-itself : (k : Sub (ℕ → ℕ) [Υ υf ↦ δf] → Type 0) → k (in_s f) → k (in_s f)
-itself = λ k x. x
-
-plainly : (k : (ℕ → ℕ) → Type 0) → [Υ υf] → k f → k δf
-plainly = λ k. λ [Υ υf]. λ x. x

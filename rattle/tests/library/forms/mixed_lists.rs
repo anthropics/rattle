@@ -22,26 +22,3 @@ fn compare(a: &str, b: &str) {
 
     both_ways!(a, [text.clone(), &text, lent_text(), OsStr::new(b), system.clone(), &system]);
     both_ways!(String::from(a), [lent_text()]);
-    both_ways!(OsStr::new(a), [system.clone(), &system, lent_system()]);
-    both_ways!(Cow::<OsStr>::Owned(OsString::from(a)), [system.clone(), lent_text()]);
-
-    both_ways!(Path::new(a), [path.clone(), &path, own_path(), b, &text]);
-    both_ways!(Path::new(a), [OsStr::new(b), system.clone(), &system, lent_system()]);
-    both_ways!(PathBuf::from(a), [own_path(), text.clone(), OsStr::new(b), system.clone(), lent_system()]);
-    both_ways!(&PathBuf::from(a), [b, OsStr::new(b), &text, &system]);
-    both_ways!(Cow::<Path>::Borrowed(Path::new(a)), [lent_text(), OsStr::new(b), system.clone(), lent_system()]);
-
-    let (first, second) = (CString::new(a).unwrap(), CString::new(b).unwrap());
-    both_ways!(first.as_c_str(), [&second]);
-    println!("{}", [first] == [second.as_c_str()]);
-}
-
-fn main() {
-    compare("a/b", "a/b");
-    compare("a/b", "a//b/");
-    compare("a", "b");
-    compare("", ".");
-
-    let words = vec![OsString::from("a"), OsString::from("b")];
-    println!("{} {}", words == ["a", "b"], words.as_slice() == &["a"]);
-}

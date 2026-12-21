@@ -11,16 +11,3 @@ from RattleLemmas.Widths use w32
 from std.List use [], ◌∷◌
 
 abbrev pub format : Format Of-Field
-format = do
-  name ← text
-  position ← compact w32
-  visibility ← format_of_Visibility
-  is_pinned ← format_of_bool
-  ty ← format_of_Ty
-  return (record {
-    name = name;
-    position = position;
-    visibility = visibility;
-    is_pinned = is_pinned;
-    ty = ty;
-  })

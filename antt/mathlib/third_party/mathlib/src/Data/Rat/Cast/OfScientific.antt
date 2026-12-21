@@ -24,28 +24,3 @@ from mathlib.Prelude.Algebra use CharZero, DivisionRing-to_nn_rat_cast, Division
 from mathlib.Prelude.Base use Coded, El, El-mere, by_em, refl, true, ◌≡ᵖ◌
 from mathlib.Prelude.Basic use Bool-decidable_eq, ite-eq_left, ite-eq_right
 
-mod Grind where
-  pub from mathlib.Core.Grind.Ring.OfScientific.Grind use LawfulOfScientific
-  pub from mathlib.Core.GrindInstances.Ring.Rat.Grind use field_rat
-
-  pub mod LawfulOfScientific where
-    pub from mathlib.Core.Grind.Ring.OfScientific.Grind.LawfulOfScientific use
-        intro, of_scientific_def
-
-mod Rat where
-  pub from mathlib.Data.Rat.Cast.CharZero.Rat use cast-div, cast-mul
-  pub from mathlib.Data.Rat.Cast.Defs.Rat use cast-nat_cast
-  pub from mathlib.Data.Rat.Cast.Lemmas.Rat use cast-pow
-
-instance pub lawful_of_scientific_of_char_zero {ℓ} :
-    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃czK : CharZero K⦄ → Grind.LawfulOfScientific K
-lawful_of_scientific_of_char_zero {K} = Grind.LawfulOfScientific.intro λ m s e.
-    rw (NnRatCast.to_of_scientific_def m s e, NnRat.cast-mk,
-        Grind.LawfulOfScientific.of_scientific_def ⦃fα = Grind.field_rat⦄ ⦃osα = _⦄)
-      (by_em (El (s ≡ᵖ true))
-        (λ h.
-          rw (ite-eq_left h, ite-eq_left h)
-            (simp (Rat.cast-div {α = K}, Rat.cast-pow {α = K}, Rat.cast-nat_cast {α = K}) refl))
-        λ h.
-          rw (ite-eq_right h, ite-eq_right h)
-            (simp (Rat.cast-mul {α = K}, Rat.cast-pow {α = K}, Rat.cast-nat_cast {α = K}) refl))

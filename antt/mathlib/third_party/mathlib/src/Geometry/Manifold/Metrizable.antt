@@ -23,27 +23,3 @@ from mathlib.Prelude.Analysis use
 from mathlib.Prelude.Base use Coded, ℚ_coded
 from mathlib.Prelude.Topology use
     MetrizableSpace, T2Space, T2Space-r1_space, T2Space-t1_space, TopologicalSpace,
-    locally_compact_of_proper, second_countable_of_proper
-from mathlib.Topology.Compactness.LocallyCompact use weakly_locally_compact_space_of_locally_compact
-from mathlib.Topology.Compactness.Paracompact use
-    NormalSpace-of_paracompact_space_r1_space, paracompact_of_locally_compact_sigma_compact
-from mathlib.Topology.Compactness.SigmaCompact use SigmaCompactSpace
-use mathlib.Topology.Metrizable.Urysohn.TopologicalSpace
-from mathlib.Topology.Separation.Regular use T4Space-t3_space, t4_space_of_t1_space_of_normal_space
-
-pub mod Manifold where
-  -- A σ-compact Hausdorff topological manifold over a finite-dimensional real vector space is
-  -- metrizable.
-  pub metrizable_space {ℓ κ μ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄
-      (I : ModelWithCorners ℝ E H) (M : Type μ) ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ ⦃scM : SigmaCompactSpace M⦄ ⦃t2M : T2Space M⦄
-      → MetrizableSpace M
-  metrizable_space {H} I M =
-      let instance a = ModelWithCorners.locally_compact_space I in
-      let instance b = ChartedSpace.locally_compact_space H M in
-      let instance c = ModelWithCorners.second_countable_topology I in
-      let instance d = ChartedSpace.second_countable_of_sigma_compact H M in
-      let instance e = t4_space_of_t1_space_of_normal_space {X = M} in
-      TopologicalSpace.metrizable_space_of_t3_second_countable M

@@ -21,25 +21,3 @@ pub(crate) fn stored_tag(definition: &Definition) -> Option<IntTy>
         IntTy::U32
     })
 }
-
-fn has_pins(variants: &[Variant]) -> bool
-    ensures { result ≡ has_pins variants.now }
-{
-    for variant in variants {
-        if has_pin(variant.fields()) {
-            return true;
-        }
-    }
-    false
-}
-
-fn has_pin(fields: &[Field]) -> bool
-    ensures { result ≡ has_pin fields.now }
-{
-    for field in fields {
-        if field.is_pinned() {
-            return true;
-        }
-    }
-    false
-}

@@ -7,12 +7,3 @@ macro_rules! function {
     ($name:ident $body:block) => { fn $name() -> u8 $body };
 }
 
-function!(from_block {
-    const FIRST: u8 = 1;
-    assert!(FIRST == library::one());
-    FIRST
-});
-
-pub fn check() {
-    assert!(from_block() == count!(A));
-}

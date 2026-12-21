@@ -15,20 +15,3 @@ fn by_borrow(mut fixed: Fixed) -> Fixed {
     fixed
 }
 
-fn by_move(mut fixed: Fixed) {
-    let mut pins = move || keep(&pin mut fixed);
-    pins();
-    let moved = pins;
-}
-
-// These two are accepted.
-
-fn pinned_outside(mut fixed: Fixed) {
-    let pinned = &pin mut fixed;
-    (move || keep(pinned))();
-}
-
-fn may_move(mut number: u8) -> u8 {
-    (|| keep(&pin mut number))();
-    number
-}

@@ -10,15 +10,3 @@ data ℕ : Type 0 where
 
 record Lift {α β} (A : Type α) : Type (α ⊔ β) where
   lower : A
-
-l3 : Type 3
-l3 = Lift {0, 3} ℕ
-
-x : Lift {0, 3} ℕ
-x = record {lower = zero}
-
-poly {α β} : (A : Type α) → A → Lift {α, β} A
-poly = λ A a. record {lower = a}
-
-eta {α β} : (A : Type α) → (P : Lift {α, β} A → Type 0) → (x : Lift {α, β} A) → P x → P (record {lower = x.lower})
-eta = λ A P x p. p

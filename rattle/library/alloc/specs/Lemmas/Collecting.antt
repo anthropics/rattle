@@ -24,29 +24,3 @@ from std.Path use ap, sym, ◌∙◌, ◌≡◌
 -- `core`'s specs can't name the range's type.
 pub from_range : (range : Range ℕ) (xs : List ℕ)
     → Drains (Lifted {𝓁} λ before it after. CountsUp Compares Follows before.start before.end it after.start after.end)
-        range xs
-    → (xs ≡ count_from range.start (range.end - range.start)) × (length xs ≡ range.end - range.start)
-from_range range xs drains =
-    let same = drains_range (λ (it : Range ℕ). it.start) (λ it. it.end) range xs drains in
-    (same, ap length same ∙ length-count_from _ _)
-
-encoded : (text characters : List ℕ)
-    → Drains (Lifted {𝓁} (Takes IsFirst)) text characters
-    → Encodes characters text
-encoded _ [] (_, ends) = (tt, ends.lower.2)
-encoded _ (c ∷ later) (next, step, others) =
-    let (scalars, same) = encoded next later others in
-    ((step.lower.0, scalars), step.lower.1 ∙ ap (λ it. encode c ++ it) same)
-
--- The tactic finds this only at the crate's level.
-pub from_text : (text characters : List ℕ)
-    → Drains (Lifted {𝓁} (Takes IsFirst)) text characters
-    → (characters ≡ characters_of text) × length characters ≤ length text
-from_text text characters drains =
-    let (scalars, same) = encoded text characters drains in
-    (sym (ap characters_of same ∙ characters_back characters scalars),
-      omega only (ap length same, length-encode_all characters))
-
-pub ruleset with_iterators = (auto, pushes_all, ended, counted, from_first, from_last, so_far, from_range,
-    from_text, drains_copies, copies_so_far, clones_each, numbers_each, pairs_up, chains_both, maps_each, keeps_some,
-    finds_some, map_same)

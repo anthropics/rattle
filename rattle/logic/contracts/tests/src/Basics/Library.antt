@@ -24,29 +24,3 @@ from std.Path use ◌≡◌
 
 abbrev pub a_byte : ℕ → Value
 a_byte n = int u8 (pos n)
-
-abbrev pub pass_id : ℕ
-pass_id = 1
-
--- The caller picks the fold, since `pass` neither aborts nor calls anything.
-abbrev pub pass_contract : Name → Contract
-pass_contract T = record {
-  parameters = [ concrete_of T ];
-  result = concrete_of T;
-  Ghost = Fold × Model × Value;
-  arguments = λ g. [ g.2 ];
-  fold = λ g. g.0;
-  during = λ _. [];
-  Suits = λ _ _. Unit {0};
-  pre = λ g. fown T g.1 g.2;
-  post = λ g result. fgiven (g.2 ≡ result) (fown T g.1 result);
-}
-
-pub data LibraryDeclares : Callee → Row → Type (𝓁 + 1) where
-  pass_declared : (T : Name)
-      → LibraryDeclares
-          (record { id = pass_id; generic_args = [ concrete_of T ] })
-          (row_of (pass_contract T))
-
-abbrev pub library_exports : Exports
-library_exports = record no_exports { specs = one_triple_each LibraryDeclares }

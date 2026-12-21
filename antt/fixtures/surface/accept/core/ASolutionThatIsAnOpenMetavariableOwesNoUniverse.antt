@@ -20,24 +20,3 @@ later p = app (λ r. (id r).0) p
 -- as it always did with no call around the variable
 abbrev bare : ℕ × ℕ → ℕ
 bare p = app (λ r. r.0) p
-
--- the expected type decides it
-abbrev ext : {A : Type 0} {f g : A → ℕ} → ((x : A) → Path ℕ (f x) (g x)) → Path (A → ℕ) f g
-ext h = λ i x. h x i
-
-abbrev expected : Path (ℕ × ℕ → ℕ) (λ r. r.0) (λ r. r.0)
-expected = ext (λ x. λ i. (id x).0)
-
--- the inner call's level is to be found
-abbrev idl {ℓ} : {A : Type ℓ} → A → A
-idl a = a
-
-abbrev level : ℕ × ℕ → ℕ
-level p = app (λ r. (idl r).0) p
-
--- and the outer call's too
-abbrev appl {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → (A → B) → A → B
-appl f a = f a
-
-abbrev levels : ℕ × ℕ → ℕ
-levels p = appl (λ r. (idl r).0) p

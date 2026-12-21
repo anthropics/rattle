@@ -11,16 +11,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 data Holds : ℕ → Type 0 where
-  holds : (n : ℕ) → Holds n
-
-needs : (n : ℕ) → Holds n → ℕ
-needs n q = n
-
-data W : ℕ × ℕ → Type 0 where
-  w : (b c : ℕ) → W (b, c)
-
-abbrev same-pair : ℕ × ℕ → ℕ × ℕ
-same-pair p = p
-
-leans : (x : ℕ × ℕ) (h : Holds x.0) → W (same-pair x) → ℕ
-leans x h v = elim v [ w b c ↦ needs b h ]

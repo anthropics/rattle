@@ -21,25 +21,3 @@ blocks_hold = record {
           × (b-at ≤ now.source.now.nblocks)
           × Held now.entries.now now.steady.now now.source.now now.target.now b-at
           × EntriesOk now.entries.now now.source.now.nblocks
-          × Listed now.st.old now.steady.now;
-}
-
-abbrev pub need_steady : goal.need_steady-given {0}
-need_steady = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Listing now.args.st.old now.steady.now now.st.old k-at;
-}
-
-abbrev pub starts_well : goal.starts_well-given {0}
-starts_well = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Marking now.args.st.old (here_from (steady_row now.steady.now) 0 k-at) now.st.old;
-  loop-k-2 = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-2-at.
-          Marking now.args.st.old
-            (steady_of now.steady.now ++ here_from (entry_row now.entries.now) now.run.first k-2-at)
-            now.st.old;
-}

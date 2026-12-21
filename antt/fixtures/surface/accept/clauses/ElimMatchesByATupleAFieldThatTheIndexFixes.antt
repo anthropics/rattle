@@ -6,10 +6,3 @@
 -- refused: reject/clauses/ElimMatchesAnImplicitFieldThatTheIndexFixes. Guards against a refusal as
 -- `NotYetSupported`.
 data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-data WP : ℕ × ℕ → ℕ → Type 0 where
-  wp : (q : ℕ × ℕ) → (n : ℕ) → WP q (suc n)
-
-abbrev h : (p : ℕ × ℕ) → (m : ℕ) → WP p (suc m) → ℕ
-h p m w = elim w [ wp (x , y) n ↦ x ]

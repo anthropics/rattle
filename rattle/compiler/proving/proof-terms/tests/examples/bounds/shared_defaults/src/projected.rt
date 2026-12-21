@@ -21,26 +21,3 @@ impl Src for A {
 }
 
 pub trait Gives<T> {
-    fn give(&self) -> T;
-
-    fn again(&self) -> T {
-        self.give()
-    }
-}
-
-#[derive(Clone, Copy)]
-pub struct W<T>(pub T);
-
-impl<T: Src> Gives<T::Item> for W<T> {
-    fn give(&self) -> T::Item {
-        self.0.next()
-    }
-}
-
-pub fn any<X, T: Gives<X>>(t: &T) -> X {
-    t.again()
-}
-
-pub fn run() -> u8 {
-    any(&W(A)) & W(A).again()
-}

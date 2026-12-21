@@ -11,16 +11,3 @@ mod Array where
   pub from mathlib.Core.Data.Array.Lemmas.Array use get_elem-of_fn, size-of_fn
 pub mod List where
   pub from mathlib.Core.Data.List.OfFn.List use get_elem-of_fn, length-of_fn, of_fn
-  pub from mathlib.Core.Prelude.List use to_array
-
--- ### `Array.of_fn`
-
-pub mod List where
-  pub to_array-of_fn {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {n : ℕ} {f : Fin n → α} → to_array (of_fn f) ≡ Array.of_fn f
-  to_array-of_fn =
-      Array.ext (length-of_fn ∙ sym Array.size-of_fn)
-        λ i a b. get_elem-of_fn a ∙ sym (Array.get_elem-of_fn b)
-
--- ── rulesets
-pub ruleset simps = (List.to_array-of_fn)

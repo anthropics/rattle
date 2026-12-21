@@ -15,19 +15,3 @@ Contr C = (c : C) × ((x : C) → Path C x c)
 
 abbrev Eqv {ℓ} : (A B : Type ℓ) → Type ℓ
 Eqv A B = (f : A → B) × ((b : B) → Contr (Fib A B f b))
-
-abbrev I : {X : Type 1} → X → X
-I x = x
-
-abbrev I0 : {X : Type 0} → X → X
-I0 x = x
-
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data Box : ℕ → Type 0 where
-  bx : (n : ℕ) → Box n
-
-abbrev comLine : (A : Type 0) (e : Eqv A A) (k : 𝕀) (v : V k A A e) → V k A A e
-comLine A e k v = com 0 1 (i. V k A A (I0 e)) v [ k = 1 ↦ j. v ]

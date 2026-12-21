@@ -16,21 +16,3 @@ mod _ {A : Type 0} where
 
   -- There are this many, and at least one.
   abbrev pub HasChunks : (count size : ℕ) → List A → Type 0
-  HasChunks count size items = (count - 1) * size < length items × length items ≤ count * size
-
-  -- It holds of each chunk, whatever that ends as. The first has the number `first`.
-  abbrev pub AllReady {𝓁} : (ℕ × MutValue (List A) → Type 𝓁) → (first size : ℕ) → List A → Type 𝓁
-  AllReady P first size items =
-      (place : ℕ) → place * size < length items
-      → (new : List A) → P (first + place, record { old = chunk size place items; new = new })
-
-  -- The chunks have the numbers from `first` up to `end`, and are ready.
-  abbrev pub MayStart {𝓁} : (ℕ × MutValue (List A) → Type 𝓁) → (first end size : ℕ) → List A → Type 𝓁
-  MayStart P first end size items =
-      first < end × HasChunks (end - first) size items × AllReady P first size items
-
-  -- It holds of each chunk, as it was and as it ends.
-  abbrev pub AllDone {𝓁} : (ℕ × MutValue (List A) → Type 𝓁) → (first size : ℕ) → MutValue (List A) → Type 𝓁
-  AllDone Q first size items =
-      (place : ℕ) → place * size < length items.old
-      → Q (first + place, record { old = chunk size place items.old; new = chunk size place items.new })

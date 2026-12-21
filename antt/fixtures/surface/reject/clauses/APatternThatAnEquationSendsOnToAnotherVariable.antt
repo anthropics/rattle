@@ -11,15 +11,3 @@
 -- accept/clauses/DeterminedIndexRefinedUnderRule3's `a4`.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-data Fin : ℕ → Type 0 where
-  fz : {n : ℕ} → Fin (suc n)
-  fs : {n : ℕ} → Fin n → Fin (suc n)
-
-data R0 : (n : ℕ) → Fin n → Type 0 where
-  r0 : {n : ℕ} (y : Fin n) → R0 n y
-
-abbrev a4 : (k : ℕ) (c : Fin k) → R0 k c → ℕ
-a4 k c (r0 fz) = zero
-a4 k c (r0 (fs y)) = suc (a4 _ y (r0 y))

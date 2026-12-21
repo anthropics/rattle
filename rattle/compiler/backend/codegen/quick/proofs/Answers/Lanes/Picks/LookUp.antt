@@ -13,18 +13,3 @@ lanes-picks-look_up-filled-past-requires known = grind_qf
 
 pub lanes-picks-look_up-on_lanes-kept-requires :
     goal.lanes-picks-look_up-on_lanes-kept-requires-goal
-lanes-picks-look_up-on_lanes-kept-requires known = grind_qf
-
-pub lanes-picks-look_up-on_lanes-requires : goal.lanes-picks-look_up-on_lanes-requires-goal
-lanes-picks-look_up-on_lanes-requires known = grind_qf
-
-pub lanes-picks-look_up-returns-clause-meaning :
-    goal.lanes-picks-look_up-returns-clause-meaning-goal
-lanes-picks-look_up-returns-clause-meaning known = (_,
-    on_made (with_constant known.filled-past.ensures.meaning known.on_lanes-kept.ensures.meaning)
-      known.on_lanes.ensures.meaning,
-    λ x y _. looks_up x y)
-
-pub lanes-picks-look_up-returns-clause-exists : goal.lanes-picks-look_up-returns-clause-exists-goal
-lanes-picks-look_up-returns-clause-exists known = grind_qf only (known.filled-past.ensures.exists,
-    known.on_lanes-kept.ensures.exists, known.on_lanes.ensures.exists)

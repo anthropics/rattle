@@ -8,12 +8,3 @@
 
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-data Tree : Type 0 | Forest : ℕ → Type 0 where
-  node : (n : ℕ) → Forest n → Tree
-  fnil : Forest zero
-  fcons : (n : ℕ) → Tree → Forest n → Forest (suc n)
-
-claim : (r s : 𝕀) (t : Tree) → Path Tree (coe r s (_. Tree) t) t
-claim = λ (r s : 𝕀) t. ⟨_⟩ t

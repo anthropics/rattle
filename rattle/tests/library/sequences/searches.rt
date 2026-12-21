@@ -12,17 +12,3 @@ fn misses<T: Copy + PartialEq>(filler: T, wanted: T) -> usize {
             items[at] = wanted;
             wrong += usize::from(!items.contains(&wanted));
             wrong += usize::from(items[..at].contains(&wanted) || items[at + 1..].contains(&wanted));
-            items[at] = filler;
-        }
-    }
-    wrong
-}
-
-fn main() {
-    println!("{} {} {}", misses(1u8, 0x81), misses(1u16, 0x101), misses(1u32, 0x1_0001));
-    println!("{} {} {}", misses(1u64, 1 << 32 | 1), misses(-1i8, 1), misses(1u128, 1 << 64 | 1));
-    println!("{} {} {}", misses('a', 'é'), misses(false, true), misses(1.5f32, -1.5));
-
-    let floats = [f64::NAN; 40];
-    println!("{} {}", floats.contains(&f64::NAN), [0.0f64; 40].contains(&-0.0));
-}

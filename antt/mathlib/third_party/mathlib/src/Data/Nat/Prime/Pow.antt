@@ -21,25 +21,3 @@ from std.Logic use ◌≢◌
 mod Dvd where
   pub from mathlib.Algebra.Divisibility.Basic.Dvd use dvd-pow
 
-pub mod Nat where
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use
-      Prime, min_fac, min_fac-Prime, min_fac-dvd, min_fac-le_of_dvd
-
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Basic.Nat.Prime use dvd_of_dvd-pow
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use min_fac-eq, two-le
-
-pub mod Nat where
-  pub pow-min_fac : {n k : ℕ} (hk : k ≢ 0) → min_fac (n ^ k) ≡ min_fac n
-  pow-min_fac {n} {k} hk =
-      or_elim (eq-or-ne n 1) (λ e. rw (e, one-pow k) refl)
-        λ hn.
-          let hnk : n ^ k ≢ 1 = λ hk'. hn ((pow-eq-one_iff_left hk).0 hk') in
-          le_antisymm
-            (min_fac-le_of_dvd (Prime.two-le (min_fac-Prime hn)) (Dvd.dvd-pow (min_fac-dvd n) hk))
-            (min_fac-le_of_dvd (Prime.two-le (min_fac-Prime hnk))
-              (Prime.dvd_of_dvd-pow (min_fac-Prime hnk) (min_fac-dvd (n ^ k))))
-
-  pub mod Prime where
-    pub pow-min_fac : {p k : ℕ} (hp : Prime p) (hk : k ≢ 0) → min_fac (p ^ k) ≡ p
-    pow-min_fac hp hk = rw (Nat.pow-min_fac hk, min_fac-eq hp)

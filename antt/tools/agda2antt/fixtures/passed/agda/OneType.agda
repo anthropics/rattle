@@ -25,29 +25,3 @@ f2 (node l r) a b = go b a n1
   where
   go : ℕ → ℕ → ℕ → L
   go x y zero = app (f2 l a x) (f2 r a y)
-  go x y (suc z) = app (f2 r a z) (app (f2 l a x) (f2 l a y))
-
-f2-a : f2 tC n3 n5 ≡ (cons (suc (suc zero)) (cons (suc (suc (suc zero))) (cons zero (cons (suc (suc zero)) (cons (suc (suc zero)) (cons zero (cons (suc (suc zero)) (cons (suc (suc zero)) (cons (suc (suc (suc zero))) (cons (suc (suc zero)) (cons (suc (suc (suc (suc (suc zero))))) (cons zero (cons (suc (suc zero)) (cons (suc (suc (suc (suc zero)))) (cons zero (cons (suc (suc zero)) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc (suc zero))) (cons (suc (suc zero)) (cons (suc zero) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc zero)) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc zero)) (cons (suc (suc (suc (suc (suc zero))))) (cons zero (cons (suc (suc zero)) (cons (suc (suc (suc (suc zero)))) (cons zero (cons (suc (suc zero)) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc (suc zero))) (cons (suc (suc zero)) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc zero)) (cons (suc zero) (cons (suc (suc (suc zero))) nil)))))))))))))))))))))))))))))))))))))))
-f2-a = refl
-
--- the helper's telescope order differs from its argument order (dependent)
-f3 : T → ℕ → ℕ → L
-f3 (lf v) a b = cons v (cons a (cons b nil))
-f3 (node l r) a b = go (tag b nil) (tag a nil) 
-  where
-  go : {i j : ℕ} → Tag i → Tag j → L
-  go {i} {j} (tag _ xs) (tag _ ys) = app (f3 l j i) (f3 r i b)
-
-f3-a : f3 tC n3 n5 ≡ (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc zero)) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc (suc zero))))) nil)))))))))))))))
-f3-a = refl
-
--- own variables passed in several orders to one and the same field
-f4 : T → ℕ → ℕ → ℕ → L
-f4 (lf v) a b c = cons v (cons a (cons b (cons c nil)))
-f4 (node l r) a b c = go c a b
-  where
-  go : ℕ → ℕ → ℕ → L
-  go x y z = app (f4 l x y z) (app (f4 l z x y) (app (f4 l y z x) (f4 r z y x)))
-
-f4-a : f4 tB n1 n3 n5 ≡ (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons (suc zero) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc zero)) (cons (suc zero) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons (suc (suc zero)) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc zero) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons (suc zero) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc zero)) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc zero))) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc (suc (suc (suc (suc zero))))) nil))))))))))))))))))))))))))))))))))))))))))))))))))))
-f4-a = refl

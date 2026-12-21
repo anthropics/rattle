@@ -26,31 +26,3 @@ impl Point {
     {
         self
     }
-
-    pub fn by_rule(self) -> Point
-        spec {
-            λ run. total_if (λ _ _. ⊤) (λ _ _. any_effects) (λ _ _. ⊤) run
-                (λ _ self result. (other : Self) → other ≡ self → other ≡ result)
-        }
-    {
-        self
-    }
-}
-
-pub async fn half(number: u8) -> u8
-    requires contract { 0 < number }
-{
-    number / 2
-}
-
-/// Its mark is stated under the names of its captures.
-#[total]
-pub fn ready<T: Drop>(it: T) -> impl Future<Output = T> + Drop {
-    async move { it }
-}
-
-pub fn with_pointer(step: fn(u8) -> u8)
-    spec { λ run. partial (λ _ _. any_effects) (λ _ _. step-fn-is_total ≡ true) run (λ _ _ _. ⊤) }
-{}
-
-pub fn ignore(the: fn(u8) -> u8) {}

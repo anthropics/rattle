@@ -30,34 +30,3 @@ pub fn arguments(text: &str, head: &str, index: usize) -> Vec<String>
 pub struct Use {
     pub name: String,
     /// Nothing follows its arguments in a case's pattern, so no more are given to it.
-    pub ends_a_pattern: bool,
-    pub argument: String,
-}
-
-/// The same for each name whose last part is `last`, wherever it is. A term that doesn't parse has one.
-#[partial]
-pub fn arguments_by_last_part(text: &str, last: &str, index: usize) -> Vec<Use>
-    panics_only_if { AnttMayPanic }
-{
-    let mut found = strings(&facade::arguments(text, &format!(".{last}"), index));
-    let mut uses = Vec::new();
-    while let (Some(argument), Some(mark), Some(name)) = (found.pop(), found.pop(), found.pop()) {
-        uses.push(Use {
-            name,
-            ends_a_pattern: !mark.is_empty(),
-            argument,
-        });
-    }
-    uses
-}
-
-pub(crate) fn strings(found: &facade::Names) -> Vec<String>
-    total_if { bounds-end }
-    panics_only_if { AnttMayPanic }
-{
-    let mut names = Vec::new();
-    for index in 0..facade::name_count(found) {
-        names.push(String::from(facade::name_at(found, index)));
-    }
-    names
-}

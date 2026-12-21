@@ -5,10 +5,3 @@
 module AtLambda where
 
 open import Base
-open import ParamF (λ X → X)
-
-w : Wrap
-w = wrap (suc zero)
-
-unwrap-w : unwrap w ≡ suc zero
-unwrap-w = refl

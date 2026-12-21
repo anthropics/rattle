@@ -12,17 +12,3 @@ rattle_library(
     threads = 8,
     deps = [
         "//compiler/backend/codegen",
-        "//compiler/backend/passes/atomics/executable:one_thread",
-        "//compiler/base/stack",
-        "//compiler/lemmas/goals:goal_lemmas",
-        "//compiler/mir",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "plain_atomics_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":plain_atomics",
-)

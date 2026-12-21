@@ -24,29 +24,3 @@ impl Debug for core::slice::GetDisjointMutError {
             Self::OverlappingIndices => "OverlappingIndices",
         })
     }
-}
-
-impl Display for core::slice::GetDisjointMutError {
-    ghost shows = { λ _. Some specs.fmt.message };
-
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        f.pad_message(match *self {
-            Self::IndexOutOfBounds => "an index is out of bounds",
-            Self::OverlappingIndices => "there were overlapping indices",
-        })
-    }
-}
-
-impl Debug for core::alloc::AllocError {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        f.write_str("AllocError")
-    }
-}
-
-impl Display for core::alloc::AllocError {
-    ghost shows = { λ _. Some specs.fmt.message };
-
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        f.write_message("memory allocation failed")
-    }
-}

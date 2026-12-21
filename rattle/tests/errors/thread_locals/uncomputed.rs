@@ -4,9 +4,3 @@
 use std::cell::Cell;
 
 fn at_run_time() -> u8 {
-    1
-}
-
-thread_local! {
-    static CALLS: Cell<u8> = const { Cell::new(at_run_time()) };
-}

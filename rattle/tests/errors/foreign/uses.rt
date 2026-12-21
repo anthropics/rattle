@@ -18,22 +18,3 @@ impl Copy for Unique {}
 
 fn unmarked() {
     risky();
-}
-
-fn leaks(_value: Linear) {}
-
-fn opens(local: Local) {
-    let Local { value } = local;
-}
-
-fn needs_send<T: Send>(value: T) -> T {
-    value
-}
-
-fn sends(local: Local) -> Local {
-    needs_send(local)
-}
-
-fn dangles(local: Local) -> &'static str {
-    name(&local)
-}

@@ -14,19 +14,3 @@ use Rattle.goal_lemmas.specs.LargeLoops as loops
 
 abbrev pub data-parts-variant : goal.data-parts-variant-given {1}
 data-parts-variant = record {
-  loop-variant = λ now.
-      loops.Ranged now.variant-initial
-        (λ at. now.variant-initial ≤ now.variant-end → at ≤ now.variant-end) now.variant
-        λ variant-at. record {
-          meaning : Lowers now.args.l.old now.l.old (
-              IsThere now.args.l.old now.args.whole
-              → KeepsLists now.args.l.old now.l.old
-                × Sums now.shape.now now.args.l.old now.args.whole now.word now.l.old now.found
-                    variant-at);
-          flows : KeepsFlow now.args.l.old.b now.l.old.b;
-          exists :
-              StaysListed now.args.l.old now.l.old
-              × ValueExists now.l.old.b now.word
-              × ValueExists now.l.old.b now.found;
-        };
-}

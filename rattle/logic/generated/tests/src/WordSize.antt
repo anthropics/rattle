@@ -18,23 +18,3 @@ Provides _ [] = Unit {0}
 Provides host (of_the_host _ Holds ∷ rest) = Holds host × Provides host rest
 Provides host (_ ∷ rest) = Provides host rest
 
-abbrev big32 : Target
-big32 = record x86_64 {
-  pointer_size = bits32;
-  pointer_align = 4;
-  int_max_align = 4;
-  are_powers = (2, 2, refl, refl);
-  endianness = big_endian;
-  max_atomic_size = 4;
-  has_mapping = false;
-  has_threads = false;
-  has_system_calls = false;
-}
-
-holds_at_32_bits : (host : Host) → Provides (record host { target = big32 }) linked_uses
-holds_at_32_bits _ = (record { aligns_atomics = omega; aligns_pages = refl },
-    (record { aligned = refl; wide = omega; aligns_words = omega }, tt))
-
-is_stated_at_32_bits : (host : Host)
-    → Provides (record host { target = big32 }) (target_uses ⦃this = targeting big32⦄)
-is_stated_at_32_bits _ = (record { it = refl }, tt)

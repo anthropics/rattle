@@ -19,23 +19,3 @@ mod _ (may_call : (name : String) → Bool) where
   abbrev mutual
     pub calls_only : Body → Bool
     calls_only skip = true
-    calls_only (first ⨾ rest) = statement_calls_only first && calls_only rest
-
-    pub statement_calls_only : Statement → Bool
-    statement_calls_only (assign _ rvalue) = rvalue_calls_only rvalue
-    statement_calls_only (with_storage _ _ body) = calls_only body
-    statement_calls_only (with_witness _ _ _ _ body) = calls_only body
-    statement_calls_only (Statement.cond _ on_true on_false) =
-        calls_only on_true && calls_only on_false
-    statement_calls_only (switch _ arms) = arms_call_only arms
-    statement_calls_only (block body) = calls_only body
-    statement_calls_only (loop body) = calls_only body
-    statement_calls_only _ = true
-
-    pub arms_call_only : Arms → Bool
-    arms_call_only (arm _ body rest) = calls_only body && arms_call_only rest
-    arms_call_only (otherwise body) = calls_only body
-
-  abbrev pub CallOnly : (FunctionId → Option Function) → Type 0
-  CallOnly functions =
-      (id : FunctionId) (f : Function) → functions id ≡ some f → calls_only f.body ≡ true

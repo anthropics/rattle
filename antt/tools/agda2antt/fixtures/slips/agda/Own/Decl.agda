@@ -6,10 +6,3 @@ module Own.Decl where
 
 open import Base
 
-record Own : Set where
-  constructor mkOwn
-  field
-    amount : ℕ
-
-get : Own → ℕ
-get o = Own.amount o

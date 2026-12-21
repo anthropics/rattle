@@ -25,29 +25,3 @@ fn giver(from: &u8) -> impl Give {
 
 async fn later(from: &u8) -> impl Sized {
     giver(from).give(1u8)
-}
-
-fn send(_: impl Send) {}
-
-fn looks_inside() -> u8 {
-    *giver(&1).give(1u8).0
-}
-
-fn sends_it() {
-    send(giver(&1).give(1u8));
-}
-
-fn returns_a_local() -> impl Sized {
-    let local = 1;
-    giver(&local).give(1u8)
-}
-
-fn captures_it(from: &u8) -> Box<dyn FnOnce()> {
-    let given = giver(from).give(1u8);
-    Box::new(move || drop(given))
-}
-
-async fn awaits_a_local() -> impl Sized {
-    let local = 1;
-    later(&local).await
-}

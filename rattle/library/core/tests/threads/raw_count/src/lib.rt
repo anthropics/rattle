@@ -5,10 +5,3 @@
 
 #![total]
 
-use core::operations;
-
-pub unsafe fn add_one<'a>(count: *mut usize) -> usize
-    requires* { specs.count lifetime-a count }
-{
-    unsafe { operations::fetch_add(count, 1) }
-}

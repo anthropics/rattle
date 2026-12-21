@@ -30,34 +30,3 @@ pub fn keep_lowest(a: u64) -> u64 {
 
 pub fn test_mask(flags: &u32, call: fn() -> u64) -> u64 {
     if *flags & 0x30 != 0 { call() } else { 0 }
-}
-
-pub fn test_bit(set: u64, at: u32, call: fn() -> u64) -> u64 {
-    if set.wrapping_shr(at) & 1 != 0 {
-        call()
-    } else {
-        0
-    }
-}
-
-pub fn order_of_keys(a: u128, b: u128) -> bool {
-    a < b
-}
-
-pub fn magnitude(x: i64) -> i64 {
-    x.wrapping_abs()
-}
-
-pub fn checked_sum(kept: i64, dying: i64, call: fn(i64) -> i64) -> i64 {
-    (kept + dying) ^ call(kept)
-}
-
-pub fn update(word: &mut u64, by: u64) {
-    *word ^= by;
-}
-
-pub fn newer_term(words: &mut [u64; 3], low: u64, a: u64, b: u64, more: u64) {
-    let (sum, carry) = low.overflowing_add(a.wrapping_mul(b));
-    let (high, carry) = words[1].carrying_add(more, carry);
-    *words = [sum, high, words[2].wrapping_add(carry as u64)];
-}

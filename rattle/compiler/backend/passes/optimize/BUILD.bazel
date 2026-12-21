@@ -19,24 +19,3 @@ rattle_library(
         "//compiler/backend/hooks",
         "//compiler/backend/passes/common/executable:inlined",
         "//compiler/backend/passes/common/resume",
-        "//compiler/backend/passes/optimize/rewrite",
-        "//compiler/backend/passes/statics/executable:folded",
-        "//compiler/backend/passes/statics/pass:static_loads",
-        "//compiler/backend/profile",
-        "//compiler/base",
-        "//compiler/base/stack",
-        "//compiler/lemmas/goals:goal_lemmas",
-        "//compiler/lemmas/std:std_lemmas",
-        "//compiler/limits",
-        "//compiler/mir",
-        "//compiler/pool",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "mir_optimizer_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":mir_optimizer",
-)

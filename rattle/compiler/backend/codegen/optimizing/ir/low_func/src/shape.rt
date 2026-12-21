@@ -28,32 +28,3 @@ pub fn signature_fits(sigs: &Signatures, id: FnId) -> bool
     }
     let signature = &sigs.of[id.id as usize];
     run_fits(signature.params) && run_fits(signature.results)
-}
-
-pub fn inst_fits<O>(sigs: &Signatures, inst: &Inst<O>) -> bool
-    ensures { result ≡ true → CallFits sigs.now inst.now }
-{
-    match *inst {
-        Inst::Call { callee } => signature_fits(sigs, callee),
-        Inst::Nop
-        | Inst::Op { .. }
-        | Inst::Move { .. }
-        | Inst::Havoc { .. }
-        | Inst::Address { .. } => true,
-    }
-}
-
-/// Whether each edge of `term` goes to a block of `f`.
-pub fn edges_fit<O, C>(f: &Func<O, C>, term: &Term<C>) -> bool
-    requires { CasesFit term.now }
-    ensures {
-        T result → (k : ℕ) → k < edge_count term.now → (edge_at f.now term.now k).id < f.now.nblocks
-    }
-{
-    for k in 0..regs::edges(term) {
-        if regs::edge(f, term, k).id as usize >= f.nblocks {
-            return false;
-        }
-    }
-    true
-}

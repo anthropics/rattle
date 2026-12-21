@@ -8,12 +8,3 @@ from Rattle.elaborate.crate.given {𝓁} use emit-nesting-impl-Emitter-statement
 from Rattle.elaborate.specs.Internal.Emitting use Advances, IsBefore
 from Rattle.elaborate.specs.Internal.Typing use Extends
 from native.List use length
-
-abbrev pub emit-nesting-impl-Emitter-statements : emit-nesting-impl-Emitter-statements-given {0}
-emit-nesting-impl-Emitter-statements = record {
-  loop-self = λ now.
-      Advances now.self-initial.old now.self.old
-      × Extends now.cx-initial.old.types now.cx.old.types
-      × (now.position ≤ length now.self.old.draft.written)
-      × IsBefore now.self.old now.around now.position;
-}

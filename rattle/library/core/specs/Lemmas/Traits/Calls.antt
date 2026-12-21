@@ -14,19 +14,3 @@ mod _ {ℓ} {F Arguments R : Type 0} (post : F → Arguments → R → F → Typ
           → Holds after)
       → Holds start
       → Reaches post start it
-      → Holds it
-  calls_keep _ holds at_start = holds
-  calls_keep step holds (called before arguments result after reaches call) =
-      step before arguments result after (calls_keep step holds reaches) call
-
-  -- Holds usually says that a capture is as it began.
-  pub each_call : {start : F} (Gives : Arguments → R → Type 0)
-      → ((before : F) (arguments : Arguments) (result : R) (after : F)
-          → Holds before
-          → post before arguments result after
-          → Holds after × Gives arguments result)
-      → Holds start
-      → EachCall post start Gives
-  each_call _ step holds it arguments result after reaches call =
-      let kept = calls_keep (λ before x y next h made. (step before x y next h made).0) holds reaches in
-      (step it arguments result after kept call).1

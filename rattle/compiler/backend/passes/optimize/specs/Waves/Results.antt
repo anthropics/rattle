@@ -29,33 +29,3 @@ LeavesOut known all others = (id : FunctionId) → IsIn id all → (known id ≡
 
 abbrev pub IsNew : (sources changed : ℕ → Bool) → FunctionId → Type 0
 IsNew sources changed id = (sources id ≡ false) × (changed id ≡ true)
-
-abbrev pub IsChecked : (sources changed : ℕ → Bool) → Job → Type 0
-IsChecked sources changed job = job.is_instance ≡ true → IsNew sources changed job.id
-
-abbrev pub AreChecked : Jobs → (changed : ℕ → Bool) → Type 0
-AreChecked jobs changed =
-    (node : ℕ) (job : Job) → IsJob jobs node job → IsChecked (has_id jobs.sources) changed job
-
-abbrev pub NamesNode : Jobs → Refusal → Type 0
-NamesNode jobs (Refusal.Node node) = node < length jobs.jobs
-
-pub record IsKept (done : List Done) (named : List ℕ) (item : Item) : Type 0 where
-  pub result : Done
-  pub is_listed : IsIn result done
-  pub has_id : result.id ≡ item.id
-  pub has_function : result.source.function ≡ item.item
-  pub has_names : Every (λ id. IsIn id named) result.named
-
-pub record Gathers (done : List Done) (changed : List Item) (named : List ℕ) : Type 0 where
-  pub are_kept : Every (IsKept done named) changed
-
-pub record DescribesJob (jobs : Jobs) (it : Item) : Type 0 where
-  pub node : ℕ
-  pub job : Job
-  pub is_job : IsJob jobs node job
-  pub has_id : job.id ≡ it.id
-  pub is_instance : job.is_instance ≡ true
-  pub describes : Knows jobs.terms.now λ c. (callee : Callee)
-      → IsInstance c job.instance callee
-      → Describes c.declarations (function_of it.item) callee

@@ -21,26 +21,3 @@ data Wr (x : ℕ) (A : Type 0) : Type 0 where
 
 data P : Type 0 where
   mk : (n g : ℕ) → P
-
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-data Vv : ℕ → Type 0 where
-  vv : (n : ℕ) → Vv (dbl n)
-
-abbrev VV : P → Type 0
-VV (mk zero g) = ℕ → Wr g ℕ
-VV (mk (suc a) g) = ℕ
-
-abbrev D : (p : P) → VV p → Type 0
-D (mk zero g) m = ℕ
-D (mk (suc a) g) m = Vv m
-
-abbrev f : (p : P) → (m : VV p) → D p m → ℕ → ℕ
-f (mk zero g) m d zero = zero
-f (mk zero g) m d (suc k) = zero
-f (mk (suc a) g) m (vv zero) zero = zero
-f (mk (suc a) g) m (vv zero) (suc k) = zero
-f (mk (suc a) g) m (vv (suc q)) zero = zero
-f (mk (suc a) g) m (vv (suc q)) (suc k) = let z0 : ℕ = unfold dd in zero in let gg : ℕ = _ in let r : ℕ = f (mk zero gg) (λ x. b2 zero) zero k in let e : Eq ℕ gg zero = rfl in r

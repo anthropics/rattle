@@ -17,21 +17,3 @@ abbrev pub PathP≡double_comp_pathˡ {ℓ} :
           (◌∙∙◌∙∙◌ {ℓ} {A = A} {x = y} {y = w} {z = x} {w = z}
             (◌⁻¹ {ℓ} {A = A} {x = w} {y = y} p)
             q
-            s)
-          r)
-PathP≡double_comp_pathˡ {A = A} {w = w} {x = x} {y = y} {z = z} p q r s k =
-    PathP {ℓ} (λ i. ◌≡◌ {ℓ} {A = A} (join {A = A} (λ k'. p k') i k) (join {A = A} (λ k'. s k') i k))
-      (λ j.
-        hcom 0 1
-          (double_comp_path_filler {ℓ} {A = A} {x = y} {y = w} {z = x} {w = z}
-            (◌⁻¹ {ℓ} {A = A} {x = w} {y = y} p) q s k j)
-          [
-            | j = 0 ↦ m.
-                rev {A = ◌≡◌ {ℓ} {A = A} w y} (λ n. sym_invo {ℓ} {A = A} {x = w} {y = y} p n) m k
-            | j = 1 ↦ _. s k
-            | k = 0 ↦ _. q j
-            | k = 1 ↦ _.
-                ◌∙∙◌∙∙◌ {ℓ} {A = A} {x = y} {y = w} {z = x} {w = z}
-                  (◌⁻¹ {ℓ} {A = A} {x = w} {y = y} p) q s j
-          ])
-      r

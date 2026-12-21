@@ -27,31 +27,3 @@ fn declaration(copy: &str, callee: &str, argument: &str) -> Vec<Definition> {
 
 #[test]
 fn a_copy_goes_if_its_argument_does() {
-    let objects = vec![
-        object_of(vec![
-            calls("main", function("f")),
-            leaf("f"),
-            leaf("type"),
-            leaf("copy")
-        ]),
-        object_of(declaration("copy", "f", "type")),
-    ];
-    assert_eq!(kept(objects), "main f |");
-}
-
-#[test]
-fn one_copy_may_keep_another() {
-    let objects = vec![
-        object_of(vec![calls("main", function("f")), leaf("f"), leaf("type")]),
-        object_of(vec![
-            calls("outer", Symbol::Recipe(id("type"))),
-            leaf("inner")
-        ]),
-        object_of(declaration("inner", "f", "type")),
-        object_of(declaration("outer", "f", "f")),
-    ];
-    assert_eq!(
-        kept(objects),
-        "main f type outer inner marker recipe marker recipe |"
-    );
-}

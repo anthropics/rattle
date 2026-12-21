@@ -22,27 +22,3 @@ from std.Path use ◌≡◌
 
 abbrev pub TestsIndexed : Places → Place → Bool → Type 0
 TestsIndexed places at result =
-    (number : Ty → ℕ) (f : Function)
-    → places ≡ f.tables.places
-    → result ≡ is_indexed (place_of number (stored f.tables) at)
-
-abbrev pub TestsReach : Places → (from : Place) → Reach → (flagged : Place) → Bool → Type 0
-TestsReach places from reach flagged result =
-    (s : Scene)
-    → places ≡ s.function.tables.places
-    → from.field-0 < length (tables s).places
-    → is_indexed (place s flagged) ≡ false
-    → result ≡ reached reach (place s from) (place s flagged)
-
--- Strictly increasing, from `least` on.
-abbrev pub IsAscending : (least : ℕ) → List ℕ → Type 0
-IsAscending _ [] = Unit
-IsAscending least (first ∷ rest) = (least ≤ first) × IsAscending (first + 1) rest
-
-abbrev pub has : List ℕ → ℕ → Bool
-has flags flag = any (eqb flag) flags
-
-abbrev pub AddsInOrder : (old new : List ℕ) (flag : ℕ) → Type 0
-AddsInOrder old new flag =
-    IsAscending 0 old
-    → IsAscending 0 new × ((other : ℕ) → has new other ≡ (has old other || eqb other flag))

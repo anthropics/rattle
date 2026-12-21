@@ -22,26 +22,3 @@ from mathlib.Prelude.Analysis use
     NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedAlgebra-id,
     NormedAlgebra-to_normed_space, NormedCommRing-to_non_unital_normed_comm_ring,
     NormedCommRing-to_normed_ring, NormedField-to_field, NormedField-to_normed_comm_ring,
-    NormedRing-to_non_unital_normed_ring, NormedRing-to_seminormed_ring
-from mathlib.Prelude.Base use Coded, El-mere
-mod ContDiff where
-  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContDiff use const, id
-  pub from mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff use add, mul, pow
-pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval, aeval-monomial, aeval·
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use induction_on'
-
-pub mod Polynomial where
-  -- Polynomials are smooth
-  pub ContDiff-aeval {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ ⦃sR : CommSemiring R⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃algR𝕜 : Algebra R 𝕜⦄ (f : R [X]) (n : WithTop ℕ∞)
-      → ContDiff 𝕜 n λ (x : 𝕜). aeval· x f
-  ContDiff-aeval {R} {𝕜} f n =
-      induction_on' f
-        (λ f g fc gc.
-          coe 1 0 (i. ContDiff 𝕜 n λ (x : 𝕜). map-add {N = 𝕜} (aeval {R = R} x) f g i)
-            (ContDiff.add fc gc))
-        λ n' a.
-          coe 1 0 (i. ContDiff 𝕜 n λ (x : 𝕜). aeval-monomial x {n = n'} {r = a} i)
-            (ContDiff.mul ContDiff.const (ContDiff.pow ContDiff.id n'))

@@ -25,29 +25,3 @@ abbrev pub Prepares : (it : Reader)
     → (tree access : Computation) (Given : Facts it) (Ready : MirState → Facts it) → Type 1
 Prepares it taken from to known now tree access Given Ready =
     Finds it taken from to known now tree Given {Answer = Unit {0}} (λ _. access) (λ _ _. Unit)
-      λ _. Ready
-
-mod _ (it : Reader) (scope : Scope) (from : it.Code) (place : Place) where
-  -- It leaves what later code needs of the address.
-  abbrev pub FindsPlace :
-      Taken
-      → (to : it.Code) (Needs : Found → Type 0) (Located : Known → Found → MirState → Facts it)
-      → Type 1
-  FindsPlace taken to Needs Located =
-      (known : Known) (now : MirState) (tree : Computation) (found : Found)
-      → it.IsSettled scope known now
-      → Locates it.context known.locals place found
-      → Needs found
-      → Prepares it taken from to known now tree tree (λ _ _. Unit) (Located known found)
-
-  -- It aborts with MIR if the type that the pointer leads to has no layout.
-  abbrev pub Aborts : Type 1
-  Aborts =
-      (points : Points it.call.mid) (known : Known) (now : MirState) (tree : Computation)
-      → it.IsSettled scope known now
-      → Overflows it.context known.locals place
-      → IsOverflowing (resumed tree it.call.site.callers)
-      → At it points tree now from (Shows it known now)
-
-abbrev pub HasLayout : Reader → Found → Type 0
-HasLayout it found = is_some (layout_of it.context.declarations found.1) ≡ true

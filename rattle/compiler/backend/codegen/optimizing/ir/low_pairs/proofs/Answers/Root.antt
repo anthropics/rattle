@@ -25,29 +25,3 @@ impl-Pairs-write-returns known =
     let same_0 = sym (
       bridge.element_is known.args.self.old.writes known.args.self.old.nwrites
         known.element-self-writes.value
-        (record {
-          before = wide_low-types.Gpr (record { n = 0 });
-          after = wide_low-types.Gpr (record { n = 0 });
-        })
-        known.element-self-writes.is) in
-    bridge.but known.element-self-writes.value (
-      simp (same_0, known.end-self)
-        (rw (← known.gprs-writes.ensures.value)
-            (writes_one known.args.self.old known.gprs-writes.result (omega known.requires)),
-          refl))
-
-pub impl-Pairs-write_xmm-returns : goal.impl-Pairs-write_xmm-returns-goal
-impl-Pairs-write_xmm-returns known =
-    let same_0 = sym (
-      bridge.element_is known.args.self.old.writes known.args.self.old.nwrites
-        known.element-self-writes.value
-        (record {
-          before = wide_low-types.Gpr (record { n = 0 });
-          after = wide_low-types.Gpr (record { n = 0 });
-        })
-        known.element-self-writes.is) in
-    bridge.but known.element-self-writes.value (
-      simp (same_0, known.end-self)
-        (rw (← known.xmms-writes.ensures.value)
-            (writes_one known.args.self.old known.xmms-writes.result (omega known.requires)),
-          refl))

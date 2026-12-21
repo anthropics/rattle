@@ -31,35 +31,3 @@ mod Functor where
   pub mod PreservesHomology where
     pub from mathlib.CategoryTheory.Abelian.Exact.Functor.PreservesHomology use
         of_preserves_epis-and-kernels
-
-pub mod Projective where
-  pub from mathlib.CategoryTheory.Preadditive.Yoneda.Projective.Projective use
-      Projective-iff_PreservesEpimorphisms-preadditive_coyoneda_obj
-
--- The preadditive co-Yoneda functor on `P` preserves homology if `P` is projective.
-instance pub preserves_homology_preadditive_coyoneda_obj_of_projective {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (P : C)
-    ⦃hP : Projective 𝒞 P⦄
-    → Functor.PreservesHomology (preadditive_coyoneda_obj 𝒞 P)
-preserves_homology_preadditive_coyoneda_obj_of_projective ⦃𝒞⦄ P ⦃hP⦄ =
-    let this = (Projective.Projective-iff_PreservesEpimorphisms-preadditive_coyoneda_obj _).0 hP in
-    Functor.PreservesHomology.of_preserves_epis-and-kernels (preadditive_coyoneda_obj 𝒞 P)
-      ⦃peL = this⦄
-
--- The preadditive co-Yoneda functor on `P` preserves finite colimits if `P` is projective.
-instance pub preserves_finite_colimits_preadditive_coyoneda_obj_of_projective {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (P : C)
-    ⦃hP : Projective 𝒞 P⦄
-    → PreservesFiniteColimits (preadditive_coyoneda_obj 𝒞 P)
-preserves_finite_colimits_preadditive_coyoneda_obj_of_projective P =
-    Functor.PreservesFiniteColimits-of_PreservesHomology _
-
-pub mod Projective where
-  -- An object is projective if its preadditive co-Yoneda functor preserves finite colimits.
-  pub of_PreservesFiniteColimits-preadditive_coyoneda_obj {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (P : C)
-      ⦃hP : PreservesFiniteColimits (preadditive_coyoneda_obj 𝒞 P)⦄
-      → Projective 𝒞 P
-  of_PreservesFiniteColimits-preadditive_coyoneda_obj P =
-      (Projective-iff_PreservesEpimorphisms-preadditive_coyoneda_obj _).1
-        (Functor.preserves_epimorphisms _)

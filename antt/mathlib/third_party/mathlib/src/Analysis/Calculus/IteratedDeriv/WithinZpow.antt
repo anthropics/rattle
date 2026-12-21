@@ -24,28 +24,3 @@ from mathlib.Prelude.Algebra use
     one-div, ℕ↑, ℤ↑, ∏∈, -#◌, ↑ℤ◌
 from mathlib.Prelude.Analysis use
     NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NontriviallyNormedField, NormedField-to_field, SeminormedAddCommGroup-to_pseudo_metric_space
-from mathlib.Prelude.Base use Coded, fun_ext⁻, ℕ, ℤ, 𝟙, -◌, ◌*◌, ◌-◌, ◌/◌, ◌^◌
-from mathlib.Prelude.Basic use EqOn, Set
-from mathlib.Prelude.Topology use IsOpen
-mod EqOn where
-  pub from mathlib.Data.Set.Function.EqOn use trans
-  pub from mathlib.Data.Set.Operations.EqOn use fold
-
-pub iterated_deriv_within-zpow {ℓ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {s : Set 𝕜} (m : ℤ) (k : ℕ)
-    (hs : IsOpen s)
-    → EqOn
-        (iterated_deriv_within k (◌^ m) s)
-        (λ y. ∏∈ (Finset.range k) (λ i. ℤ↑ m - ℕ↑ i) * y ^ (m - ↑ℤ k))
-        s
-iterated_deriv_within-zpow {𝕜} m k hs =
-    EqOn.trans (iterated_deriv_within_of_IsOpen-eq-iterate hs)
-      (EqOn.fold λ x _. fun_ext⁻ (iter-deriv-zpow' {𝕜 = 𝕜} m k) x)
-
-pub iterated_deriv_within-one-div {ℓ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {s : Set 𝕜} (k : ℕ) (hs : IsOpen s)
-    → EqOn (iterated_deriv_within k (𝟙 /◌) s) (λ y. (- 𝟙) ^ k * ℕ↑ (k !) * y ^ (-# 1 - ↑ℤ k)) s
-iterated_deriv_within-one-div {𝕜} k hs =
-    EqOn.trans (iterated_deriv_within_of_IsOpen-eq-iterate hs)
-      (EqOn.fold λ t _. simp (one-div {G = 𝕜}) (fun_ext⁻ (iter-deriv-inv' k) t))

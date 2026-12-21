@@ -12,17 +12,3 @@ block-write_parts = record {
   parts = λ now.
       (now.done ≤ length now.tokens.now)
       × (now.sink.old.last ≡ now.args.sink.old.last)
-      × AddsBlock (take now.done now.tokens.now) false now.args.sink.old.bits now.sink.old.bits;
-  parts-measure = λ now. length now.parts - now.i;
-}
-
-abbrev pub block-write_stored : block-write_stored-given
-block-write_stored = record {
-  blocks = λ now.
-      (now.at ≤ now.to)
-      × (now.sink.old.last ≡ now.args.sink.old.last)
-      × Decodes false now.sink.old.bits (take now.at now.input.now)
-      × ((length now.sink.old.bits + 7) / 8 + deflate_bound (now.to - now.at)
-          ≤ (length now.args.sink.old.bits + 7) / 8 + deflate_bound (now.to - now.args.from));
-  blocks-measure = λ now. now.to - now.at;
-}

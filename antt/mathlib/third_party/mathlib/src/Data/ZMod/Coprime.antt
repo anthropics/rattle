@@ -28,32 +28,3 @@ mod Int where
 
 mod Nat where
   pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime, Primeᵖ
-
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Int.Nat.Prime use iff_Prime_int
-
-pub mod ZMod where
-  pub from mathlib.Data.ZMod.Basic.ZMod use int_cast-ZMod-eq-zero_iff_dvd
-
-pub mod ZMod where
-  -- If `p` is a prime and `a` is an integer, then the image of `a` in `ZMod p` is zero if and only
-  -- if `gcd a p ≢ 1`.
-  pub eq-zero_iff_gcd-ne-one :
-      {a : ℤ} {p : ℕ} ⦃pp : Fact (Nat.Primeᵖ p)⦄ → ℤ↑ {R = ZMod p} a ≡ 𝟘 ↔ Int.gcd a (↑ℤ p) ≢ 1
-  eq-zero_iff_gcd-ne-one {a} {p} ⦃pp⦄ =
-      simp (Int.gcd_comm a (↑ℤ p), ← Int.IsCoprime-iff_gcd-eq-one,
-          Prime.IsCoprime-iff_not-dvd (Nat.Prime.iff_Prime_int.0 pp.out'), not-not,
-          int_cast-ZMod-eq-zero_iff_dvd)
-        Iff.rfl
-
-  -- If an integer `a` and a prime `p` satisfy `gcd a p ≡ 1`, then the image of `a` in `ZMod p` is
-  -- nonzero.
-  pub ne-zero_of_gcd-eq-one :
-      {a : ℤ} {p : ℕ} (pp : Nat.Prime p) (h : Int.gcd a (↑ℤ p) ≡ 1) → ℤ↑ {R = ZMod p} a ≢ 𝟘
-  ne-zero_of_gcd-eq-one pp h e = (eq-zero_iff_gcd-ne-one ⦃pp = Fact.mk pp⦄).0 e h
-
-  -- If an integer `a` and a prime `p` satisfy `gcd a p ≢ 1`, then the image of `a` in `ZMod p` is
-  -- zero.
-  pub eq-zero_of_gcd-ne-one :
-      {a : ℤ} {p : ℕ} (pp : Nat.Prime p) (h : Int.gcd a (↑ℤ p) ≢ 1) → ℤ↑ {R = ZMod p} a ≡ 𝟘
-  eq-zero_of_gcd-ne-one pp h = (eq-zero_iff_gcd-ne-one ⦃pp = Fact.mk pp⦄).1 h

@@ -15,19 +15,3 @@
 
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-symbol υf
-
-δf : ℕ → ℕ
-δf = λ n. n
-
-sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
-
-claim : (g : ℕ → ℕ) (P : ℕ → Type 0) (a : ℕ)
-  (x : P (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (f a))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
-  → P (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g a))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
-claim = λ g P a x.
-  let y : ℕ = g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g a))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) in
-  let h : [Υ υf] → P y = λ [Υ υf]. x in
-  (the (P y → P y) (λ w. w)) x

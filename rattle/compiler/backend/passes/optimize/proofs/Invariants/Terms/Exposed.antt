@@ -24,28 +24,3 @@ terms-exposed-add_dyn = record {
   };
 }
 
-abbrev pub terms-exposed-add_members : goal.terms-exposed-add_members-given {0}
-terms-exposed-add_members = record {
-  methods = λ now.
-      loops.Ranged now.index-initial
-        (λ at. now.index-initial ≤ now.methods-end → at ≤ now.methods-end) now.index
-        λ methods-at. record {
-          learns : Learns now.args.terms.old now.terms.old λ _. ⊤;
-          items : KeepsItems now.args.terms.old now.terms.old;
-          accepting : StaysAccepting now.args.terms.old now.terms.old;
-          witnesses : AreBelow (count_of now.terms.old) now.witnesses.old;
-          has : AreInstancesBelow (count_of now.terms.old) now.out.old;
-          resolved : All (IsResolved now.terms.old) now.out.old;
-        };
-  parts = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.parts-end → at ≤ now.parts-end)
-        now.index
-        λ parts-at. record {
-          learns : Learns now.args.terms.old now.terms.old λ _. ⊤;
-          items : KeepsItems now.args.terms.old now.terms.old;
-          accepting : StaysAccepting now.args.terms.old now.terms.old;
-          witnesses : AreBelow (count_of now.terms.old) now.witnesses.old;
-          has : AreInstancesBelow (count_of now.terms.old) now.out.old;
-          resolved : All (IsResolved now.terms.old) now.out.old;
-        };
-}

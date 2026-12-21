@@ -25,29 +25,3 @@ IsFor plan places =
 abbrev pub plan_terms : Plan → ℕ
 plan_terms plan = bound plan.drops λ it. ty_end it.witness
 
-abbrev pub unseen_end : Unseen → ℕ
-unseen_end (Unseen.Part whole step _) = max (place_end whole) (step_end step)
-unseen_end (Unseen.Fields whole _) = place_end whole
-unseen_end (Unseen.Contents _ _) = 0
-
-abbrev pub unseen_terms : Unseen → ℕ
-unseen_terms (Unseen.Part _ _ ty) = ty_end ty
-unseen_terms (Unseen.Fields _ _) = 0
-unseen_terms (Unseen.Contents _ _) = 0
-
-abbrev pub HasUnseen : Sizes → Knowledge → List Unseen → Type 0
-HasUnseen draft known all =
-    (bound all unseen_end ≤ draft.places) × (bound all unseen_terms ≤ known.terms)
-
--- How many variables and places a typed body needs, to have these.
-
-abbrev pub variable_end : Variable → ℕ
-variable_end it = it.field-0 + 1
-
-abbrev pub written_end : Option Place → ℕ
-written_end None = 0
-written_end (Some it) = it.field-0 + 1
-
-abbrev pub local_end : Option Variable → ℕ
-local_end None = 0
-local_end (Some it) = variable_end it

@@ -31,36 +31,3 @@ pub mod Fin where
   unfolding add_nat?
   add_nat?-eq-some_iff {n} {m} {i} =
       by_em (i.val + m < n)
-        (λ h. rw (dite-eq_left h) (λ e. (h, sym (ap get e)), λ (_, e). ap some (ext_iff.1 (sym e))))
-        λ n'. rw (dite-eq_right n') (λ e. absurd (subst P e tt), λ (a, _). absurd (n' a))
-    where
-      get : Option (Fin n) → ℕ
-      get none = 0
-      get (some a) = a.val
-
-      P : Option (Fin n) → Type 0
-      P none = Unit
-      P (some _) = ⊥
-
-  pub add_nat?-eq-none_iff : {n m : ℕ} {i : Fin n} → add_nat? i m ≡ none ↔ n ≤ i.val + m
-  unfolding add_nat?
-  add_nat?-eq-none_iff {n} {m} {i} =
-      by_em (i.val + m < n)
-        (λ h.
-          rw (dite-eq_left h) (λ e. absurd (subst P (sym e) tt), λ le. absurd (Nat.not-le.1 h le)))
-        λ n'. rw (dite-eq_right n') (λ _. Nat.not-lt.0 n', λ _. refl)
-    where
-      P : Option (Fin n) → Type 0
-      P none = Unit
-      P (some _) = ⊥
-
-  pub add_nat?-zero : {n : ℕ} {i : Fin n} → add_nat? i 0 ≡ some i
-  add_nat?-zero = simp (add_nat?-eq-some_iff, is_lt', logic) tt
-
-  pub add_nat?-eq-dite : {n m : ℕ} {i : Fin n}
-      → add_nat? i m ≡ dite (i.val + m <ᵖ n) (λ h. some (mk (i.val + m) h)) λ _. none
-  unfolding add_nat?
-  add_nat?-eq-dite = refl
-
--- ── rulesets
-pub ruleset simps = (Fin.add_nat?-eq-none_iff, Fin.add_nat?-zero)

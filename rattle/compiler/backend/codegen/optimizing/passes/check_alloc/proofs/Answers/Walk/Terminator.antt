@@ -31,35 +31,3 @@ walk-terminator-returns-clause-did generics known = elim known.match-term.branch
         let d =
           Did-write two three way_2.gprs-in-Table-2.result (Ready-on one two ready b.stepped)
             way_2.write-in-Table.ensures.value in
-        let steps = Did-and a (Did-and b d) in
-        let x_told = way.in-Table.is in
-        let y_told = way_2.in-Table-term2.is in
-        rw (← known.block-term.ensures.value.0 no_block,
-            ← known.block-term2.ensures.value.0 no_block, x_told, y_told)
-          (Did-then st three known.args.st.new _ _ _ steps way_2.table.ensures.value λ here p q.
-            rw q.0 (
-              switches way.in-Table.index.n way.in-Table.base.n way.in-Table.target.n
-                way_2.in-Table-term2.index.n way_2.in-Table-term2.base.n
-                way_2.in-Table-term2.target.n _ (rw way_2.gprs.ensures.value at p.0.1)
-                λ b m.
-                  rw (way_2.gprs-in-Table.ensures.value, way_2.gprs-in-Table-2.ensures.value) at
-                    (demanded_at here _
-                      (p.1.1
-                        ∙ ap (λ (n : Names). write n way_2.gprs-in-Table-2.result)
-                            (p.1.0 ∙ ap (λ (n : Names). write n way_2.gprs-in-Table.result) p.0.0))
-                      (q.1 b m))))
-    | inr way_2 ↦ grind usual
-  ]
-  | inr (inr (inl way)) ↦ elim way.match-term2-in-Ret.branch [
-    | inl way_2 ↦ grind usual
-    | inr way_2 ↦ grind usual
-  ]
-  | inr (inr (inr way)) ↦ elim way.match-term2-in-Trap.branch [
-    | inl way_2 ↦
-        rw (way.end-st, way_2.st-differ-is)
-          (rw (← known.block-term.ensures.value.0 no_block,
-              ← known.block-term2.ensures.value.0 no_block, way.in-Trap.is)
-            (Did-nothing known.args.st.old _ known.requires.0.ok λ here. traps _))
-    | inr way_2 ↦ grind usual
-  ]
-]

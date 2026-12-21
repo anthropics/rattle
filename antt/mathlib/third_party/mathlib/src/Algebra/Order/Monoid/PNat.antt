@@ -27,32 +27,3 @@ from mathlib.Prelude.Basic use
 pub mod PNat where
   pub from mathlib.Data.PNat.Defs.PNat use coe-le-coe, ne-zero
   unfoldable pub from mathlib.Data.PNat.Notation.PNat use val
-
-pub mod PNat where
-  -- `ℕ+` is equivalent to `non_zero_divisors ℕ` in terms of order and multiplication.
-  unfoldable pub equiv_non_zero_divisors_nat : ℕ+ ≃*o ↥ (ℕ ⁰)
-  unfolding val
-  equiv_non_zero_divisors_nat = record {
-    to_mul_equiv = record {
-      to_equiv =
-          Equiv.mk (λ x. (val x, mem-non_zero_divisors_iff_ne-zero.1 (ne-zero x)))
-            (λ x. (x.0, Nat.pos_iff_ne-zero.1 (non_zero_divisors-coe-ne-zero x)))
-            (in_all λ x. in_eq refl) (in_all λ x. in_eq refl);
-      map_mul'' = λ _ _. in_refl;
-    };
-    map_le_map_iff'' = λ _ _. simp (Subtype.mk-le-mk {α = ℕ} {p = _}, coe-le-coe) ↔_refl;
-  }
-
-  pub equiv_non_zero_divisors_nat_symm_apply_coe :
-      (x : ↥ (ℕ ⁰)) → (⇓ (⟦ OrderMonoidIso.symm equiv_non_zero_divisors_nat ⟧ x)).0 ≡ x.0
-  unfolding DFunLike.coe MulEquiv.symm OrderMonoidIso.symm equiv_non_zero_divisors_nat
-  equiv_non_zero_divisors_nat_symm_apply_coe x = refl
-
-  pub equiv_non_zero_divisors_nat_apply_coe :
-      (x : ℕ+) → (⟦ equiv_non_zero_divisors_nat ⟧ x).0 ≡ val x
-  unfolding DFunLike.coe equiv_non_zero_divisors_nat val
-  equiv_non_zero_divisors_nat_apply_coe x = refl
-
--- ── rulesets
-pub ruleset simps =
-    (PNat.equiv_non_zero_divisors_nat_symm_apply_coe, PNat.equiv_non_zero_divisors_nat_apply_coe)

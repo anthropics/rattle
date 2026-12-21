@@ -24,29 +24,3 @@ data St : Type 0 where
 step : St → St
 step s0 = s1
 step s1 = s2
-step s2 = s0
-
--- n steps of it
-run : ℕ → St → St
-run zero s = s
-run (suc n) s = run n (step s)
-
-as_body : Id St (run (pow2 14) s0) s1
-unfolding run step pow2 ◌+◌
-as_body = refl
-
-in_let : Id St (run (pow2 14) s0) s1
-unfolding run step pow2 ◌+◌
-in_let = let e : Id St (run (pow2 14) s0) s1 = refl in e
-
-in_where : Id St (run (pow2 14) s0) s1
-unfolding run step pow2 ◌+◌
-in_where = e
-  where
-    e : Id St (run (pow2 14) s0) s1
-    e = refl
-
-in_clause : ℕ → Id St (run (pow2 14) s0) s1
-unfolding run step pow2 ◌+◌
-in_clause zero = refl
-in_clause (suc n) = in_clause n

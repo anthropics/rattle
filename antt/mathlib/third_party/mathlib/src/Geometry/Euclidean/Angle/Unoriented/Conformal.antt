@@ -29,33 +29,3 @@ from mathlib.Prelude.Analysis use
     SeminormedAddCommGroup-to_pseudo_metric_space, is_normable_space,
     polynormable_space_of_is_normable_space, ℝ
 from mathlib.Prelude.Base use Coded, obtain, ℚ_coded, ≡_mere, ◌∙◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Topology use
-    ContinuousLinearMap-fun_like-coe, EMetricSpace-metrizable_space,
-    IsTopologicalAddGroup-to_continuous_add, MetricSpace-to_emetric_space,
-    PseudoMetricSpace-to_uniform_space, TopologicalSpace-t2_space_of_metrizable_space,
-    UniformSpace-to_topological_space, ◌→L⟨◌⟩◌
-pub mod InnerProductGeometry where
-  pub from mathlib.Geometry.Euclidean.Angle.Unoriented.Basic.InnerProductGeometry use angle
-mod LinearIsometry where
-  pub from mathlib.Geometry.Euclidean.Angle.Unoriented.Basic.LinearIsometry use angle-map
-  unfoldable pub from mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry use
-      to_continuous_linear_map
-
-pub mod InnerProductGeometry where
-  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃ipF : InnerProductSpace ℝ F⦄ where
-    pub IsConformalMap-preserves_angle : {f' : E →L⟨ ℝ ⟩ F} (h : IsConformalMap f') (u v : E)
-        → angle (⟦ f' ⟧ u) (⟦ f' ⟧ v) ≡ angle u v
-    unfolding DFunLike.coe LinearIsometry.to_continuous_linear_map
-    IsConformalMap-preserves_angle h u v = obtain (IsConformalMap.unfold h) λ c hc.
-        obtain hc.1 λ li e. rw e (angle-smul-smul hc.0 _ _ ∙ LinearIsometry.angle-map li u v)
-
-    -- If a real differentiable map `f` is conformal at a point `x`,
-    -- then it preserves the angles at that point.
-    pub ConformalAt-preserves_angle :
-        {f : E → F} {x : E} {f' : E →L⟨ ℝ ⟩ F} (h : HasFDerivAt f f' x) (H : ConformalAt f x)
-        (u v : E)
-        → angle (⟦ f' ⟧ u) (⟦ f' ⟧ v) ≡ angle u v
-    ConformalAt-preserves_angle h H u v =
-        obtain (ConformalAt.unfold H)
-          λ g hg. rw (HasFDerivAt.unique h hg.0) (IsConformalMap-preserves_angle hg.1 u v)

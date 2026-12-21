@@ -14,19 +14,3 @@ data ℕ : Type 0 where
 
 axiom base : ℕ
 
-abbrev outer : ℕ
-outer = helper zero
-  where
-    helper : ℕ → ℕ
-    helper n = base
-
-mutual
-  even : ℕ → ℕ
-  even zero = base
-  even (suc n) = odd n
-  odd : ℕ → ℕ
-  odd zero = zero
-  odd (suc n) = even n
-
-abbrev over : ℕ → ℕ
-over = elim [ zero ↦ base | suc (n → r) ↦ suc r ]

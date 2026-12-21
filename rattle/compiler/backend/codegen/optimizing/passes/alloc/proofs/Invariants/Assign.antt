@@ -23,27 +23,3 @@ assign-impl-Queue-slots = record {
       Ranged now.vs.old
       × Same now.vs-initial.old now.vs.old
       × (now.turns ≤ now.self.now.len)
-      × (now.ends.old.gprs ≤ now.ends-initial.old.gprs + 32 * now.turns)
-      × (now.ends.old.xmms ≤ now.ends-initial.old.xmms + 32 * now.turns)
-      × (now.ends-initial.old.gprs + 2 ^ 26 < 2 ^ 32)
-      × (now.ends-initial.old.xmms + 2 ^ 26 < 2 ^ 32);
-  loop-waiting-measure = λ now. now.self.len - now.turns;
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          Ranged now.vs.old
-          × Same now.vs-initial.old now.vs.old
-          × (k-at ≤ now.self.now.len)
-          × EndsIn now.base now.ends.old;
-}
-
-abbrev pub assign-prepare : goal.assign-prepare-given {0}
-assign-prepare = record {
-  loop-id = λ now.
-      loops.Ranged now.id-initial (λ at. now.id-initial ≤ now.id-end → at ≤ now.id-end) now.id
-        λ id-at.
-          Ranged now.vs.old
-          × Same now.vs-initial.old now.vs.old
-          × (id-at ≤ now.vs.old.count)
-          × (now.q.old.len ≤ id-at);
-}

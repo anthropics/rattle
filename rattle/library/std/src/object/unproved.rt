@@ -18,23 +18,3 @@ macro_rules! as_a_box {
             use super::*;
             use crate::$module::{$plain, $sized};
 
-            #[inline]
-            pub unsafe fn into_box<D>(pointer: $plain<D>) -> BoxDyn<D> {
-                unsafe { transmute(pointer) }
-            }
-
-            #[inline]
-            pub unsafe fn from_box<D>(words: BoxDyn<D>) -> $plain<D> {
-                unsafe { transmute(words) }
-            }
-
-            #[inline]
-            pub unsafe fn from_opened<T>(opened: Box<T>) -> $sized<T> {
-                unsafe { transmute(opened) }
-            }
-        }
-    };
-}
-
-as_a_box!(rc, Rc, RcDyn);
-as_a_box!(sync, Arc, ArcDyn);

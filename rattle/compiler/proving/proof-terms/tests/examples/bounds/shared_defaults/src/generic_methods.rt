@@ -15,19 +15,3 @@ pub trait G {
 
     fn run<F: Fn(u8) -> u8 + Drop>(&self, f: F) -> u8 {
         self.side()
-    }
-}
-
-impl G for A {
-    fn side(&self) -> u8 {
-        3
-    }
-}
-
-pub fn any<T: G>(t: &T) -> u8 {
-    t.pass(3u8) & t.run(|x| x)
-}
-
-pub fn run() -> u8 {
-    any(&A) & A.pass(3u8) & A.run(|x| x)
-}

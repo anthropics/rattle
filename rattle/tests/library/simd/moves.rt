@@ -33,38 +33,3 @@ macro_rules! moves {
                 let slice = &all[..len];
                 let lane = |is_enabled: bool, index: usize, i: usize| {
                     if is_enabled && index < len { all[index] } else { b[i] }
-                };
-                assert!(Simd::load_or(slice, b).to_array() == from_fn(|i| lane(true, i, i)));
-                assert!(Simd::load_select(slice, enable, b).to_array() == from_fn(|i| lane(i % 2 == 0, i, i)));
-                assert!(Simd::gather_or(slice, indices, b).to_array() == from_fn(|i| lane(true, indices[i], i)));
-
-                let mut stored = b.to_array();
-                a.store_select(&mut stored[..len.min($N)], enable);
-                assert!(stored == from_fn(|i| lane(i % 2 == 0, i, i)));
-            }
-        }
-    )*};
-}
-
-moves! {
-    one_lane i64 i64 1;
-    floats f32 i32 4;
-    halves i16 i16 8;
-    most_lanes u8 i8 64;
-}
-
-fn bytes() {
-    let all = u8x16::from_array(from_fn(|i| 0xf0 + i as u8));
-    let (halves, words, wide) = (u16x8::from_le_bytes(all), u32x4::from_le_bytes(all), u64x2::from_le_bytes(all));
-
-    assert!(halves[1] == 0xf3f2 && words[3] == 0xfffe_fdfc && wide[0] == 0xf7f6_f5f4_f3f2_f1f0);
-    assert!(halves.to_le_bytes() == all && words.to_le_bytes() == all && wide.to_le_bytes() == all);
-}
-
-fn main() {
-    one_lane();
-    floats();
-    halves();
-    most_lanes();
-    bytes();
-}

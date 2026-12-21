@@ -20,25 +20,3 @@ sel (suc m) a = zero
 
 data W (n : ℕ) : Type 0 where
   wc : W n
-
-abbrev id' {ℓ} : {A : Type ℓ} → A → A
-id' k = k
-
-abbrev S : ℕ → Type 0
-S zero = ℕ
-S (suc n) = ℕ × ℕ
-
-abbrev pp : (n : ℕ) → S n
-pp zero = zero
-pp (suc n) = (zero, zero)
-
-data T (n : ℕ) : Type 0 where
-  tc : T n
-
-abbrev eqq : {A : Type 0} → (x y : A) → Eq A x y → ℕ
-eqq x y p = zero
-
-abbrev f : (n : ℕ) → (w : W n) → ℕ → T n → ℕ → T n
-f zero w x d k = d
-f (suc a) w x d zero = d
-f (suc a) w x d (suc k) = let z0 : ℕ = unfold dd in zero in let m : ℕ = _ in let b : ℕ = _ in let c1 = f (sel m a) (id' wc) b d k in let c2 = f (sel m a) (id' wc) (suc zero) d k in let p : ℕ = eqq c1 c2 rfl in let u : ℕ = (pp b).0 in let e : Eq ℕ m zero = rfl in d

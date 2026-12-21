@@ -30,35 +30,3 @@ pub at_simple : (it : Call) (now : State)
     → Does it.setup now.position false
         (it.selected.waiting now.position)
         (it.selected.own now.position)
-        (it.selected.waiting (suc now.position))
-    → StepsFrom it now
-at_simple it now simple does rank held bytes cpu avoids start =
-    let core = start.is_at.core in
-    let opened = start.is_at.is_open in
-    let matches = matches_shown it start.is_at.is_shown start.shows in
-    elim (simple_step it.setup start.is_at.shows (seen it held bytes) simple) [
-      | inl halts ↦ rw halts tt
-      | inr (next, later, steps, advances) ↦ rw steps λ readable writable within grants.
-          (leads_by_lines it {count = 0} now (seen it held bytes) core does
-              (own_are_at it now.position start.is_inside) (ap is_some start.has_not_sent)
-              start.is_at.shows
-              (sees it opened held bytes readable writable avoids within grants matches)
-              (next, later, steps)
-              λ new done. record {
-                out = λ _ last _ shown.
-                    let (junk, shows, keeps) = done next later steps in
-                    let (moved, unsent) = advances junk in
-                    let reached =
-                      it.selected.falls now.position start.is_reached
-                        (simple_goes_on it.setup (op_at it.setup.program now.position) simple)
-                        λ table. cc only (rw table.0 at simple) in
-                    Runs.arrives (junk, 2 * (length it.setup.program.ops - suc now.position) + 40,
-                      inr (omega only (start.is_inside, start.is_ranked)),
-                      holds_at it (Midway it) (suc now.position) (next junk) later.at new last
-                        (moved, unsent ∙ start.has_not_sent) reached
-                        (still_open it opened held bytes avoids _ new later keeps,
-                          still_matches it opened held bytes avoids _ new later keeps matches)
-                        shows (rw (next_line_is it now.position) shown));
-              }).out
-            0 cpu omega start.is_at.is_shown
-    ]

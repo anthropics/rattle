@@ -34,39 +34,3 @@ unfoldable pub read : (r : Regs) → XsaveMsr → Bits 64
 read r xss = r.xss
 read r xfd = r.xfd
 read r xfdErr = r.xfdErr
-
--- The manuals describe disabling for tile data only.
-unfoldable pub admit : (c : CpuModel) (v : Bits 64) → XsaveMsr → Sem Unit
-admit c v xss = gpIf (! Bits.subsetOf v (CpuModel-supervisorComponents c))
-admit c v xfd = do
-  gpIf (! Bits.subsetOf v (CpuModel-disableable c))
-  stuckUnless (Bits.subsetOf v tileDataOnly)
-admit c v xfdErr = gpIf (! Bits.subsetOf v (CpuModel-disableable c))
-
-unfoldable pub forgetTile : (t : TReg) → Sem Unit
-forgetTile t = do
-  let old = (Table.get (← regs).tiles.tile t).row
-  when (List.any (List.range 16) λ i. Table.get old (Bits.ofNat 4 i) != 0 # 512) do
-    rows ← Sem.mapM (λ _. anyBits 512) (List.range 16)
-    modifyRegs λ r. record r {
-      tiles = Tiles.withRows r.tiles t (Table.ofFn λ i. List.getD rows (Bits.toNat i) (0 # 512));
-    }
-
--- A tile that holds data while disabled is undefined once enabled again. SDM 1 19.2.
-unfoldable pub setDisabled : (v : Bits 64) → Sem Unit
-setDisabled v = do
-  when (! Bits.subsetOf (← regs).xfd v)
-      (Sem.forM forgetTile (List.map (λ i. record { number = Bits.ofNat 3 i }) (List.range 8)))
-  modifyRegs λ r. record r { xfd = v }
-
-unfoldable pub write : (reg : XsaveMsr) (v : Bits 64) → Sem Unit
-write reg v = do
-  admit (← cpu) v reg
-  elim reg [
-    | xss ↦ modifyRegs λ r. record r { xss = v }
-    | xfd ↦ setDisabled v
-    | xfdErr ↦ modifyRegs λ r. record r { xfdErr = v }
-  ]
-
-unfoldable pub spec : (reg : XsaveMsr) → MsrSpec
-spec reg = MsrSpec.serializing (λ x. implemented x reg) (λ r. pure (read r reg)) (write reg)

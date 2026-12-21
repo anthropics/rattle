@@ -24,28 +24,3 @@ data Tree : Type 0 where
 abbrev go : (n : ℕ) (A : Type 0) → T n A → A
 go zero A x = x
 go (suc n) A x = go n A x.f
-
-abbrev go' : (n : ℕ) (A : Type 0) → T n A → A
-go' zero A x = x
-go' (suc n) A x = go' n A x.f
-
-abbrev go'' : (n : ℕ) (A : Type 0) → T n A → A
-go'' zero A x = x
-go'' (suc n) A x = go'' n A x.f
-
-abbrev tree : ℕ → Bits → ℕ → Tree
-tree zero w v = leaf w v v v v
-tree (suc n) w v = node (tree n (o w) v) (tree n (i w) v)
-
-abbrev tree' : ℕ → Bits → ℕ → Tree
-tree' zero w v = leaf w v v v v
-tree' (suc n) w v = node (tree' n (o w) v) (tree' n (i w) v)
-
-abbrev F : Type 0
-F = ℕ → ℕ
-
-abbrev Goal : ℕ → ℕ → ℕ → Type 0
-Goal a b c = Id ℕ a b × Id ℕ c b × Id Tree (tree (suc zero) e a) (tree' (suc zero) e c)
-
-abbrev test : (x : ℕ → T (suc (suc (suc (suc (suc (suc zero)))))) F) → Goal (go (suc (suc (suc (suc (suc (suc zero)))))) F (x zero) zero) (go' (suc (suc (suc (suc (suc (suc zero)))))) F (x zero) zero) (go'' (suc (suc (suc (suc (suc (suc zero)))))) F (x zero) zero)
-test x = (refl, refl, refl)

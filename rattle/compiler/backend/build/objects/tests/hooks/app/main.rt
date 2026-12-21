@@ -15,19 +15,3 @@ fn offset() -> u8 {
 
 #[inline(never)]
 fn only_called() -> u8 {
-    2
-}
-
-#[inline(never)]
-fn pointed_to() -> u8 {
-    9
-}
-
-#[inline(never)]
-fn read(source: fn() -> u8) -> u8 {
-    source()
-}
-
-fn main() -> u8 {
-    meter::adjusted(read(pointed_to))
-}

@@ -19,24 +19,3 @@ abbrev pub places-place : goal.places-place-given {0}
 places-place = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          (k-at ≤ now.code.now.nitems)
-          × (now.at ≤ k-at * 255)
-          × (now.p.old.nlabels ≡ now.p-initial.old.nlabels);
-}
-
-abbrev pub places-search : goal.places-search-given {0}
-places-search = record {
-  loop-round = λ now. (now.round ≤ 3) × (now.p.old.nlabels ≡ now.code.now.nlabels);
-  loop-round-measure = λ now. 3 - now.round;
-}
-
-abbrev pub places-shrink : goal.places-shrink-given {0}
-places-shrink = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          (k-at ≤ now.code.now.nitems)
-          × (now.at ≤ k-at * 255)
-          × (now.p.old.nlabels ≡ now.p-initial.old.nlabels);
-}

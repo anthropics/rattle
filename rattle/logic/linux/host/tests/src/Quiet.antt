@@ -14,19 +14,3 @@ from std.Path use refl, ◌≡◌
 fits_64_bits : (result : ℤ) → fits i32 result ≡ true → fits i64 result ≡ true
 fits_64_bits (pos _) h = grind only h
 fits_64_bits (negsuc _) h = grind only h
-
-fits_a_word : (target : Target) (result : ℤ)
-    → fits i32 result ≡ true
-    → fits (signed_word target) result ≡ true
-fits_a_word target result h =
-    elim target.pointer_size
-      as (λ size. fits (signed_word (record target { pointer_size = size })) result ≡ true) [
-        | bits32 ↦ h
-        | bits64 ↦ fits_64_bits result h
-      ]
-
-linux_answers : (program : Program) → HasQuietAnswers program usual_outside
-linux_answers program _ _ name _ row it sent trace _ _ _ _ =
-    let (result, is_small, allowed) =
-      row.can_answer trace (record { name = name; arguments = it.arguments; sent = sent }) in
-    (result, fits_a_word program.declarations.target result is_small, allowed, refl)

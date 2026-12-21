@@ -17,22 +17,3 @@ zero + m = m
 suc n + m = suc (n + m)
 
 data T : ℕ → Type 0 where
-  tt : (n : ℕ) → ℕ → T n
-
-abbrev usez : T zero → ℕ
-usez (tt _ v) = v
-
-abbrev f : (p : ℕ × ℕ) → T p.1
-f (zero , n) = tt n n
-f (suc m , n) = tt n (elim n [ zero ↦ zero | suc (k → hk) ↦ suc (hk + usez (f (m , _))) ])
-
-abbrev g : ℕ × ℕ → ℕ
-g (zero , n) = n
-g (suc m , n) = let j : ℕ = n in elim n [ zero ↦ zero | suc k ↦ g (m , j) ]
-
-data S : Type 0 where
-  mk : {a : ℕ} → Eq ℕ a a → ℕ → S
-
-abbrev h : S → ℕ
-h (mk e zero) = zero
-h (mk {a = a} e (suc m)) = elim a [ zero ↦ zero | suc (k → hk) ↦ suc (hk + h (mk e m)) ]

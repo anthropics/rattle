@@ -8,12 +8,3 @@
 mod allocator;
 mod memory;
 
-#[path = "antt.shims"]
-mod shims;
-
-// This object has `main`, and a table of the shims.
-#[link(name = "rattle.imports", kind = "static", modifiers = "+verbatim")]
-unsafe extern "C" {}
-
-#[global_allocator]
-static ALLOCATOR: allocator::Allocator = allocator::Allocator;

@@ -35,39 +35,3 @@ mod _ {E : Signature} {A B C : Type 0} where
                 (graft (⊎_elim (λ a. choose (fin 0) λ _. body a) ret) (λ u. u) n)
       at_root (ret (inl a)) = root-node _ ∙ λ i. choose (fin 0) λ _. solves a i
       at_root (ret (inr b)) = refl
-      at_root _ = refl
-
-  one_solution : (body : A → Tree E (A ⊎ B)) (rest : B → Tree E C) (f g : A → Tree E C)
-      → Solves body rest f
-      → Solves body rest g
-      → (a : A) → f a ≡ g a
-  one_solution body rest f g p q a =
-      p a
-      ∙ follows_unique (grow_iterate body) rest (λ t. t >>= onward f rest)
-          (λ t. t >>= onward g rest) (follows body rest f p) (follows body rest g q) (body a)
-      ∙ sym (q a)
-
-  pub iterate-bind : (body : A → Tree E (A ⊎ B)) (rest : B → Tree E C) (a : A)
-      → (iterate body a >>= rest) ≡ iterate (λ x. body x >>= absorb rest) a
-  iterate-bind body rest =
-      one_solution body rest (λ a. iterate body a >>= rest) (iterate longer)
-        (λ a.
-          ap (λ t. t >>= rest) (iterate_unfold body a)
-          ∙ bind_assoc (body a) (again body) rest
-          ∙ λ i. body a >>= λ r. outside r i)
-        λ a. iterate_unfold longer a ∙ bind_assoc (body a) (absorb rest) (again longer) ∙ λ i.
-          body a >>= λ r. inside r i
-    where
-      longer : A → Tree E (A ⊎ C)
-      longer x = body x >>= absorb rest
-
-      outside : (r : A ⊎ B) → (again body r >>= rest) ≡ onward (λ a. iterate body a >>= rest) rest r
-      outside (inl a) = step-bind (iterate body a) rest
-      outside (inr b) = pure-bind b rest
-
-      inside : (r : A ⊎ B) → (absorb rest r >>= again longer) ≡ onward (iterate longer) rest r
-      inside (inl a) = pure-bind (inl a) (again longer)
-      inside (inr b) =
-          bind_assoc (rest b) (λ c. pure (inr c)) (again longer)
-          ∙ (λ i. rest b >>= λ c. pure-bind (inr c) (again longer) i)
-          ∙ bind-pure (rest b)

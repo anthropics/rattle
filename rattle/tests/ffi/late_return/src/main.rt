@@ -32,36 +32,3 @@ access::thread_local! {
 
     static REPORTED: Option<Reported> = None;
 }
-
-extern "C" fn keep_plain() -> u64 {
-    PLAIN.replace(7);
-    suspend();
-    PLAIN.replace(0)
-}
-
-/// Returns what was dropped while it was suspended.
-extern "C" fn keep_reported() -> u64 {
-    REPORTED.replace(Some(Reported(5)));
-    suspend();
-    add_to_dropped(0)
-}
-
-fn main() -> u8 {
-    thread::spawn(|| start_here(keep_plain)).join();
-    if wait_for_result() != 7 {
-        return 1;
-    }
-
-    start_on_new_thread(keep_plain);
-    if wait_for_result() != 7 {
-        return 2;
-    }
-
-    // On a thread that C started, the drops wait for the call.
-    start_on_new_thread(keep_reported);
-    if wait_for_result() == 0 && add_to_dropped(0) == 5 {
-        0
-    } else {
-        3
-    }
-}

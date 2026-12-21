@@ -17,22 +17,3 @@ names-index-copied = record {
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index λ index-at. length now.copy ≡ index-at;
 }
-
-abbrev pub names-index-impl-Names-all_from : names-index-impl-Names-all_from-given {0}
-names-index-impl-Names-all_from = record {
-  loop-number = λ now.
-      loops.Ranged now.number-initial
-        (λ at. now.number-initial ≤ now.number-end → at ≤ now.number-end) now.number
-        λ number-at. Unit;
-  loop-key = λ now. loops.Counted now.key-iterator-initial now.key-iterator λ key-index. Unit;
-  loop-binding =
-      λ now. loops.Counted now.binding-iterator-initial now.binding-iterator λ binding-index. Unit;
-}
-
-abbrev pub names-index-impl-Names-modules_and_macros :
-    names-index-impl-Names-modules_and_macros-given {0}
-names-index-impl-Names-modules_and_macros = record {
-  loop-library = λ now. Unit;
-  loop-position = λ now. Unit;
-  loop-binding = λ now. Unit;
-}

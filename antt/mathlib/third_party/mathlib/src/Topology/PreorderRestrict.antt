@@ -26,31 +26,3 @@ mod Set where
 
   pub mod Iic where
     pub from mathlib.Order.Interval.Set.Basic.Set.Iic use subset-Iic
-
-pub mod Preorder where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {X : α → Type κ}
-      ⦃cX : (a : α) → Coded (X a)⦄ ⦃tX : (i : α) → TopologicalSpace (X i)⦄ where
-    pub Continuous-restrict_le : (a : α) → Continuous (restrict_le {π = X} a)
-    unfolding restrict_le
-    Continuous-restrict_le a = Pi.Continuous-dom_restrict (Set.Iic a)
-
-    pub Continuous-restrict_le₂ : {a b : α} (hab : a ≤ b) → Continuous (restrict_le₂ {π = X} hab)
-    unfolding restrict_le₂
-    Continuous-restrict_le₂ hab = Pi.Continuous-dom_restrict₂ (Set.Iic.subset-Iic.1 hab)
-
-    pub Continuous-frestrict_le :
-        ⦃oα' : LocallyFiniteOrderBot α⦄ (a : α) → Continuous (frestrict_le {π = X} a)
-    unfolding frestrict_le
-    Continuous-frestrict_le a = Finset.Continuous-restrict (Finset.Iic a)
-
-    pub Continuous-frestrict_le₂ : ⦃oα' : LocallyFiniteOrderBot α⦄ {a b : α} (hab : a ≤ b)
-        → Continuous (frestrict_le₂ {π = X} hab)
-    unfolding frestrict_le₂
-    Continuous-frestrict_le₂ hab = Finset.Continuous-restrict₂ (Finset.Iic-subset-Iic.1 hab)
-
--- ── rulesets
-pub ruleset fun_prop = (Preorder.Continuous-restrict_le, Preorder.Continuous-frestrict_le,
-    Preorder.Continuous-restrict_le₂, Preorder.Continuous-frestrict_le₂)
-
-pub ruleset continuity = (Preorder.Continuous-restrict_le, Preorder.Continuous-frestrict_le,
-    Preorder.Continuous-restrict_le₂, Preorder.Continuous-frestrict_le₂)

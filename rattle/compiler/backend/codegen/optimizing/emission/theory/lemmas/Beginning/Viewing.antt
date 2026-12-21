@@ -28,32 +28,3 @@ mod _ (it : Setup) (room : Room it) where
       → core.gpr rsp ≡ body_rsp it
       → ((address : ℕ) → is_spill (frame it) address ≡ false → core.mem address ≡ bytes address)
       → Agrees
-          (layout it)
-          (got (layout it) core fits)
-          (memory_of (tight it) (resting it) bytes)
-          (at_rest it core)
-  agrees_with_view core fits bytes has_rsp has_bytes = record {
-    fits = fits;
-    gprs = λ number real. sym (got-gpr (layout it) core fits number real);
-    xmms = λ number real. sym (got_xmm (layout it) core fits number real);
-    highs = λ number real. rw (got_high (layout it) core fits number real);
-    flags = sym (got-flags (layout it) core fits);
-    masks = sym (got_masks (layout it) core fits);
-    cells = λ index _. got_cell (layout it) core fits index;
-    vectors = λ index _. got_vector (layout it) core fits index;
-    uppers = λ index _.
-        rw (got_upper (layout it) core fits index)
-          (mod-eq_of_lt (load_bytes-lt core.mem fits.2 (spare (layout it)) _));
-    ins = λ index _. got-ins (layout it) core fits index;
-    outs = λ index _. got-outs (layout it) core fits index;
-    usable = λ address is_ok. has_bytes address (grind_qf only is_ok);
-    held = refl;
-    rom = fun_ext λ _. grind_qf;
-    frame = λ address body outside.
-        let spill = body_is_spill it room address (rw has_rsp at body) (rw has_rsp at outside) in
-        rw (spill_is_not_rom it room address spill, spill) refl;
-    hidden = λ address body outside.
-        rw (body_is_spill it room address (rw has_rsp at body) (rw has_rsp at outside)) refl;
-    high =
-        omega only (has_rsp, room.has_top, top_is it, opened_is_below it room, top_is_low it room);
-  }

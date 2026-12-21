@@ -7,12 +7,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-pattern abbrev one : ℕ
-one = suc zero
-
-K : ℕ → Type 0
-K n = ℕ
-
-data T : Type 0 where
-  c : (n : ℕ) → K (elim n as (λ _. ℕ) [ zero ↦ zero | one x ↦ zero | suc (suc m) ↦ m ]) → T

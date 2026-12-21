@@ -25,29 +25,3 @@ from std.Logic use ◌↔◌
 abbrev pub has_key : Set ℕ → Symbol → Bool
 has_key set symbol = contains eqb set (key_of symbol)
 
-pub record IsSetOf (set : Set ℕ) (symbols : List Symbol) : Type 0 where
-  pub has_each : (symbol : Symbol) → IsTrue (has_key set symbol) ↔ Contains symbols symbol
-
-abbrev pub IsKnownBy : Layout → (IsDeclared : Symbol → Type 0) → Symbol → Type 0
-IsKnownBy _ _ (Marker _) = ⊤
-IsKnownBy layout IsDeclared symbol = elim (is_from_runtime symbol) [
-  | true ↦ IsSome (find layout symbol)
-  | false ↦ IsDeclared symbol
-]
-
-mod _ (layout : Layout) where
-  abbrev pub IsKnownIn : Object → Symbol → Type 0
-  IsKnownIn object = IsKnownBy layout (Contains (declared_symbols object))
-
-  pub record KnowsTargets (object : Object) (items : List Placed) : Type 0 where
-    pub each : All (λ it. AllTargets (IsKnownIn object) it.definition.now) items
-
-  pub record Declares (declared : Declared) : Type 0 where
-    pub owns : Owns layout declared.owner
-    pub has_imports : All (Provides layout) declared.owner.object.now.imports
-    pub imported :
-        IsSetOf declared.imported (map (λ it. it.symbol) declared.owner.object.now.imports)
-
-  pub record HasReferences (object : Object) : Type 0 where
-    pub has_imports : All (Provides layout) object.imports
-    pub has_targets : All (AllTargets (IsKnownIn object)) object.definitions

@@ -15,20 +15,3 @@ mod ported {
     use super::{Holder, Ticket};
     use core::future::Future;
     use core::task::{Context, Poll};
-
-    impl Future for Ticket {
-        type Output = ();
-
-        fn poll(&pin mut self, _: &mut Context<'_>) -> Poll<()> {
-            Poll::Ready(())
-        }
-    }
-
-    impl Future for Holder {
-        type Output = ();
-
-        fn poll(&pin mut self, _: &mut Context<'_>) -> Poll<()> {
-            Poll::Ready(())
-        }
-    }
-}

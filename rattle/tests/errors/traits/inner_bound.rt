@@ -11,16 +11,3 @@ trait Cloning: Unit<Raw: Clone> {}
 
 trait Holder {
     type Held: Unit<Raw: Clone>;
-}
-
-struct Unique;
-
-impl Unit for u8 {
-    type Raw = Unique;
-}
-
-impl Cloning for u8 {}
-
-impl Holder for u8 {
-    type Held = u8;
-}

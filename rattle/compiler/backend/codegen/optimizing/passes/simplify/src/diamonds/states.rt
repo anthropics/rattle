@@ -30,35 +30,3 @@ fn leaves_at(f: &Func, loops: &Loops, head: Label, state: Operand, number: u64) 
     let way = if eval::compare(cond, w, number, bits) {
         yes
     } else {
-        no
-    };
-    let depth = loops.depth[head.id as usize % BLOCKS];
-    same(lhs, state) && loops.depth[way.id as usize % BLOCKS] < depth
-}
-
-/// Whether one arm hands on such a number where the other hands on the state.
-fn sets_where_kept(f: &Func, loops: &Loops, head: Label, sets: &Arm, keeps: &Arm) -> bool {
-    let insts = sets.inputs;
-    for k in 0..insts.len {
-        let inst = row_in(f, insts, k);
-        if let Inst::Move {
-            dst,
-            src: Operand::Imm { bits },
-        } = inst
-        {
-            if let Some(kept) = input_in(f, keeps.inputs, dst) {
-                if leaves_at(f, loops, head, kept, bits) {
-                    return true;
-                }
-            }
-        }
-    }
-    false
-}
-
-pub fn ends_loop(f: &Func, loops: &Loops, d: &Diamond) -> bool {
-    let Within::Loop { head } = loops.parent_loop[d.from.id as usize % BLOCKS] else {
-        return false;
-    };
-    sets_where_kept(f, loops, head, &d.yes, &d.no) || sets_where_kept(f, loops, head, &d.no, &d.yes)
-}

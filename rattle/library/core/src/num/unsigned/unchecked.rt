@@ -26,30 +26,3 @@ macro_rules! unchecked {
             pub const unsafe fn unchecked_mul(self, other: $T) -> $T
                 requires { self * other < 2 ^ ( $width usize_bits) }
                 ensures { result ≡ self * other }
-            {
-                self * other
-            }
-
-            #[inline]
-            pub const unsafe fn unchecked_shl(self, amount: u32) -> $T
-                requires { amount < ( $width usize_bits) }
-                ensures { result ≡ (self * 2 ^ amount) % 2 ^ ( $width usize_bits) }
-            {
-                self << amount
-            }
-
-            #[inline]
-            pub const unsafe fn unchecked_shr(self, amount: u32) -> $T
-                requires { amount < ( $width usize_bits) }
-                ensures { result ≡ self / 2 ^ amount }
-            {
-                self >> amount
-            }
-        }
-    )*};
-}
-
-unchecked! {
-    u8 specs::Numbers::Int::Widths::of8, u16 specs::Numbers::Int::Widths::of16, u32 specs::Numbers::Int::Widths::of32,
-    u64 specs::Numbers::Int::Widths::of64, u128 specs::Numbers::Int::Widths::of128, usize specs::Numbers::Int::Widths::of_word
-}

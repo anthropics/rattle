@@ -30,34 +30,3 @@ pub from mathlib.Topology.Algebra.ClopenNhdofOne.ProfiniteGrp use
     ClosedAddSubgroup-eq-s_inf-IsOpen, ClosedSubgroup-eq-s_inf-IsOpen,
     exist_OpenNormalAddSubgroup-sub-IsOpen-nhds_of_zero,
     exist_OpenNormalSubgroup-sub-IsOpen-nhds_of_one
-pub mod ContinuousMulEquiv where
-  unfoldable pub from mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteGrp.ContinuousMulEquiv use
-      to_profinite_grp_iso
-pub mod Hom where
-  pub from mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteGrp.Hom use
-      coded, ext, ext_iff, hom
-pub mod ProfiniteCompletion where
-  pub from mathlib.Topology.Algebra.Category.ProfiniteGrp.Completion.ProfiniteGrp.ProfiniteCompletion use
-      Mono-eta_iff_ResiduallyFinite, completion, dense_range, diagram,
-      eta_fn-Injective_iff_ResiduallyFinite, finite_grp_diagram, lift_eta, lift_eta_assoc,
-      lift_unique, preimage-le
-  unfoldable pub from mathlib.Topology.Algebra.Category.ProfiniteGrp.Completion.ProfiniteGrp.ProfiniteCompletion use
-      adjunction, eta, eta_fn, hom_equiv, lift, preimage, quotient_map
-
--- ── rulesets
-pub ruleset simps = (mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteGrp.coe-comp,
-    mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteGrp.coe-id,
-    mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteGrp.hom-comp,
-    mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteGrp.hom-id,
-    mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteGrp.limit-mul-val,
-    mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteGrp.limit-one-val,
-    mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteGrp.of_hom-comp,
-    mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteGrp.of_hom-hom,
-    mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteGrp.of_hom-id,
-    mathlib.Topology.Algebra.Category.ProfiniteGrp.Completion.ProfiniteGrp.ProfiniteCompletion.lift_eta,
-    mathlib.Topology.Algebra.Category.ProfiniteGrp.Completion.ProfiniteGrp.ProfiniteCompletion.lift_eta_assoc)
-
-pub ruleset unmarked =
-    (mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteGrp.group_carrier_to,
-      mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteGrp.has_limit,
-      mathlib.Topology.Algebra.Category.ProfiniteGrp.Basic.ProfiniteGrp.is_topological_group_carrier_to)

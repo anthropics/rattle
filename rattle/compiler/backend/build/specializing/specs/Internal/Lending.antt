@@ -24,28 +24,3 @@ from std.Path use ◌≡◌
 
 abbrev pub AreCopiesOf : List (ℕ × Bor Item) → Declared → Type 0
 AreCopiesOf lent copies =
-    (known : Declarations)
-    → Every (IsDeclaredBy known) copies
-    → Each (λ it. Declares known it.0 it.1.now.declaration) lent
-
-abbrev pub AreLentBy : Lender → Declared → Type 0
-AreLentBy lender declared =
-    (known : Declarations)
-    → known.limits ≡ lender.library.now.limits
-    → Every (IsDeclaredBy known) declared
-    → HasLent lender known
-
-abbrev pub SuitsLender : Lender → Declarations → Type 0
-SuitsLender lender known = (known.target ≡ x86_64) × HasLent lender known
-
-abbrev pub SuitsList : CompilationConfig → Declared → Declarations → Type 0
-SuitsList limits declared known =
-    (known.target ≡ x86_64) × (known.limits ≡ limits) × Every (IsDeclaredBy known) declared
-
-abbrev pub IsListed : List Entry → Declared → ℕ × Seen → Type 0
-IsListed functions _ (id, a_function body) = IsIn (id, body) functions
-IsListed _ declared (_, a_static it) =
-    (copy : Named Declaration) × IsIn copy declared × (copy.item ≡ it)
-
-abbrev pub ListsRead : List (ℕ × Seen) → List Entry → Declared → Type 0
-ListsRead read functions declared = Every (IsListed functions declared) read

@@ -17,21 +17,3 @@ data Bool : Type 0 where
 data P (X : Type 0) : Type 0 where
   mk : X → X → P X
 
--- a definitional singleton: conversion at S reads neither side (the extension type's face holds)
-abbrev S : Type 0
-S = (i : 𝕀) → Bool [ 0 = 0 ↦ true ]
-
-abbrev fS : S → S → P S
-fS = λ x y. mk x y
-
-abbrev gS : S → S → P S
-gS = λ x y. mk y x
-
-abbrev fB : Bool → Bool → P Bool
-fB = λ x y. mk x y
-
-abbrev gB : Bool → Bool → P Bool
-gB = λ x y. mk y x
-
-abbrev okS : Id (S → S → P S) fS gS
-okS = refl

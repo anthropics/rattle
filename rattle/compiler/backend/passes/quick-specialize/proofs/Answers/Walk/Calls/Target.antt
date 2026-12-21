@@ -17,21 +17,3 @@ walk-calls-target-target_of-requires known =
     let (now, grows, means) =
       known.closed-callee.ensures.value.at it.job it.source it.is_frame it.table in
     can_be_looked_up it.job _ (now, grows_trans it.table.1 grows) _ _
-      ((means it.store it.is_listed).same_callee _ known.requires.is_called)
-
-pub walk-calls-target-returns : goal.walk-calls-target-returns-goal
-walk-calls-target-returns known = elim known.if-is_outermost.branch [
-  | inl way ↦
-      rw (ended_at known.args.b known.end-b, way.value-is)
-        (record {
-          only_terms = known.closed-callee.ensures.value.only_terms;
-          at = λ job source is_frame (table, grown).
-              let (now, grows, means) =
-                known.closed-callee.ensures.value.at job source is_frame (table, grown) in
-              (now, grows,
-                λ store can callee is.
-                  runs_target job _ (now, grows_trans grown grows) _ _ callee
-                    way.target_of.ensures.value ((means store can).same_callee callee is));
-        })
-  | inr way ↦ grind_qf
-]

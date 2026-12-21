@@ -7,12 +7,3 @@ fn misspelled<I: Iterator<Item: Copy, Itme: Send> + Clone>() {}
 
 trait Front {
     type Item;
-}
-
-trait Back {
-    type Item;
-}
-
-trait Both: Front + Back {}
-
-fn ambiguous<T: Both<Item = u8>>() {}

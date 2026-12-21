@@ -17,22 +17,3 @@ pub from mathlib.Condensed.Light.TopCatAdjunction.LightCondSet use
     is_iso_functor_sequential, sequential_space_carrier_obj, sequential_space_carrier_to_top_cat,
     to_top_cat, to_top_cat_map-hom_apply, top_cat_adjunction_counit-Bijective,
     top_cat_adjunction_unit-hom-app, underlying_topological_space
-unfoldable pub from mathlib.Condensed.Light.TopCatAdjunction.LightCondSet use
-    coinducing_coprod, fully_faithful_sequential_to_light_cond_set, light_cond_set_to_sequential,
-    sequential_adjunction, sequential_adjunction_counit_iso, sequential_adjunction_homeo,
-    sequential_to_light_cond_set, to_top_cat_map, top_cat_adjunction, top_cat_adjunction_counit,
-    top_cat_adjunction_counit_equiv, top_cat_adjunction_unit
-pub mod LocallyConstant where
-  pub from mathlib.Condensed.Discrete.Characterization.LightCondSet.LocallyConstant use adjunction
-  pub from mathlib.Condensed.Discrete.LocallyConstant.LightCondSet.LocallyConstant use
-      faithful_functor, faithful_light_condensed_type_discrete, full_functor,
-      full_light_condensed_type_discrete, functor, has_prop_and_totally
-  unfoldable pub from mathlib.Condensed.Discrete.LocallyConstant.LightCondSet.LocallyConstant use
-      functor_fully_faithful, iso
-
--- ── rulesets
-pub ruleset unmarked =
-    (mathlib.Condensed.Discrete.LocallyConstant.LightCondSet.LocallyConstant.has_prop_and_totally)
-
-pub ruleset simps = (mathlib.Condensed.Light.TopCatAdjunction.LightCondSet.to_top_cat_map-hom_apply,
-    mathlib.Condensed.Light.TopCatAdjunction.LightCondSet.top_cat_adjunction_unit-hom-app)

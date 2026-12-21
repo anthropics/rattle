@@ -31,36 +31,3 @@ pub(crate) fn wake_one(word: &AtomicU32) {
 }
 
 /// Like `wait`, for at most this long.
-fn timed_wait(word: &AtomicU32, expected: u32, nanoseconds: u64) {
-    unsafe { intrinsics::timed_wait(&raw const *word as *const UnsafeCell<u32> as *const u32, expected, nanoseconds) }
-}
-
-/// It may wake early, and doesn't yield if the timeout is zero.
-pub(crate) fn wait_at_most(word: &AtomicU32, expected: u32, timeout: Duration) {
-    let nanoseconds = timeout.as_secs().saturating_mul(1_000_000_000).saturating_add(timeout.subsec_nanos() as u64);
-    if nanoseconds != 0 {
-        timed_wait(word, expected, nanoseconds);
-    }
-}
-
-/// Waits for the word to have another value, and returns whether it did in time. Only the clock can tell a timeout
-/// from waking early.
-#[partial]
-#[unconfined]
-pub(crate) fn wait_timeout(word: &AtomicU32, expected: u32, timeout: Duration) -> bool {
-    let start = Instant::now();
-    wait_at_most(word, expected, timeout);
-    while word.load(Ordering::Acquire) == expected {
-        let left = timeout.saturating_sub(start.elapsed());
-        if left.is_zero() {
-            return false;
-        }
-        wait_at_most(word, expected, left);
-    }
-    true
-}
-
-/// A wait with no time at all only lets other threads run.
-pub(crate) fn yield_now() {
-    timed_wait(&zero(), 0, 0)
-}

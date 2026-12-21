@@ -25,29 +25,3 @@ abbrev pub engine-build :
 engine-build generics = record {
   rounds = λ now.
       (now.engine.old.inputs ≡ now.engine-initial.old.inputs)
-      × (now.engine-initial.old.results ⊆ now.engine.old.results);
-}
-
-abbrev pub engine-impl-Engine-R-first_unbuilt :
-    ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
-    ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
-    ⦃hidden-2 : id-IdVec-read-Hidden⦄ (generics : _)
-    → goal.engine-impl-Engine-R-first_unbuilt-given {0} generics
-engine-impl-Engine-R-first_unbuilt generics = record {
-  loop-goal = λ now. loops.Counted now.goal-iterator-initial now.goal-iterator λ goal-index.
-      (i : ℕ) (default : _)
-      → i < goal-index
-      → HasKey (build_of now.fields_of-self.store).results (get_or now.goals.now i default);
-}
-
-abbrev pub engine-run_waves :
-    ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
-    ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
-    ⦃hidden-2 : id-IdVec-read-Hidden⦄ (generics : _)
-    → goal.engine-run_waves-given {0} generics
-engine-run_waves generics = record {
-  waves = λ now. record {
-    stale : AreStale now.fields_of-engine.store now.fields_of-engine.schedule;
-    grows : Grows now.fields_of-engine-initial.store now.fields_of-engine.store;
-  };
-}

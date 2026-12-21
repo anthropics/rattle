@@ -15,19 +15,3 @@ from std.Path use ◌≡◌
 
 abbrev pub unclosed-declares_types : goal.unclosed-declares_types-given {0}
 unclosed-declares_types = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          HasTraits now.items.now ⊎ IsClosed now.items.now
-          → All (λ it. sort_at now.items.now it ≡ Some Sort.Trait) now.seen-initial.old
-          → All (λ it. sort_at now.items.now it ≡ Some Sort.Trait) now.seen.old;
-}
-
-abbrev pub unclosed-leads_to_types : goal.unclosed-leads_to_types-given {0}
-unclosed-leads_to_types = record {
-  loop-next = λ now.
-      HasTraits now.items.now ⊎ IsClosed now.items.now
-      → All (λ it. sort_at now.items.now it ≡ Some Sort.Trait) now.seen-initial
-      → All (λ it. sort_at now.items.now it ≡ Some Sort.Trait) now.seen;
-}

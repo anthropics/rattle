@@ -14,18 +14,3 @@ from cubical.Cubical.Hits.S2.Base use S², surf
 abbrev S²→SuspS¹→S²-Q : (l i j : 𝕀) → S²
 S²→SuspS¹→S²-Q = λ l i j. hcom 0 l (surf i j) [
   | i = 0 ↦ _. S2Base.base
-  | i = 1 ↦ m. hcom 0 1 S2Base.base [ m = 0 ↦ _. S2Base.base | m = l ↦ _. S2Base.base ]
-  | j = 0 ↦ m. hcom 0 i S2Base.base [ m = l ↦ _. S2Base.base | m = 0 ↦ _. S2Base.base ]
-  | j = 1 ↦ m. hcom 0 i S2Base.base [ m = l ↦ _. S2Base.base | m = 0 ↦ _. S2Base.base ]
-]
-
-abbrev pub S²→SuspS¹→S² : (x : S²) → ◌≡◌ {0} {A = S²} (SuspS¹→S² (S²→SuspS¹ x)) x
-S²→SuspS¹→S² S2Base.base = λ k. S2Base.base
-S²→SuspS¹→S² (surf i j) = λ k. hcom 0 1 (surf i j) [
-  | k = 0 ↦ l. S²→SuspS¹→S²-Q l i j
-  | k = 1 ↦ _. surf i j
-  | i = 0 ↦ _. S2Base.base
-  | i = 1 ↦ _. S2Base.base
-  | j = 0 ↦ _. S2Base.base
-  | j = 1 ↦ _. S2Base.base
-]

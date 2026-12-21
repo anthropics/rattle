@@ -22,26 +22,3 @@ writer-impl-Writer-stack_arms = record {
       (texts now.arms ++ stacked now.self.old.closed ≡ texts now.args.arms)
       × (now.self.old.body ≡ now.args.self.old.body);
 }
-
-abbrev pub writer-impl-Writer-write_numbered : goal.writer-impl-Writer-write_numbered-given {0}
-writer-impl-Writer-write_numbered = record {
-  loop-self = λ now.
-      (text now.self.old ≡ text now.args.self.old)
-      × (arms_before now.self.old.arms
-            (numbered_arms now.variant (stacked now.self.old.closed) (body_of now.args.last))
-          ≡ numbered_arms 0 (stacked now.args.self.old.closed) (body_of now.args.last))
-      × (now.variant + length (stacked now.self.old.closed)
-          ≡ length (stacked now.args.self.old.closed));
-}
-
-abbrev pub writer-impl-Writer-write_switch : goal.writer-impl-Writer-write_switch-given {0}
-writer-impl-Writer-write_switch = record {
-  loop-keyed = λ now.
-      let last = [ body_of now.args.last ] in
-      (text now.self.old ≡ text now.args.self.old)
-      × (arms_before now.self.old.arms (with_bodies now.keyed (stacked now.self.old.closed ++ last))
-          ≡ with_bodies now.args.keyed (stacked now.args.self.old.closed ++ last))
-      × ((rest : Arms)
-          → are_empty (arms_before now.self.old.arms rest) ≡ (now.are_empty && are_empty rest))
-      × (length (stacked now.self.old.closed) ≡ length now.keyed);
-}

@@ -17,21 +17,3 @@ beside x z = elim x [ un y ↦ (unfold shut in un z) | _ ↦ f z ]
     f (un a) = unfold shut in a
     f b = b
 
-within : T → T
-within (un a) = unfold shut in g a
-  where
-    g : T → T
-    g x = elim x [ un y ↦ (unfold shut in y) | _ ↦ k0 ]
-within b = b
-
-beside_un : Id T (beside (un k0) k1) (un k1)
-unfolding beside shut
-beside_un = refl
-
-beside_k0 : Id T (beside k0 (un k1)) k1
-unfolding beside shut
-beside_k0 = refl
-
-within_un : Id T (within (un (un k1))) k1
-unfolding within shut
-within_un = refl

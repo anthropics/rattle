@@ -23,27 +23,3 @@ impl File {
         ensures io {
             specs.paths.Answers this-call.ends io.old io.new (specs.paths.IsDirCreation (P-AsPath.text path ++ [ 0 ]))
               λ call. result ≡ specs.paths.done (λ error. error) call.result
-        }
-    {
-        let name = Terminated::new(path);
-        let answer = File::call_create_dir(name.string());
-        name.outcome(done(answer))
-    }
-
-    #[partial]
-    fn call_create_dir(path: &[u8]) -> isize
-        requires { specs.fs.IsString path.now }
-        ensures { specs.io.IsAnswer result }
-        panics_only_if { ⊥ }
-        requires io { specs.fs.MayOpen File-ghosts.allows this-call.ends io.old (specs.paths.IsDirCreation path.now) }
-        always io { specs.fs.Follows File-ghosts.allows io.log }
-        ensures io {
-            specs.paths.Answers this-call.ends io.old io.new (specs.paths.IsDirCreation path.now)
-              λ call. result ≡ call.result
-        }
-    {
-        let len = path.len();
-        let start = path.as_ptr();
-        unsafe { intrinsics::mkdirat(AT_FDCWD, start, 0o777, len) }
-    }
-}

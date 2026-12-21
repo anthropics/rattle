@@ -26,31 +26,3 @@ pub fn write(f: &Func, out: &mut Func, tables: &Tables, t: &Turn, y: Try) -> boo
     requires {
         Sized out.old
         × Plain f.now t.now tables.now y
-        × (tables.now.plan.roles.nsums ≡ 0)
-        × (tables.now.plan.ranges.len ≡ 0)
-        × (Whole out.old
-            → Under f.now t.now tables.now.plan.roles tables.now.plan.ranges y out.old.nregs
-              × (y.tests.id < out.old.nblocks))
-    }
-    ensures {
-        Sized out.new
-        × Tried f.now t.now tables.now.plan.roles tables.now.plan.ranges y out.old out.new true
-    }
-{
-    let r = &tables.plan.roles;
-    let after = build::label(out);
-    build::start(out, after);
-    let no_sums = Final {
-        tips: [y.all; SUMS],
-        totals: [y.all; SUMS],
-    };
-    let ok = restore(f, t, tables, out, &no_sums, y.all);
-    build::end(out, after, Term::Jump { to: t.exit });
-    build::start(out, y.tests);
-    let some = require(out, y.tests, test(Cond::Ne, y.all, imm(0)), t.head);
-    let counted = require_count(t, r, out, some, y.count);
-    let here = require_starts(f, t, r, out, counted);
-    let to = if ok { after } else { t.head };
-    build::end(out, here, Term::Jump { to });
-    ok
-}

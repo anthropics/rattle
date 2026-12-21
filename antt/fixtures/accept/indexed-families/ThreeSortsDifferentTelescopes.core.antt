@@ -29,33 +29,3 @@ data Id (X : Type 0) (x : X) : X → Type 0 where
 
 sizeC : (T : Type 0) (n m : ℕ) → C T n m → ℕ
 sizeC = λ T n m c. elim C {0} T (λ _. ℕ) (λ _ _. ℕ) (λ _ _ _. ℕ)
-  (λ _. suc zero)
-  (λ n m c sc. suc sc)
-  zero
-  (λ n a sa b sb. add sa sb)
-  (λ n b sb. suc sb)
-  (λ n m c sc a sa. add sc sa)
-  n m c
-
-sizeA : (T : Type 0) → A T → ℕ
-sizeA = λ T a. elim A {0} T (λ _. ℕ) (λ _ _. ℕ) (λ _ _ _. ℕ)
-  (λ _. suc zero)
-  (λ n m c sc. suc sc)
-  zero
-  (λ n a sa b sb. add sa sb)
-  (λ n b sb. suc sb)
-  (λ n m c sc a sa. add sc sa)
-  a
-
-c1-β : (T : Type 0) (n m : ℕ) (c : C T n m) (a : A T)
-     → Id ℕ (sizeC T n (suc m) (c1 n m c a)) (add (sizeC T n m c) (sizeA T a))
-c1-β = λ T n m c a. refl
-
-v : C ℕ (suc zero) (suc (suc zero))
-v = c1 (suc zero) (suc zero) (c0 (suc zero) (b1 zero (a0 zero) b0)) (a1 zero zero (c0 zero b0))
-
-total : ℕ
-total = sizeC ℕ (suc zero) (suc (suc zero)) v
-
-total-β : Id ℕ total (suc (suc (suc (suc zero))))
-total-β = refl

@@ -20,24 +20,3 @@ nth zero m = number_of (left_of m)
 nth (suc k) m = nth k (right_of m)
 
 abbrev mode_from : Model → Mode
-mode_from (number base) = counting base
-mode_from m = visited (record {
-  block = nth 0 m;
-  address = nth 1 m;
-  atom = nth 2 m;
-  passes = nth 3 m;
-  number = nth 4 m;
-})
-
-pub same_mode : (g h : Mode) → mode_model g ≡ mode_model h → g ≡ h
-same_mode (counting _) (counting _) e = ap mode_from e
-same_mode (counting _) (visited _) e = ap mode_from e
-same_mode (visited _) (counting _) e = ap mode_from e
-same_mode (visited _) (visited _) e = ap mode_from e
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (P : Page) where
-  none_freed : emp ⊢ mean (in_mode P 0 (counting 0))
-  none_freed = give omega ⨾ choosing _ (0, refl) itself ⨾ give refl
-
-  pub no_frees : mean (host P (counting 0)) ⊢ mean (thread_free P 0)
-  no_frees = choosing _ (counting 0) (alone ⨾ mono itself none_freed)

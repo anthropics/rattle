@@ -23,27 +23,3 @@ from mathlib.Prelude.Algebra use
     Semiring, Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring, distrib_of_semiring,
     mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, zero-le-one
 from mathlib.Prelude.Base use Coded, El-coded, El-encodes, dec, in_all, Π_encodes, Σ_coded
-from mathlib.Prelude.Basic use
-    PartialOrder, PartialOrder-to_preorder, Preorder-to_le, Prod-partial_order
-pub mod Prod where
-  pub from mathlib.Order.Basic.Prod use le_def
-
-pub mod Prod where
-  instance pub is_ordered_ring {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃sα : Semiring α⦄
-      ⦃oα : PartialOrder α⦄ ⦃orα : IsOrderedRing α⦄ ⦃sβ : Semiring β⦄ ⦃oβ : PartialOrder β⦄
-      ⦃orβ : IsOrderedRing β⦄
-      → IsOrderedRing (α × β)
-  is_ordered_ring =
-      IsOrderedRing.mk
-        ⦃to_zero_le_one_class = ZeroLeOneClass.mk (le_def.1 (zero-le-one, zero-le-one))⦄
-        ⦃to_pos_mul_mono = PosMulMono.mk (dec (
-            in_all λ a. in_all λ ha. in_all λ b. in_all λ c. in_all λ hbc.
-              le_def.1 (mul-le-mul_of_nonneg_left (le_def.0 hbc).0 (le_def.0 ha).0,
-                mul-le-mul_of_nonneg_left (le_def.0 hbc).1 (le_def.0 ha).1)))⦄
-        ⦃to_mul_pos_mono = MulPosMono.mk (dec (
-            in_all λ c. in_all λ hc. in_all λ a. in_all λ b. in_all λ hab.
-              le_def.1 (mul-le-mul_of_nonneg_right (le_def.0 hab).0 (le_def.0 hc).0,
-                mul-le-mul_of_nonneg_right (le_def.0 hab).1 (le_def.0 hc).1)))⦄
-
-pub from Prod use is_ordered_ring as Prod-is_ordered_ring

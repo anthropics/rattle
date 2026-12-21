@@ -27,31 +27,3 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ANTT=$(realpath -e "$1") || exit 2; OUT=$(realpath -m "$2"); REPS=$3; LABEL=${4:-antt-real}
 ROOT=${ANTT_ROOT:-$(realpath "$HERE/../..")}
 TIMEOUT=${TIMEOUT:-600}
-# (--no-cache: --step-limit alone leaves the cache on, and a repetition would time a warm one)
-read -r -a antt_flags <<< "${ANTT_FLAGS---no-cache --step-limit 1000000000000}"
-declare -A target=(
-  [real-lib]="$ROOT/lib"
-  [real-cubical-S1Base]="$ROOT/port/cubical/src/Cubical/Hits/S1/Base.antt"
-  [real-collections-Finset]="$ROOT/port/collections/src/Finset.antt"
-)
-cases=(real-lib real-cubical-S1Base real-collections-Finset)
-for c in "${cases[@]}"; do [[ -e "${target[$c]}" ]] || { echo "missing: ${target[$c]}" >&2; exit 2; }; done
-ulimit -s unlimited 2>/dev/null || true
-trap 'exit 130' INT
-tmp=$(mktemp)
-[[ -s "$OUT" ]] || printf 'system\tcase\trep\twall_s\tuser_s\tsys_s\tmaxrss_kb\texit\tload1\tdetail\n' > "$OUT"
-for rep in $(seq 1 "$REPS"); do
-  for c in "${cases[@]}"; do
-    log=$(mktemp); load1=$(cut -d' ' -f1 /proc/loadavg)
-    cap=(); [[ -n "${MEMCAP_GB:-}" ]] && cap=(bash "$HERE/rsscap.sh" "$MEMCAP_GB")
-    /usr/bin/time -f '%e\t%U\t%S\t%M' -o "$tmp" timeout -k 30 "$TIMEOUT" "${cap[@]}" "$ANTT" check "${antt_flags[@]}" -j 1 "${target[$c]}" > "$log" 2>&1
-    ec=$?
-    # antt's last summary line (for a directory, the project's; for a file, its own)
-    detail="$(grep 'declaration(s) admitted' "$log" | tail -1 | head -c 180)"
-    if [[ $ec -ne 0 ]] && [[ $ec -ne 124 ]]; then detail="FAILED: $(tail -3 "$log" | tr '\n\t' '  ' | head -c 300)"; fi
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$LABEL" "$c" "$rep" "$(tail -1 "$tmp")" "$ec" "$load1" "$detail" >> "$OUT"
-    rm -f "$log"
-  done
-done
-rm -f "$tmp"
-echo "wrote $OUT"

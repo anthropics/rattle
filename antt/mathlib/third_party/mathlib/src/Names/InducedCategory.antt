@@ -23,28 +23,3 @@ pub from mathlib.CategoryTheory.IsoCat.InducedCategory use
 pub from mathlib.CategoryTheory.Linear.Basic.InducedCategory use
     hom_linear_equiv_apply, hom_linear_equiv_symm_apply_hom
 unfoldable pub from mathlib.CategoryTheory.Linear.Basic.InducedCategory use hom_linear_equiv
-pub from mathlib.CategoryTheory.Preadditive.Basic.InducedCategory use
-    hom_add_equiv_apply, hom_add_equiv_symm_apply_hom
-unfoldable pub from mathlib.CategoryTheory.Preadditive.Basic.InducedCategory use hom_add_equiv
-pub mod Hom where
-  pub from mathlib.CategoryTheory.InducedCategory.InducedCategory.Hom use coded, ext, ext_iff, mk
-
--- ── rulesets
-pub ruleset unmarked =
-    (mathlib.CategoryTheory.ConcreteCategory.Basic.InducedCategory.concrete_category,
-      mathlib.CategoryTheory.Groupoid.Defs.InducedCategory.groupoid,
-      mathlib.CategoryTheory.Groupoid.Defs.InducedCategory.is_groupoid)
-
-pub ruleset simps = (mathlib.CategoryTheory.Endomorphism.InducedCategory.end_equiv_apply_as_hom,
-    mathlib.CategoryTheory.Endomorphism.InducedCategory.end_equiv_symm_apply_as_hom-hom,
-    mathlib.CategoryTheory.EqToHom.InducedCategory.eq_to_hom-hom,
-    mathlib.CategoryTheory.EqToHom.InducedCategory.eq_to_hom-hom',
-    mathlib.CategoryTheory.InducedCategory.InducedCategory.comp-hom,
-    mathlib.CategoryTheory.InducedCategory.InducedCategory.comp-hom',
-    mathlib.CategoryTheory.InducedCategory.InducedCategory.hom_equiv_apply,
-    mathlib.CategoryTheory.InducedCategory.InducedCategory.id-hom,
-    mathlib.CategoryTheory.InducedCategory.InducedCategory.id-hom',
-    mathlib.CategoryTheory.InducedCategory.InducedCategory.iso_mk-hom,
-    mathlib.CategoryTheory.InducedCategory.InducedCategory.iso_mk-inv,
-    mathlib.CategoryTheory.Linear.Basic.InducedCategory.hom_linear_equiv_apply,
-    mathlib.CategoryTheory.Preadditive.Basic.InducedCategory.hom_add_equiv_apply)

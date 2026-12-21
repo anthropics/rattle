@@ -10,15 +10,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-infixl 6 ◌+◌
-axiom ◌+◌ : ℕ → ℕ → ℕ
-
-abbrev thrice : ℕ → ℕ
-thrice n = n + n + n
-
-abbrev to-the-left : (a b c : ℕ) → Id ℕ (a + b + c) ((a + b) + c)
-to-the-left a b c = refl
-
-abbrev addZero : ℕ → ℕ
-addZero = (◌+ zero)

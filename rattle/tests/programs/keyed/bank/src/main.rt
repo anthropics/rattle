@@ -32,37 +32,3 @@ fn open<K: Opening>(total: u8) -> Bank<K>
 {
     Bank { left: total, right: 0, of: PhantomData }
 }
-
-fn count<K: Opening>(bank: Bank<K>) -> u8
-    ensures { result ≡ K-Opening.total }
-{
-    bank.left + bank.right
-}
-
-fn pay<K: Opening>(bank: &mut Bank<K>) {
-    if bank.left > 0 {
-        bank.left -= 1;
-        bank.right += 1;
-    }
-}
-
-fn run<K: Opening>(total: u8) -> u8
-    requires { total ≡ K-Opening.total }
-    ensures { result ≡ total }
-{
-    let bank = Mutex::new(open::<K>(total));
-    pay(&mut *bank.lock());
-    count(bank.into_inner())
-}
-
-fn one_day(total: u8) -> u8
-    ensures { result ≡ total }
-{
-    run::<Brand>(total)
-}
-
-fn main() -> u8
-    ensures { result ≡ 8 }
-{
-    one_day(3) + one_day(5)
-}

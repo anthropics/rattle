@@ -17,21 +17,3 @@ rank (key.Text _) = 1
 rank (key.Mir _) = 2
 rank (key.Mentions _) = 3
 rank key.Owners = 3
-rank key.MadeUp = 3
-rank (key.Layout _) = 4
-rank (key.Header _) = 4
-rank (key.Code _) = 5
-
-abbrev pub IsOfAnItem : Key → Type 0
-IsOfAnItem place = rank place ≡ 4
-
-abbrev pub MayRead : Key → Key → Type 0
-MayRead place next = (rank next ≤ rank place) × (rank place ≤ rank next → IsOfAnItem place)
-
--- A key that this waits for has at most this rank.
-abbrev pub WaitsUpTo : {X : Type 0} → ℕ → Result X Key → Type 0
-WaitsUpTo most result = IfErr result λ next. rank next ≤ most
-
-abbrev pub StartsAtAnItem : List Key → Type 0
-StartsAtAnItem [] = ⊥
-StartsAtAnItem (first ∷ _) = IsOfAnItem first

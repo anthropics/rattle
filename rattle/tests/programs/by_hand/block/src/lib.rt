@@ -10,14 +10,3 @@ pub fn first_zero(bytes: &[u8]) -> usize
 {
     let mut index = 0;
     while index < bytes.len() {
-        let mut byte = 0;
-        'read: {
-            byte = unsafe { *bytes.as_ptr().add(index) };
-        }
-        if byte == 0 {
-            break;
-        }
-        index += 1;
-    }
-    index
-}

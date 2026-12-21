@@ -15,19 +15,3 @@ from std.Path use ◌≡◌
 abbrev pub op : PosShare → PosShare → Part {0, 0} PosShare
 op = Share.PosShare.op le lt sup inf sdiff bot inst_generalized_boolean_algebra
 
--- ════════════════════════════════ Splitting positive tree shares ════════════════════════════════
-abbrev pub left : PosShare → PosShare
-left q = (TreeShare.left q.0, left_ne-bot q.1)
-
-abbrev pub right : PosShare → PosShare
-right q = (TreeShare.right q.0, right_ne-bot q.1)
-
-abbrev pub mem_left_op_right : (q : PosShare) → q ∈ op (left q) (right q)
--- (built directly as the pair (disjointness, equality of positive shares by their shares): through Ra/Share's generic `PosShare.mem-op_iff` at this
--- concrete algebra the elaborator once exceeded its step budget)
-mem_left_op_right q = ((Disjoint-iff le lt inf bot 𝓘ₜ 𝓑ₜ).1 (left_inf_right q.0),
-    PosShare.ext le lt sup inf sdiff bot inst_generalized_boolean_algebra {t = q}
-      (left_sup_right q.0))
-
-pub left_op_right : (q : PosShare) → op (left q) (right q) ≡ some q
-left_op_right q = (eq-some_iff {a = q} {o = op (left q) (right q)}).1 (mem_left_op_right q)

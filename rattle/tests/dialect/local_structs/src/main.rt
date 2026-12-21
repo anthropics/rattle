@@ -16,20 +16,3 @@ struct Table {
 #[derive(Default)]
 struct Names(Vec<String>);
 
-thread_local! {
-    static TABLE: RefCell<Table> = RefCell::default();
-}
-
-// These three stay partial, and so have no goals.
-enum List {
-    End,
-    More(Box<List>),
-}
-
-struct Handler(Box<dyn Fn()>);
-
-struct HoldsHandler(Handler);
-
-fn main() {
-    assert!(TABLE.with_borrow(|it| it.names.0.is_empty() && it.last.is_none()));
-}

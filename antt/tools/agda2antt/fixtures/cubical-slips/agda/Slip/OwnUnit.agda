@@ -14,19 +14,3 @@ data Unit {ℓ : Level} : Type ℓ where
   tt : Unit
   tt2 : Unit
 
-g : Unit {ℓ-zero} → ℕ
-g tt = zero
-g tt2 = suc zero
-
-c : U.Unit
-c = U.tt
-
-conv : U.Unit → Unit {ℓ-zero}
-conv u = tt2
-
--- Agda's unit type has η, and the own type has not.
-test-η : (x : U.Unit) → x ≡ U.tt
-test-η x = refl
-
-test-g : g (conv c) ≡ suc zero
-test-g = refl

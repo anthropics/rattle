@@ -28,32 +28,3 @@ fn the_second_of_32_769_clauses_is_checked() {
         s.push_str(&" | i = 0 ↦ x".repeat((1 << 15) - 1));
         s
     };
-    let text = |second: &str| {
-        format!(
-            "t : (A : Type 0) (x : A) (i : 𝕀) → [ i = 0 ] → A\n\
-             t = λ A x (i : 𝕀). λ [ i = 0 ]. [ {} ]\n",
-            clauses(second)
-        )
-    };
-    assert_eq!(refused_with(text("A")), "TypeMismatch");
-    assert_ne!(refused_with(text("x")), "TypeMismatch", "the honest twin");
-}
-
-/// A composition's run is four parts and two for each tube. With 2¹⁵ tubes it wraps to the four: a
-/// composition with no tube. The first tube differs from the cap.
-#[test]
-fn the_first_of_32_768_tubes_is_checked() {
-    let text = |first: &str| {
-        format!(
-            "t : (A : Type 0) (x y : A) (i : 𝕀) → A\n\
-             t = λ A x y (i : 𝕀). hcom 0 1 A [ i = 0 ↦ j. {first}{} ] x\n",
-            " | i = 0 ↦ j. x".repeat((1 << 15) - 1)
-        )
-    };
-    assert_eq!(refused_with(text("y")), "BoundaryMismatch");
-    assert_ne!(
-        refused_with(text("x")),
-        "BoundaryMismatch",
-        "the honest twin"
-    );
-}

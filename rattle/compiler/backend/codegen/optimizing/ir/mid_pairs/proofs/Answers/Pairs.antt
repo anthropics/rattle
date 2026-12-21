@@ -17,21 +17,3 @@ pairs-impl-Pairs-read-returns known =
     let same_0 = sym (
       bridge.element_is known.args.self.old.reads known.args.self.old.nreads
         known.element-self-reads.value
-        (record {
-          source = mid-types.Reg (record { id = 0 });
-          target = mid-types.Reg (record { id = 0 });
-        })
-        known.element-self-reads.is) in
-    let a = known.args.self.old in
-    let inside : a.nreads < length a.reads = omega (known.requires.0, known.requires.1) in
-    bridge.but known.element-self-reads.value (
-      simp (same_0, known.end-self)
-        (record {
-          room = rw (length-set a.reads a.nreads _) known.requires.0;
-          count = refl;
-          source = put_map (λ (o : Operands). o.source) a.reads a.nreads _ inside;
-          target = put_map (λ (o : Operands). o.target) a.reads a.nreads _ inside;
-          alike = refl;
-          write = refl;
-        },
-          refl))

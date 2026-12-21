@@ -26,31 +26,3 @@ cleanup-overwritten-is_overwritten = record {
   loop-next = λ now.
       (now.row < now.next)
       × (now.next ≤ now.end)
-      × ((k : ℕ)
-          → now.row < k
-          → k < now.next
-          → Passes now.w now.addr (line_of now.f.now (row_at now.f.now k)))
-      × ¬ (now.left ≡ 0)
-      × ByteLeft now.f.now now.row now.next now.w now.addr now.left;
-  loop-next-measure = λ now. now.end - now.next;
-}
-
-abbrev pub cleanup-overwritten-sweep : goal.cleanup-overwritten-sweep-given {0}
-cleanup-overwritten-sweep = record {
-  loop-first = λ now. now.first ≤ now.f.old.nblocks;
-  loop-first-measure = λ now. now.f.nblocks - now.first;
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. (now.b-end ≡ now.f-initial.old.nblocks) × Fills now.f-initial.old now.f.old;
-}
-
-abbrev pub cleanup-overwritten-sweep_block : goal.cleanup-overwritten-sweep_block-given {0}
-cleanup-overwritten-sweep_block = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at.
-          (now.row-initial ≤ row-at)
-          × (now.row-initial ≡ (block_row now.f-initial.old now.b).insts.first)
-          × (now.row-end ≡ now.row-initial + (block_row now.f-initial.old now.b).insts.len)
-          × Fills now.f-initial.old now.f.old;
-}

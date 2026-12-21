@@ -21,25 +21,3 @@ pub from mathlib.Algebra.Category.FgModuleCat.Colimits.FgModuleCat use
     creates_colimits_of_shape_module_cat, finite_carrier_colimit,
     finite_carrier_sigma_obj_module_cat, forget₂_creates_colimit, has_colimits_of_shape,
     has_finite_colimits, preserves_finite_colimits_module_cat
-pub from mathlib.Algebra.Category.FgModuleCat.EssentiallySmall.FgModuleCat use essentially_small
-pub from mathlib.Algebra.Category.FgModuleCat.Limits.FgModuleCat use
-    creates_limits_of_shape_module_cat, finite_carrier_limit, finite_carrier_pi_obj_module_cat,
-    forget₂_creates_limit, has_finite_limits, has_limits_of_shape,
-    preserves_finite_limits_module_cat
-pub mod Carrier where
-  pub from mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.Carrier use coded, finite, finite'
-pub mod Iso where
-  pub from mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.Iso use
-      conj-eq-conj, conj-hom-eq-conj
-
--- ── rulesets
-pub ruleset unmarked = (mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.Carrier.finite,
-    mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.Carrier.finite',
-    mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.finite_hom_module_cat_obj_is_fg)
-
-pub ruleset simps = (mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.fg_module_cat_dual-coe,
-    mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.fg_module_cat_evaluation_apply',
-    mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.hom-hom-comp,
-    mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.hom-hom-id,
-    mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.ihom-obj,
-    mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.of_Carrier)

@@ -17,22 +17,3 @@ mod memory;
 pub use disk::Disk;
 pub use memory::Memory;
 use std::io;
-
-/// A read-only file system.
-pub trait Files {
-    /// The files that are known to be there.
-    ghost files: { Self → FileSystem };
-
-    /// Whether those are all the files. If not, the contracts say nothing about other paths.
-    ghost is_complete: { Self → Type 0 };
-
-    fn read(&self, path: &str) -> io::Result<Vec<u8>>
-        ensures found {
-            IfSome
-              (files self.now path.now)
-              (λ contents. IsOkAnd result (λ bytes. bytes ≡ contents))
-        }
-        ensures missing {
-            is_complete self.now → OnNone (files self.now path.now) (IsNotFound result)
-        };
-}

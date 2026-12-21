@@ -31,35 +31,3 @@ pub struct Meant {
 }
 
 impl Worded for Finding {
-    fn word(&self, to: &mut Wording) {
-        match self {
-            Finding::MatchOverlap { of, clauses, meant } => {
-                let an_elim = matches!(of.written_as, Form::LocalElim);
-                to.words(if an_elim { "cases " } else { "clauses " })
-                    .list(clauses, ", ", |to, c| {
-                        to.number(u64::from(c.number));
-                    })
-                    .words(" all match `")
-                    .clause(&of.label)
-                    .words("`: the first takes it, so the others can never apply")
-                    .advice();
-                match meant {
-                    None => to.words("take out all but one, or put the narrower patterns first"),
-                    Some(meant) => (to.words("`").name(&meant.variable))
-                        .words("` names no constructor here, so it is a variable and matches every value; for the constructor write `")
-                        .name(&meant.constructor)
-                        .words("`"),
-                };
-            }
-        }
-    }
-}
-
-impl Finding {
-    /// Of which match it is a refusal ([`super::Matter::of_a_match`]).
-    pub(super) fn of_a_match(&self) -> Option<&Of> {
-        match self {
-            Finding::MatchOverlap { of, .. } => Some(of),
-        }
-    }
-}

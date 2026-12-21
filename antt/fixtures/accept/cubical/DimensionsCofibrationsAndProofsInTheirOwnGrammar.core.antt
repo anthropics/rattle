@@ -13,17 +13,3 @@ cofibration = λ A h. λ [⊤]. h ⊤
 tube : (A : Type 0) (a : A) → [⊤] → A
 tube = λ A a. λ [⊤]. hcom 0 1 A [⊤ ↦ z. a] a
 
-split : (A : Type 0) (a : A) → [⊤] → A
-split = λ A a. λ [⊤]. [⊤ ↦ a]
-
-dimension : (A : Type 0) (h : 𝕀 → A) (i : 𝕀) → A
-dimension = λ A h (i : 𝕀). h i
-
-equation : (A : Type 0) (h : 𝔽 → A) (i : 𝕀) → A
-equation = λ A h (i : 𝕀). h (i = 0)
-
-path : (A : Type 0) (a : A) (q : Path A a a) (i : 𝕀) → A
-path = λ A a q (i : 𝕀). q @ i
-
-side : (A : Type 0) (a : A) (i : 𝕀) → [i = 0] → A
-side = λ A a (i : 𝕀). λ [i = 0]. a

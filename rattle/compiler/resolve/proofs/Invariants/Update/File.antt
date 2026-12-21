@@ -14,19 +14,3 @@ update-file-is_subsequence = record {
       λ now. loops.Counted now.module-iterator-initial now.module-iterator λ module-index. Unit;
 }
 
-abbrev pub update-file-relies_on : update-file-relies_on-given {0}
-update-file-relies_on = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub update-file-removal_from : update-file-removal_from-given {0}
-update-file-removal_from = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-  loop-index-2 = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-2-at. Unit;
-}

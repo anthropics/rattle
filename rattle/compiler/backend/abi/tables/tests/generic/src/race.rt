@@ -10,15 +10,3 @@ fn descend<T>(levels: usize) -> usize {
     if levels == 0 {
         return 0;
     }
-    size_of::<Option<T>>() + descend::<(u8, T)>(levels - 1)
-}
-
-fn on_two_threads() -> bool {
-    let (first, second) = thread::join(|| descend::<u8>(100), || descend::<u8>(100));
-    first == 5150 && second == 5150
-}
-
-pub fn pass() -> bool {
-    let (first, second) = thread::join(|| on_two_threads(), || on_two_threads());
-    first && second
-}

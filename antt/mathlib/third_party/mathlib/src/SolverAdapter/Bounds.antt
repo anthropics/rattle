@@ -10,14 +10,3 @@ from std.Bool use true
 mod _ {ℓ} {α : Type ℓ} (S : Over α) where
   abbrev pub with_top : ⦃t : OrderTop α ⦃leα = S.pre.to_le⦄⦄ → Over α
   with_top ⦃t⦄ = record S {
-    top = t.top;
-    kind = record S.kind { tops = true };
-    le_top = λ _. t.le_top';
-  }
-
-  abbrev pub with_bot : ⦃t : OrderBot α ⦃leα = S.pre.to_le⦄⦄ → Over α
-  with_bot ⦃t⦄ = record S {
-    bot = t.bot;
-    kind = record S.kind { bots = true };
-    bot_le = λ _. t.bot_le';
-  }

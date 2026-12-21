@@ -5,10 +5,3 @@
 set -e
 mkdir -p "${1:?name the folder to write to}"
 out=$(realpath "$1")
-cd "$(dirname "$0")"
-for source in *.S; do
-  binary="$out/${source%.S}"
-  as -o "$binary" "$source"
-  objcopy -O binary "$binary"
-  chmod +x "$binary"
-done

@@ -13,17 +13,3 @@ app nil ys = ys
 app (cons xs) ys = cons (app xs ys)
 
 abbrev same : L → L
-same x = x
-
-record Holds (out : L → L) (G : L → Type 0) (x : L) : Type 0 where
-  is : G (out x)
-
-mod _ {out : L → L} {G : L → Type 0} where
-  done : (a : L) → G (out a) → Holds out G a
-  done a g = record { is = g }
-
-  under : {x : L} → (L → Holds out G x) → Holds out G x
-  under h = h nil
-
-t : (G : L → Type 0) (k v : L) → G (app k v) → Holds same G (app k v)
-t G k v g = under (λ c. done _ g)

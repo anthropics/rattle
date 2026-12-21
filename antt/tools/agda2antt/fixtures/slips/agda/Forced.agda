@@ -24,28 +24,3 @@ pred? (fzero {zero})  = zero
 pred? (fzero {suc m}) = m
 pred? (fsuc i)        = zero
 
--- the same inside the cases of a pattern-matching λ
-data SomeFin : Set where
-  some : {n : ℕ} → Fin n → SomeFin
-
-which : SomeFin → ℕ
-which = λ { (some (fzero {zero})) → zero ; (some (fzero {suc m})) → suc m ; (some (fsuc i)) → zero }
-
--- the same at a VISIBLE field
-data Tag : ℕ → Set where
-  tag : (a : ℕ) → Bool → Tag a
-
-untag : {a : ℕ} → Tag a → ℕ
-untag (tag a b) = a
-
-isZ-it : isZ (fzero {suc zero}) ≡ suc zero
-isZ-it = refl
-
-pred?-it : pred? (fzero {suc (suc zero)}) ≡ suc zero
-pred?-it = refl
-
-untag-it : untag (tag (suc zero) true) ≡ suc zero
-untag-it = refl
-
-which-it : which (some (fzero {suc zero})) ≡ suc zero
-which-it = refl

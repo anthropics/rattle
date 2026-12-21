@@ -29,34 +29,3 @@ pub record MaximalSpectrum {ℓ} (R : Type ℓ) ⦃sR : CommSemiring R⦄ : Type
   pub is_maximal : Ideal.IsMaximal as_ideal
 
 pub mod MaximalSpectrum where
-  instance pub coded {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ → Coded (MaximalSpectrum R)
-  coded = hlevel (codes, Submodule.coded)
-
-  abbrev pub mk {ℓ} :
-      {R : Type ℓ} ⦃sR : CommSemiring R⦄ (as_ideal : Ideal R)
-      (is_maximal : Ideal.IsMaximal as_ideal)
-      → MaximalSpectrum R
-  mk as_ideal is_maximal = record { as_ideal = as_ideal; is_maximal = is_maximal }
-
-pub from MaximalSpectrum use coded as MaximalSpectrum-coded
-
-pub MaximalSpectrum-is_maximal {ℓ} :
-    {R : Type ℓ} ⦃sR : CommSemiring R⦄ (s : MaximalSpectrum R) → Ideal.IsMaximal s.as_ideal
-MaximalSpectrum-is_maximal s = s.is_maximal
-
-pub mod MaximalSpectrum where
-  pub ext {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {x y : MaximalSpectrum R}
-      (as_ideal : x.as_ideal ≡ y.as_ideal)
-      → x ≡ y
-  ext {x} {y} as_ideal =
-      subst (λ J. (hJ : Ideal.IsMaximal J) → x ≡ record { as_ideal = J; is_maximal = hJ }) as_ideal
-        (λ hJ. refl) y.is_maximal
-
-  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {x y : MaximalSpectrum R}
-      → x ≡ y ↔ x.as_ideal ≡ y.as_ideal
-  ext_iff = (ap λ z. z.as_ideal, ext)
-
--- ── rulesets
-pub ruleset unmarked = (MaximalSpectrum-is_maximal)

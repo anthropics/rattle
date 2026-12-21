@@ -16,21 +16,3 @@ fn list() -> io::Result<()> {
     }
     Ok(())
 }
-
-#[never_panics]
-#[unconfined]
-fn count(mut entries: ReadDir) -> usize {
-    let mut count: usize = 0;
-    while let Some(Ok(_)) = entries.next() {
-        count = count.saturating_add(1);
-    }
-    count
-}
-
-#[unconfined]
-fn main() -> u8 {
-    let Ok(entries) = fs::read_dir(LISTED) else {
-        return 1;
-    };
-    if count(entries) == 1 && list().is_ok() { 0 } else { 1 }
-}

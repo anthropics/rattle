@@ -26,30 +26,3 @@ fn step_back(f: &mut Func, spare: &mut Func, s: &mut Scratch)
 fn move_numbers(f: &mut Func, spare: &mut Func, s: &mut Scratch, eq: &mut Equations)
     requires { Ready_ f.old spare.old s.old × StateOk eq.old.state }
     ensures { Stepped f.old f.new spare.new s.new × StateOk eq.new.state }
-{
-    if !write::move_numbers(f, spare, &mut s.ends, eq) {
-        return;
-    }
-    if !is_whole(spare, s) {
-        return;
-    }
-    if note_check(s, Check::Rename, check_rename::holds(f, spare, eq)) {
-        edit::replace_with(f, spare);
-    }
-}
-
-/// Leaves blocks that are not reached, for the tidying that follows.
-pub fn join_ends(f: &mut Func, spare: &mut Func, s: &mut Scratch, eq: &mut Equations)
-    requires { Ready_ f.old spare.old s.old × StateOk eq.old.state }
-    ensures { Stepped f.old f.new spare.new s.new × StateOk eq.new.state }
-{
-    if s.stopped {
-        return;
-    }
-    if !ends::search(f, &mut s.ends) {
-        return;
-    }
-    step_back(f, spare, s);
-    move_numbers(f, spare, s, eq);
-    ends::join(f, &s.ends);
-}

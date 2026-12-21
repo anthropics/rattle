@@ -7,11 +7,3 @@
 -- kernel's evaluator panicked. Taken by names alone the arguments are no match: `by-names`.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev by-names : (n : ℕ) (j : 𝕀) → [ j = 0 ] → [ j = 1 ] → ℕ
-by-names n j = n
-
-abbrev f : (n : ℕ) (j : 𝕀) → [ j = 0 ] → [ j = 1 ] → ℕ
-f zero j = zero
-f (suc n) j = n

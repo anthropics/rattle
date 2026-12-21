@@ -7,12 +7,3 @@ data Pr : Type 0 where
   atom : Pr
   upd : Pr → Pr
 
-data ent : Pr → Pr → Type 0 where
-  same : (P : Pr) → ent P P
-  then : (P Q R : Pr) → ent P Q → ent Q R → ent P R
-
-abbrev via : (P Q R : Pr) → ent P Q → ent Q R → ent P R
-via P Q R h k = then P Q R h k
-
-abbrev stuck : (a b : Pr) → ent a b → ent (upd a) (upd b)
-stuck a b h = grw (via, h) (same (upd b))

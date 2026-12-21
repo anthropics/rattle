@@ -28,32 +28,3 @@ from mathlib.Algebra.Group.Monoid use
     AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, MulOne-to_mul, MulOne-to_one,
     MulOneClass-to_mul_one
 from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroOneClass-to_mul_one_class
-from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-coded, LinearMap-fun_like
-from mathlib.Algebra.Ring.Defs use
-    CommRing-to_comm_semiring, CommSemiring-to_semiring, Distrib-to_mul,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, Ring-to_semiring, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, distrib_of_semiring
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like
-from mathlib.Basic.Opposite use Opposite-coded, ◌ᵒᵖ₀
-from mathlib.CategoryTheory.Yoneda use yoneda
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one
-from mathlib.Prelude.Base use Coded, El-encodes, U-coded, Π_encodes
-from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, Functor-category, Functor-coded,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ⌜◌⌝, ◌ᵒᵖᶜ, ◌⋙◌, ◌⟹◌, ◌⥤◌
-from std.Equiv use ◌≃◌
-pub mod PresheafOfModules where
-  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules use presheaf
-
-pub mod PresheafOfModules where
-  unfoldable abbrev pub free_yoneda_equiv-cast {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {κ} ⌝}
-      {b : PresheafOfModules {ℓ, κ, κ, κ} a} {c : α}
-      (x : (yoneda catα).obj c ⟹ presheaf b ⋙ AddCommGrpCat.forget
-        ≃ ((presheaf b ⋙ AddCommGrpCat.forget).obj (c ᵒᵖ₀)).carrier)
-      → (yoneda catα).obj c ⟹ presheaf b ⋙ AddCommGrpCat.forget ≃ ↥ᴹ (b.obj (c ᵒᵖ₀))
-  unfolding AddCommGrpCat-carrier
-  free_yoneda_equiv-cast x = x

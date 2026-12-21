@@ -18,23 +18,3 @@ sink-packs-counts-early_step = record {
 abbrev pub sink-packs-counts-has_one : goal.sink-packs-counts-has_one-given {0}
 sink-packs-counts-has_one = record {
   loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
-}
-
-abbrev pub sink-packs-counts-put_first_last : goal.sink-packs-counts-put_first_last-given {0}
-sink-packs-counts-put_first_last = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Sized now.out.old;
-}
-
-abbrev pub sink-packs-counts-step_late : goal.sink-packs-counts-step_late-given {0}
-sink-packs-counts-step_late = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Sized now.out.old;
-}

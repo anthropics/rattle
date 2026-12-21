@@ -33,38 +33,3 @@ from mathlib.Prelude.Analysis use
     ContinuousENorm-to_enorm, ENormedAddCommMonoid,
     ENormedAddCommMonoid-to_eseminormed_add_comm_monoid,
     ESeminormedAddCommMonoid-to_add_comm_monoid, ESeminormedAddCommMonoid-to_eseminormed_add_monoid,
-    ESeminormedAddMonoid-to_continuous_enorm, EnnReal-add_comm_monoid, EnnReal-coded,
-    EnnReal-has_zero, enorm-zero, ℝ≥0∞, ‖◌‖ₑ
-from mathlib.Prelude.Base use Coded, in_eq, ∅, 𝟘, ◌≐◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Nat-countable, Set-coded, Set-has_empty_collection
-from mathlib.Prelude.Measure use MeasurableSpace, Measure⟬◌⟭
-from mathlib.Prelude.Topology use T2Space, TopologicalSpace
-from mathlib.Topology.Order.Real use EnnReal-topological_space
-pub mod VectorMeasure where
-  pub from mathlib.MeasureTheory.VectorMeasure.Basic.VectorMeasure use empty, of_Disjoint-i_union
-
-pub mod VectorMeasure where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃mX : MeasurableSpace X⦄ {V : Type κ} ⦃cV : Coded V⦄
-      ⦃tV : TopologicalSpace V⦄ ⦃mV : ENormedAddCommMonoid V⦄ where
-    -- The norm of a vector measure is σ-subadditive on measurable sets.
-    pub IsSigmaSubadditiveSetFun-enorm :
-        ⦃t2V : T2Space V⦄ (μ : VectorMeasure X V) → IsSigmaSubadditiveSetFun λ x. ‖ ⟦ μ ⟧ x ‖ₑ
-    IsSigmaSubadditiveSetFun-enorm μ = IsSigmaSubadditiveSetFun.fold λ s hs.
-        rw (of_Disjoint-i_union (λ i. Subtype.prop (s i)) hs) (enorm-tsum-le-tsum-enorm {ε = V})
-
-    pub variation-enorm-empty : (μ : VectorMeasure X V) → ‖ ⟦ μ ⟧ ∅ ‖ₑ ≐ 𝟘
-    variation-enorm-empty μ = in_eq (simp (empty, enorm-zero))
-
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {mX : MeasurableSpace X} {V : Type κ} ⦃cV : Coded V⦄
-      ⦃tV : TopologicalSpace V⦄ ⦃mV : ENormedAddCommMonoid V⦄ ⦃t2V : T2Space V⦄
-      (μ : VectorMeasure X ⦃msα = mX⦄ V) where
-    -- The variation of a `VectorMeasure` as a `Measure`.
-    unfoldable pub variation : Measure⟬ mX ⟭
-    variation =
-        let instance imX = mX in
-        pre_variation (λ x. ‖ ⟦ μ ⟧ x ‖ₑ) (IsSigmaSubadditiveSetFun-enorm μ)
-          (in_eq (simp (empty, enorm-zero)))
-
-    -- The variation of a `VectorMeasure` as an `ℝ≥0∞`-valued `VectorMeasure`.
-    unfoldable pub ennreal_variation : VectorMeasure X ⦃msα = mX⦄ ℝ≥0∞
-    ennreal_variation = Measure.to_enn_real_vector_measure variation

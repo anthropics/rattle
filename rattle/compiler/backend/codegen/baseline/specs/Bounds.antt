@@ -15,19 +15,3 @@ height address = elim address.offset [ pos bytes ↦ bytes | negsuc _ ↦ 0 ]
 
 -- The address this much further on has an offset too.
 abbrev pub CanAdd : Address → (bytes : ℕ) → Type 0
-CanAdd address bytes = height address + bytes < 2 ^ 31
-
--- This holds of any place that a value is read from or written to.
-abbrev pub IsNear : Address → Type 0
-IsNear address = CanAdd address largest_fixed
-
-abbrev pub bytes_in_frame : Repr → ℕ
-bytes_in_frame (Repr.Fixed size _) = size
-bytes_in_frame _ = 0
-
-abbrev pub IsSmall : Repr → Type 0
-IsSmall repr = bytes_in_frame repr ≤ largest_fixed
-
-abbrev pub IsAligned : Placing → Type 0
-IsAligned (Placing.InFixedPart _ align) = 0 < align
-IsAligned (Placing.BelowRsp _) = Unit

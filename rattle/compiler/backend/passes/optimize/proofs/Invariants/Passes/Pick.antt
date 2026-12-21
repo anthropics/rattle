@@ -15,19 +15,3 @@ from std.Path use ◌≡◌
 abbrev pub passes-pick-cut : goal.passes-pick-cut-given {0}
 passes-pick-cut = record { steps = λ now. now.before ++ now.steps ≡ now.args.steps }
 
-abbrev pub passes-pick-fields : goal.passes-pick-fields-given {0}
-passes-pick-fields = record {
-  steps = λ now. (now.all ++ now.steps ≡ now.args.steps) × AreFields now.all;
-}
-
-abbrev pub passes-pick-write_picks : goal.passes-pick-write_picks-given {0}
-passes-pick-write_picks = record {
-  loop-key = λ now.
-      loops.Ranged now.key-initial (λ at. now.key-initial ≤ now.key-end → at ≤ now.key-end) now.key
-        λ key-at. record {
-          same : now.out.old.body ≡ now.args.out.old.body;
-          arms :
-              texts now.arms
-              ≡ each_below (load_at now.target now.place.now now.choice.now.cut) key-at;
-        };
-}

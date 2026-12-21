@@ -25,30 +25,3 @@ expFst : (A : Type 0) (B : A → Type 0) (k : 𝕀) (t : St A B) (p : Path (St A
 expFst = λ A B (k : 𝕀) t p. hcom 0 1 A [ k = 0 ↦ j. (p @ j).fst | k = 1 ↦ j. t.fst ] t.fst
 
 expSnd : (A : Type 0) (B : A → Type 0) (k : 𝕀) (t : St A B) (p : Path (St A B) t t)
-       → B (expFst A B k t p)
-expSnd = λ A B (k : 𝕀) t p.
-  hcom 0 1 (B (hcom 0 1 A [ k = 0 ↦ m. (p @ m).fst | k = 1 ↦ m. t.fst ] t.fst))
-      [ k = 0 ↦ j. coe j 1 (j. B (hcom 0 j A [ k = 0 ↦ m. (p @ m).fst | k = 1 ↦ m. [] ] t.fst)) (p @ j).snd | k = 1 ↦ j. coe j 1 (j. B (hcom 0 j A [ k = 0 ↦ m. [] | k = 1 ↦ m. t.fst ] t.fst)) t.snd ]
-      (coe 0 1 (j. B (hcom 0 j A [ k = 0 ↦ m. (p @ m).fst | k = 1 ↦ m. t.fst ] t.fst)) t.snd)
-
-agreeS1 : (A : Type 0) (B : A → Type 0) (k : 𝕀) (t : St A B) (p : Path (St A B) t t)
-        → Path A (g2 (St A B) k t p).fst (expFst A B k t p)
-agreeS1 = λ A B (k : 𝕀) t p. ⟨z⟩ expFst A B k t p
-
-agreeS2 : (A : Type 0) (B : A → Type 0) (k : 𝕀) (t : St A B) (p : Path (St A B) t t)
-        → Path (B (expFst A B k t p)) (g2 (St A B) k t p).snd (expSnd A B k t p)
-agreeS2 = λ A B (k : 𝕀) t p. ⟨z⟩ expSnd A B k t p
-
-expFstN : (A : Type 0) (B : A → Type 0) (k : 𝕀) (t : Sg A B) (p : Path (Sg A B) t t) → A
-expFstN = λ A B (k : 𝕀) t p. hcom 0 1 A [ k = 0 ↦ j. (p @ j).fst | k = 1 ↦ j. t.fst ] t.fst
-
-expSndN : (A : Type 0) (B : A → Type 0) (k : 𝕀) (t : Sg A B) (p : Path (Sg A B) t t)
-        → B (expFstN A B k t p)
-expSndN = λ A B (k : 𝕀) t p.
-  hcom 0 1 (B (hcom 0 1 A [ k = 0 ↦ m. (p @ m).fst | k = 1 ↦ m. t.fst ] t.fst))
-      [ k = 0 ↦ j. coe j 1 (j. B (hcom 0 j A [ k = 0 ↦ m. (p @ m).fst | k = 1 ↦ m. [] ] t.fst)) (p @ j).snd | k = 1 ↦ j. coe j 1 (j. B (hcom 0 j A [ k = 0 ↦ m. [] | k = 1 ↦ m. t.fst ] t.fst)) t.snd ]
-      (coe 0 1 (j. B (hcom 0 j A [ k = 0 ↦ m. (p @ m).fst | k = 1 ↦ m. t.fst ] t.fst)) t.snd)
-
-agreeN2 : (A : Type 0) (B : A → Type 0) (k : 𝕀) (t : Sg A B) (p : Path (Sg A B) t t)
-        → Path (B (expFstN A B k t p)) (g2 (Sg A B) k t p).snd (expSndN A B k t p)
-agreeN2 = λ A B (k : 𝕀) t p. ⟨z⟩ expSndN A B k t p

@@ -31,35 +31,3 @@ pub mod Limits where
   pub from mathlib.Order.Category.PartOrdEmb.PartOrdEmb.Limits use
       CoconePt, cocone, cocone-pt-coe, cocone-ι-app, has_colimit, has_colimits_of_shape,
       has_filtered_colimits_of_size, preserves_colimit_forget, preserves_colimits_of_shape_forget,
-      preserves_filtered_colimits_of_size_forget, reflects_colimits_of_shape_forget
-  unfoldable pub from mathlib.Order.Category.PartOrdEmb.PartOrdEmb.Limits use is_colimit_cocone
-
-  pub mod CoconePt where
-    pub from mathlib.CategoryTheory.Presentable.CardinalDirectedPoset.PartOrdEmb.Limits.CoconePt use
-        IsCardinalFiltered-pt
-    pub from mathlib.Order.Category.PartOrdEmb.PartOrdEmb.Limits.CoconePt use
-        coded, fac_apply, partial_order
-    unfoldable pub from mathlib.Order.Category.PartOrdEmb.PartOrdEmb.Limits.CoconePt use desc
-
--- ── rulesets
-pub ruleset simps = (mathlib.Order.Category.PartOrdEmb.PartOrdEmb.Iso.mk-hom,
-    mathlib.Order.Category.PartOrdEmb.PartOrdEmb.Iso.mk-inv,
-    mathlib.Order.Category.PartOrdEmb.PartOrdEmb.Limits.CoconePt.fac_apply,
-    mathlib.Order.Category.PartOrdEmb.PartOrdEmb.Limits.cocone-pt-coe,
-    mathlib.Order.Category.PartOrdEmb.PartOrdEmb.Limits.cocone-ι-app,
-    mathlib.Order.Category.PartOrdEmb.PartOrdEmb.cocone_of_predicate_set-ι-app,
-    mathlib.Order.Category.PartOrdEmb.PartOrdEmb.coe-comp,
-    mathlib.Order.Category.PartOrdEmb.PartOrdEmb.coe-id,
-    mathlib.Order.Category.PartOrdEmb.PartOrdEmb.dual_equiv-functor,
-    mathlib.Order.Category.PartOrdEmb.PartOrdEmb.dual_equiv-inverse,
-    mathlib.Order.Category.PartOrdEmb.PartOrdEmb.forget-map,
-    mathlib.Order.Category.PartOrdEmb.PartOrdEmb.hom-comp,
-    mathlib.Order.Category.PartOrdEmb.PartOrdEmb.of_hom-comp,
-    mathlib.Order.Category.PartOrdEmb.PartOrdEmb.of_hom-hom,
-    mathlib.Order.Category.PartOrdEmb.PartOrdEmb.of_hom-id,
-    mathlib.Order.Category.PartOrdEmb.PartOrdEmb.order_iso_equiv_iso_apply,
-    mathlib.Order.Category.PartOrdEmb.PartOrdEmb.order_iso_equiv_iso_symm_apply,
-    mathlib.Order.Category.PartOrdEmb.PartOrdEmb.order_iso_of_iso_apply,
-    mathlib.Order.Category.PartOrdEmb.PartOrdEmb.order_iso_of_iso_symm_apply)
-
-pub ruleset unmarked = (mathlib.Order.Category.PartOrdEmb.PartOrdEmb.Limits.CoconePt.partial_order)

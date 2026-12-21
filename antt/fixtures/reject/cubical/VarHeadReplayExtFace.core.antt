@@ -8,12 +8,3 @@
 data N : Type 0 where
   z : N
   s : N → N
-
-g : N → N → N
-g = λ a b. s a
-
-E : Type 0
-E = Ext (i. N → N → N) [i = 0 ↦ g]
-
-t : (h : N → N → E) (a b c d : N) (j : 𝕀) → Path N (((h a b) @ j) c d) (s c)
-t = λ h a b c d (j : 𝕀). ⟨_⟩ (((h a b) @ j) c d)

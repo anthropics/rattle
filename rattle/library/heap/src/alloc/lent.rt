@@ -30,35 +30,3 @@ pub fn reserve() -> usize {
 }
 
 /// How much room a growing block of this size looks for.
-pub fn room_for(size: usize) -> usize
-    ensures { result < 2 ^ 24 }
-{
-    let last = LAST_SIZE.load(Ordering::Relaxed);
-    last.max(size.saturating_mul(4)).min(MOST_ROOM)
-}
-
-/// An address of 0 gives the loan up.
-pub fn settle(loan: usize, address: usize) {
-    let lent = if loan == 0 { &FIRST } else { &SECOND };
-    lent.store(address, Ordering::Relaxed);
-}
-
-/// A block that fills half of its room needs it.
-pub fn note_resize(address: usize, room: usize, new_size: usize) {
-    LAST_SIZE.store(new_size, Ordering::Relaxed);
-    if new_size > room / 2 {
-        repay(address);
-    }
-}
-
-pub fn repay(address: usize) {
-    replace(&FIRST, address, 0);
-    replace(&SECOND, address, 0);
-}
-
-fn replace(lent: &AtomicUsize, old: usize, new: usize) -> bool {
-    lent.load(Ordering::Relaxed) == old
-        && lent
-            .compare_exchange(old, new, Ordering::Relaxed, Ordering::Relaxed)
-            .is_ok()
-}

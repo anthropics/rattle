@@ -17,21 +17,3 @@ fn finds_what_it_added(it: &mut Named, key: u8) -> bool
     ensures { result ≡ true }
 {
     it.tree.insert(key);
-    it.tree.contains(key)
-}
-
-#[total]
-fn main() -> u8
-    ensures { result ≡ 1 }
-{
-    let mut it = Named { name: 0, tree: Tree::new(5) };
-    it.tree.insert(2);
-
-    let is_found = finds_what_it_added(&mut it, 3);
-    mem::forget(it);
-
-    if is_found {
-        return 1;
-    }
-    0
-}

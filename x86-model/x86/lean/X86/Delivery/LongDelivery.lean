@@ -34,39 +34,3 @@ def handlerShadow (gate : Gate) : Sem (Option (Bits 64)) := do
   let entry : SystemTable := ⟨r.cet.isstAddr + Bits.zext 64 (gate.stack ++ 0#3), 7#32⟩
   if gate.stack != 0#3 then do pure (some (← entry.read 64 0 (.generalProtection .zero)))
   else pure none
-
-/-- The manuals give different error codes. SDM 2A INT n, APM 3 INT. -/
-def badStack (namesStack : Bool) (e : Interrupt) : Sem Unit := do
-  let ss := (← regs).ss.selector
-  let named := if ← usually .errorCodeFree namesStack then .segment ss else .none
-  raise (.stackFault ⟨named, e.setsExt && !(← shows .badStackInternal)⟩)
-
-/-- The mode changes before the frame is built. A non-canonical target faults before the pushes
-(SDM) or after them (APM). -/
-def enterLong (e : Interrupt) : Sem Unit := do
-  let r ← regs
-  let (lower, upper) ← readGate e
-  let cs ← loadSegment lower.gateSelector e.setsExt
-    (fun d => d.codeSize == .code64 && Bits.ule d.dpl r.cpl) .segmentNotPresent
-  let targetFault := Exception.generalProtection (e.faultCode .none)
-  let cpl := cs.handlerLevel r.cpl
-  setCode cs r.cpl
-  let frame ← savedFrame e r.cs.selector
-  let words := (← errorCode e).toList ++ frame.words
-  let sp ← handlerStack e (.ofEntry r lower upper) cpl
-  let gate := Gate.ofEntry r lower (← loadLate upper (gateHalf e 1))
-  let badTarget := !Segmentation.canonical r gate.target
-  -- The handler's stack is aligned down to 16 bytes.
-  let top := (sp &&& ~~~15#64) - Bits.ofNat 64 (8 * words.length)
-  let refused := badStack (gate.stack != 0#3 && cpl == r.cpl && (← quirk .istFaultNamesSs)) e
-  whenShownIf .stackTopChecked (!Segmentation.canonical r sp) refused
-  setCode cs cpl
-  saveFrames e (frame.interrupted r) .b64 (handlerShadow gate)
-    (writeWords (framePrivilege false cpl) refused top words (raiseIf badTarget targetFault))
-  when (cpl != r.cpl) (setSegment .ss (Segment.null cpl))
-  setGpr .rsp top
-  startHandler gate
-
-end Delivery
-
-end X86

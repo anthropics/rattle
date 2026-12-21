@@ -10,15 +10,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-data Bool : Type 0 where
-  true false : Bool
-
-data Pair (A B : Type 0) : Type 0 where
-  pair : A → B → Pair A B
-
-abbrev keepI : {T : Type 0} → (𝕀 → T) → T
-keepI l = l 0
-
-abbrev r2 : ℕ
-r2 = let x = keepI (pair true) in zero

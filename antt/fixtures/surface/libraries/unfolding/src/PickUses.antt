@@ -7,11 +7,3 @@
 -- higher and the argument would be solved by `q zero`; and to take the line off would then give `uses` another body. The oracle
 -- crates/antt/tests/unused_oracle.rs takes it off, and holds that nothing moves.
 from unfolding.Base use ℕ, zero
-from unfolding.PickF use f
-from unfolding.PickQ use q
-
-abbrev pick : {m : ℕ} → Id ℕ (f m) (q zero) → ℕ
-pick p = zero
-
-abbrev uses : ℕ
-uses = pick refl

@@ -18,22 +18,3 @@ names-statements-first_named = record {
 
 abbrev pub names-statements-impl-Subjects-block_name :
     goal.names-statements-impl-Subjects-block_name-given {0}
-names-statements-impl-Subjects-block_name = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub names-statements-impl-Subjects-first_variable :
-    goal.names-statements-impl-Subjects-first_variable-given {0}
-names-statements-impl-Subjects-first_variable = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. All (HasVariable (body_in now.source.now)) now.declared;
-}
-
-abbrev pub names-statements-impl-Subjects-test_name :
-    goal.names-statements-impl-Subjects-test_name-given {0}
-names-statements-impl-Subjects-test_name = record {
-  loop-source = λ now. OperandIn (body_in now.source.now) now.tested;
-}

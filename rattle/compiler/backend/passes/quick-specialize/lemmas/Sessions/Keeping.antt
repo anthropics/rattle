@@ -33,37 +33,3 @@ extends_twice first second = record {
   still_open = λ p. second.still_open (first.still_open p);
 }
 
-pub keeps_itself : (it : Core) → KeepsCode it it × OwesAlike it it
-keeps_itself it =
-    (record {
-      store = refl;
-      grows = record { reading = extends_itself _; records = λ _ _ p. p; read = λ _ p. p };
-      reading = extends_itself _;
-    },
-      record { still_waiting = λ _ p. p; still_owed = λ _ p. p; newly_owed = λ _ p. inl p })
-
-pub keeps_twice : {a b c : Core}
-    → KeepsCode a b × OwesAlike a b
-    → KeepsCode b c × OwesAlike b c
-    → KeepsCode a c × OwesAlike a c
-keeps_twice (first, early) (second, late) =
-    (record {
-      store = second.store ∙ first.store;
-      grows = record {
-        reading = extends_twice first.grows.reading second.grows.reading;
-        records = λ id term p. second.grows.records id term (first.grows.records id term p);
-        read = λ program p. first.grows.read program (second.grows.read program p);
-      };
-      reading = extends_twice first.reading second.reading;
-    },
-      owes_twice early late)
-
-pub after_terms :
-    (old : Specializer) {terms : Terms} {P : Declarations → Type 0} (program : Program)
-    → Steps old.b.terms terms P
-    → IsReady old program
-    → let new = record old { b.terms = terms } in
-      IsReady new program × (Keeps old new × OwesNoOther old new) × P program.declarations
-after_terms old program steps ready =
-    let (held, follows, (keeps, p)) = (keeps_on_terms (core_of old) steps).at program ready tt in
-    (held, (keeps, follows.owes), p)

@@ -27,31 +27,3 @@ mod Set where
 
 mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
     ⦃cγ : Coded γ⦄ where
-  pub mul_support-comp-inv-smul :
-      ⦃gα : Group α⦄ ⦃actαβ : MulAction α β⦄ ⦃oneγ : One γ⦄ (c : α) (f : β → γ)
-      → Function.mul_support (λ x. f (c ⁻¹ • x)) ≡ c • Function.mul_support f
-  mul_support-comp-inv-smul c f = Set.ext λ x.
-      Iff.trans Function.mem-mul_support
-        (Iff.symm (Iff.trans (Set.mem-smul-Set_iff_inv-smul-mem {a = c}) Function.mem-mul_support))
-
-  pub support-comp-inv-smul :
-      ⦃gα : Group α⦄ ⦃actαβ : MulAction α β⦄ ⦃zeroγ : Zero γ⦄ (c : α) (f : β → γ)
-      → Function.support (λ x. f (c ⁻¹ • x)) ≡ c • Function.support f
-  support-comp-inv-smul c f = Set.ext λ x.
-      Iff.trans Function.mem-support
-        (Iff.symm (Iff.trans (Set.mem-smul-Set_iff_inv-smul-mem {a = c}) Function.mem-support))
-
-  pub mul_support-comp-inv-smul₀ :
-      ⦃gα : GroupWithZero α⦄ ⦃actαβ : MulAction α β⦄ ⦃oneγ : One γ⦄ {c : α} (hc : c ≢ 𝟘) (f : β → γ)
-      → Function.mul_support (λ x. f (c ⁻¹ • x)) ≡ c • Function.mul_support f
-  mul_support-comp-inv-smul₀ hc f = Set.ext λ x.
-      Iff.trans Function.mem-mul_support
-        (Iff.symm (Iff.trans (Set.mem-smul-Set_iff_inv-smul-mem₀ hc _ x) Function.mem-mul_support))
-
-  pub support-comp-inv-smul₀ :
-      ⦃gα : GroupWithZero α⦄ ⦃actαβ : MulAction α β⦄ ⦃zeroγ : Zero γ⦄ {c : α} (hc : c ≢ 𝟘)
-      (f : β → γ)
-      → Function.support (λ x. f (c ⁻¹ • x)) ≡ c • Function.support f
-  support-comp-inv-smul₀ hc f = Set.ext λ x.
-      Iff.trans Function.mem-support
-        (Iff.symm (Iff.trans (Set.mem-smul-Set_iff_inv-smul-mem₀ hc _ x) Function.mem-support))

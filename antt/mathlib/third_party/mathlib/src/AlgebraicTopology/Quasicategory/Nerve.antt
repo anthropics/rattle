@@ -16,20 +16,3 @@
 from mathlib.AlgebraicTopology.Quasicategory.StrictSegal use SSet-StrictSegal-quasicategory'
 from mathlib.AlgebraicTopology.SimplicialSet.Nerve use nerve
 from mathlib.AlgebraicTopology.SimplicialSet.StrictSegal use Nerve-is_strict_segal
-from mathlib.Base.Sets.Iter use Coded
-from mathlib.CategoryTheory.Category.Basic use Category
-
-mod SSet where
-  pub from mathlib.AlgebraicTopology.Quasicategory.Basic.SSet use Quasicategory
-
-  pub mod StrictSegal where
-    pub from mathlib.AlgebraicTopology.Quasicategory.StrictSegal.SSet.StrictSegal use quasicategory'
-
-pub mod Nerve where
-  -- By virtue of satisfying the `SSet.StrictSegal` condition, the nerve of a
-  -- category is a `SSet.Quasicategory`.
-  instance pub quasicategory {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ → SSet.Quasicategory (nerve 𝒞)
-  quasicategory ⦃𝒞⦄ = SSet.StrictSegal.quasicategory' (nerve 𝒞)
-
-pub from Nerve use quasicategory as Nerve-quasicategory

@@ -18,22 +18,3 @@ count:  lock inc dword ptr ds:[COUNTER]
         test rax, rax
         jz child
         xor esi, esi                            # wait while DONE is zero, with no time limit
-        xor edx, edx
-        xor r10d, r10d
-join:   cmp dword ptr [rdi], 0
-        jne exit
-        mov eax, 202                            # futex
-        syscall
-        jmp join
-exit:   mov edi, ds:[COUNTER]
-        mov eax, 231                            # exit_group
-        syscall
-child:  mov dword ptr [rdi], 1
-        mov esi, 1                              # wake one waiter
-        mov edx, 1
-        mov eax, 202                            # futex
-        syscall
-        xor edi, edi
-        mov eax, 60                             # exit this thread
-        syscall
-end:

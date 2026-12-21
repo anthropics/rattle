@@ -25,29 +25,3 @@ mod Nat where
   pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime
 
   pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Basic.Nat.Prime use dvd_of_dvd-pow
-
-pub mod Int where
-  pub not-Prime_of_Int-mul :
-      {a b : ℤ} {c : ℕ} (ha : nat_abs a ≢ 1) (hb : nat_abs b ≢ 1) (hc : a * b ≡ ↑ℤ c)
-      → ¬ Nat.Prime c
-  not-Prime_of_Int-mul ha hb hc = Nat.not-Prime_of_mul-eq (nat_abs-mul-nat_abs-eq hc) ha hb
-
-  pub succ-dvd-or-succ-dvd_of_succ-sum-dvd-mul :
-      {p : ℕ} (p_prime : Nat.Prime p) {m n : ℤ} {k l : ℕ} (hpm : ↑ℤ (p ^ k) ∣ m)
-      (hpn : ↑ℤ (p ^ l) ∣ n) (hpmn : ↑ℤ (p ^ (k + l + 1)) ∣ m * n)
-      → ↑ℤ (p ^ (k + 1)) ∣ m ∨₁ ↑ℤ (p ^ (l + 1)) ∣ n
-  succ-dvd-or-succ-dvd_of_succ-sum-dvd-mul p_prime hpm hpn hpmn =
-      Or.imp (λ h. dvd-nat_abs.0 (nat_cast-dvd-nat_cast.1 h))
-        (λ h. dvd-nat_abs.0 (nat_cast-dvd-nat_cast.1 h))
-        (Nat.succ-dvd-or-succ-dvd_of_succ-sum-dvd-mul p_prime
-          (nat_cast-dvd-nat_cast.0 (dvd-nat_abs.1 hpm))
-          (nat_cast-dvd-nat_cast.0 (dvd-nat_abs.1 hpn))
-          (rw (← nat_abs-mul) (nat_cast-dvd-nat_cast.0 (dvd-nat_abs.1 hpmn))))
-
-  pub mod Prime where
-    pub dvd-nat_abs_of_coe-dvd-sq :
-        {p : ℕ} (hp : Nat.Prime p) (k : ℤ) (h : ↑ℤ p ∣ k ^ₙ 2) → p ∣ nat_abs k
-    dvd-nat_abs_of_coe-dvd-sq hp k h =
-        Nat.Prime.dvd_of_dvd-pow {n = 2} hp
-          (rw (sq, ← nat_abs-mul) (nat_cast-dvd.0 (rw (sq k) at h)))

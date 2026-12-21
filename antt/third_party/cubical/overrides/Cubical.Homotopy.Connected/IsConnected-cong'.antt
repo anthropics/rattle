@@ -18,22 +18,3 @@ abbrev pub IsConnected-cong' {ℓ ℓ'} :
         (sym {ℓ'} {A = B} {x = f' x} {y = y} p)
         (cong {ℓ, ℓ'} {A = A} {B = λ x''. B} {x = x} {y = x} f' q)
         p)
-IsConnected-cong' {A = A} {B = B} {x = x} {y = y} n f' conf p =
-    transport {ℓ ⊔ ℓ'}
-      {A = IsConnectedFun {ℓ, ℓ'} n {A = ◌≡◌ {ℓ} {A = A} x x}
-        {B = ◌≡◌ {ℓ'} {A = B} (rev {A = B} (λ k. rev {A = B} (λ k'. p k') k) 0) (p 0)}
-        (λ q.
-          double_comp_path_filler {ℓ'} {A = B} {x = y} {y = f' x} {z = f' x} {w = y}
-            (λ i. rev {A = B} (λ k'. p k') i) (λ i. f' (q i)) p 0)}
-      {B = IsConnectedFun {ℓ, ℓ'} n {A = ◌≡◌ {ℓ} {A = A} x x}
-        {B = ◌≡◌ {ℓ'} {A = B} (rev {A = B} (λ k. rev {A = B} (λ k'. p k') k) 1) (p 1)}
-        (λ q.
-          double_comp_path_filler {ℓ'} {A = B} {x = y} {y = f' x} {z = f' x} {w = y}
-            (λ i. rev {A = B} (λ k'. p k') i) (λ i. f' (q i)) p 1)}
-      (λ i.
-        IsConnectedFun {ℓ, ℓ'} n {A = ◌≡◌ {ℓ} {A = A} x x}
-          {B = ◌≡◌ {ℓ'} {A = B} (rev {A = B} (λ k. rev {A = B} (λ k'. p k') k) i) (p i)}
-          (λ q.
-            double_comp_path_filler {ℓ'} {A = B} {x = y} {y = f' x} {z = f' x} {w = y}
-              (λ i'. rev {A = B} (λ k'. p k') i') (λ i'. f' (q i')) p i))
-      (IsConnected-cong {ℓ, ℓ'} n {A = A} {B = B} f' conf x x)

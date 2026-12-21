@@ -24,29 +24,3 @@ impl<T: Key> Held<T> for Set<T> {}
 impl<S: Items + Other> Held<Point> for S {}
 
 struct Copied<T>(*const T);
-
-impl<T> Copy for Copied<T> {}
-
-impl<T: Clone> Clone for Copied<T> {
-    fn clone(&self) -> Self {
-        Copied(self.0)
-    }
-}
-
-trait Cloned {}
-
-// Code with the bound `T: Copy` takes the first.
-impl<T: Clone> Cloned for T {}
-impl Cloned for Copied<Point> {}
-
-trait Dropped {}
-
-impl<T: Drop> Dropped for T {}
-impl Dropped for Point {}
-
-trait Called {}
-
-impl<F: Fn(u8) -> u8> Called for F {}
-impl<T> Called for callable::Callable<T> {}
-
-fn main() {}

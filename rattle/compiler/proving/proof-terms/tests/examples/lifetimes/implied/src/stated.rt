@@ -22,26 +22,3 @@ pub trait Get<'x, 'y> {
 }
 
 pub struct One<T, U>(T, U, u8);
-
-pub struct Two<'a, T, U, V>(T, U, V, &'a u8);
-
-impl<'x, T: Family> Get<'x, 'x> for One<T, T::Of<'x>> {
-    fn get<'r>(&'r self, x: &'x u8, y: &'x u8) -> &'r u8 {
-        &self.2
-    }
-}
-
-impl<'a, 'x, 'y, T: Family> Get<'x, 'y> for Two<'a, T, T::Of<'x>, T::Of<'y>> {
-    fn get<'r>(&'r self, x: &'x u8, y: &'y u8) -> &'r u8 {
-        self.3
-    }
-}
-
-pub trait Cut<'a, 'b> {
-    fn cut(it: &'b u8) -> &'a u8
-    where
-        'b: 'a,
-    {
-        it
-    }
-}

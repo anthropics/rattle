@@ -25,29 +25,3 @@ rattle_library(
     ],
 )
 
-LIBRARY = [
-    "core",
-    "os",
-    "access",
-    "heap",
-    "global",
-    "alloc",
-    "std",
-]
-
-program_test(
-    name = "cases_test",
-    size = "small",
-    args = [crate + "=" + runfile("library/%s/src" % crate) for crate in LIBRARY] + [
-        "cases=" + runfile("compiler/typeck/tests/cases"),
-    ],
-    data = glob(["cases/*.rt"]) + ["//library/%s:%s_files" % (crate, crate) for crate in LIBRARY],
-    program = "//compiler/typeck/tests/run:run_cases",
-)
-
-theorem_test(
-    name = "typeck_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":typeck_tests",
-)

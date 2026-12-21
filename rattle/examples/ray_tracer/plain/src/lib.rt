@@ -22,27 +22,3 @@ mod vector;
 use optics::{Color, Scene};
 
 ghost { from Rattle.optics.specs.May use ◌∈◌ };
-ghost { from Rattle.optics.specs.Picture use picture, ◌÷◌ };
-ghost { from Rattle.plain.specs.Lines use lines };
-
-/// The slack that this renderer takes. A scene is 2 wide.
-const EPSILON: f64 = 1e-9;
-
-#[derive(Clone, Copy)]
-struct Tracer<'a> {
-    scene: &'a Scene,
-}
-
-/// For every scene this ends, doesn't panic, and gives a picture that the spec allows.
-pub fn render<level l>(scene: &Scene) -> Vec<Color>
-where
-    l >= 1,
-    logic l
-    ensures { result ∈ picture (1 ÷ 1_000_000_000) lines scene.now }
-{
-    let mut pixels = Vec::new();
-    for at in 0..scene.width as u32 * scene.height as u32 {
-        pixels.push(Tracer { scene }.pixel(at));
-    }
-    pixels
-}

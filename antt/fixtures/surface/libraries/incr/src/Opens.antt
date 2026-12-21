@@ -11,15 +11,3 @@ mod _ (o : Outer) where
 
   abbrev span : ℕ
   span = low + hi
-
-abbrev sample : Outer
-sample = record {
-  mid = record {
-    left = record { lo = zero; hi = one };
-    right = record { lo = one; hi = one };
-  };
-  tag = zero;
-}
-
-abbrev span-sample : Path ℕ (span sample) one
-span-sample = λ i. one

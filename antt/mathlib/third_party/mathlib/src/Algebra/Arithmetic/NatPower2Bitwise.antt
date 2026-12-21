@@ -30,35 +30,3 @@ from mathlib.Solve.Omega use nat_arith
 pub and-sub-one-test_bit-log2 :
     {n : ℕ} (h : n ≢ 0) (hpow2 : ¬ IsPowerOfTwo n) → test_bit (n &&& n - 1) (log2 n) ≡ true
 and-sub-one-test_bit-log2 {n} h hpow2 =
-    let b : 2 ^ log2 n ≤ n × n < 2 ^ (log2 n + 1) = (log2-eq_iff h).0 refl in
-    let b0 = b.0 in
-    let b1 = b.1 in
-    let nk : n ≢ 2 ^ log2 n = λ e. hpow2 (IsPowerOfTwo-fold (∣ (log2 n, e) ∣₁)) in
-    let ne : n - 1 ≢ 0 = λ e. hpow2 (IsPowerOfTwo-fold (∣ (0, grind (e, h, nat_arith)) ∣₁)) in
-    let l : log2 (n - 1) ≡ log2 n =
-      (log2-eq_iff ne).1 (grind (b0, nk, b1, nat_arith), grind (b1, b0, nat_arith)) in
-    rw (test_bit-and, test_bit-log2 h, ← l, test_bit-log2 ne)
-
-pub and-sub-one-eq-zero_iff_IsPowerOfTwo : {n : ℕ} (h : n ≢ 0) → n &&& n - 1 ≡ 0 ↔ IsPowerOfTwo n
-and-sub-one-eq-zero_iff_IsPowerOfTwo {n} h =
-    (λ hb. Classical.by_contradiction λ hp.
-        let t : test_bit (n &&& n - 1) (log2 n) ≡ true = and-sub-one-test_bit-log2 h hp in
-        subst (λ b. elim b as (λ _. Type 0) [ false ↦ Unit | true ↦ ⊥ ])
-          (simp (hb, zero-test_bit) at t) tt,
-      λ hp. obtain (IsPowerOfTwo-unfold hp) λ k e. rw (e, and-two-pow-sub-one-eq-mod, mod_self))
-
-pub ne-zero-and-sub-one-eq-zero_iff_IsPowerOfTwo :
-    {n : ℕ} → n ≢ 0 × n &&& n - 1 ≡ 0 ↔ IsPowerOfTwo n
-ne-zero-and-sub-one-eq-zero_iff_IsPowerOfTwo {n} =
-    (λ p. (and-sub-one-eq-zero_iff_IsPowerOfTwo p.0).0 p.1,
-      λ hp.
-        let ne : n ≢ 0 = λ e. not-IsPowerOfTwo-zero (subst IsPowerOfTwo e hp) in
-        (ne, (and-sub-one-eq-zero_iff_IsPowerOfTwo ne).1 hp))
-
-pub mod IsPowerOfTwo where
-  instance abbrev pub decidable : {n : ℕ} → Decidable (IsPowerOfTwoᵖ n)
-  decidable {n} =
-      decidable_of_iff (n ≢ᵖ 0 ∧ᵖ n &&& n - 1 ≡ᵖ 0)
-        (iff_by (eqv (ne-zero-and-sub-one-eq-zero_iff_IsPowerOfTwo {n = n})))
-
-pub from IsPowerOfTwo use decidable as IsPowerOfTwo-decidable

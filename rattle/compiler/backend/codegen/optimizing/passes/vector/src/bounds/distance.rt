@@ -33,37 +33,3 @@ fn is_difference(f: &Func, t: &Turn, a: Operand, x: Operand, y: Operand) -> bool
         lhs,
         rhs,
         ..
-    } = t.row(f, row)
-    else {
-        return false;
-    };
-    same(lhs, x) && same(rhs, y)
-}
-
-fn are_differences(f: &Func, t: &Turn, yes: Operand, no: Operand, x: Operand, y: Operand) -> bool
-    requires { InTable f.now t.now }
-    ensures { T result → Differs f.now t.now yes x y × Differs f.now t.now no y x }
-{
-    is_difference(f, t, yes, x, y) && is_difference(f, t, no, y, x)
-}
-
-/// The two numbers whose distance the select gives, if both fit the test and 32 bits. The
-/// caller checks that.
-pub fn between(f: &Func, t: &Turn, test: Test, yes: Operand, no: Operand) -> Option<Two>
-    requires { InTable f.now t.now }
-    ensures { Between f.now t.now test yes no result }
-{
-    let Test::Int { cond, lhs, rhs, .. } = test else {
-        return None;
-    };
-    let found = match cond {
-        Cond::Ult | Cond::Ule => are_differences(f, t, yes, no, rhs, lhs),
-        Cond::Ugt | Cond::Uge => are_differences(f, t, yes, no, lhs, rhs),
-        Cond::Eq | Cond::Ne | Cond::Slt | Cond::Sle | Cond::Sgt | Cond::Sge => false,
-    };
-    if found {
-        Some(Two { x: lhs, y: rhs })
-    } else {
-        None
-    }
-}

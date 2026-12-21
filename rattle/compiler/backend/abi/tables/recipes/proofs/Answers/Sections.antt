@@ -30,35 +30,3 @@ sections-impl-Sections-push_body-invariant_of-self known = record {
       let both = units_in_both known.fields_of-self.body known.args.more.now in
       rw known.push_all.ensures.value (head, body_with known.args.more.now body known.requires,
         λ short.
-          let old = next (omega only (short, both)) in
-          let more = known.unit_count.ensures.value (omega only (short, both)) in grind_qf);
-}
-
-pub sections-impl-Sections-push_head-invariant_of-self :
-    goal.sections-impl-Sections-push_head-invariant_of-self-goal
-sections-impl-Sections-push_head-invariant_of-self known = record {
-  invariant =
-      let (head, body, next) = known.invariant_of-self.invariant in
-      (rw known.push_all.ensures.value
-          (both_loose known.fields_of-self.head known.args.more.now head known.requires),
-        body, next);
-}
-
-pub sections-impl-Sections-push_mark-invariant_of-self :
-    goal.sections-impl-Sections-push_mark-invariant_of-self-goal
-sections-impl-Sections-push_mark-invariant_of-self known = record {
-  invariant =
-      let (head, body, next) = known.invariant_of-self.invariant in
-      let both = units_in_both known.fields_of-self.body [ Datum.Mark known.fields_of-self.next ] in
-      rw known.push.ensures.value (head, body_with_mark _ body next,
-        λ short. omega only (both, next (omega only (short, both))));
-}
-
-pub sections-plan_one-make-requires-clause-ordered :
-    goal.sections-plan_one-make-requires-clause-ordered-goal
-sections-plan_one-make-requires-clause-ordered known =
-    rw known.nodes.ensures.value (known.requires.nodes,
-      one_more_among
-        (value_among known.requires known.args.ty _
-          (rw known.in_ok-value.is at known.ty-value.ensures.value))
-        none_among)

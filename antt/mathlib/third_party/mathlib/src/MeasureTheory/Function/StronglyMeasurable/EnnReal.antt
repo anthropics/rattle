@@ -21,25 +21,3 @@ from mathlib.MeasureTheory.Integral.Lebesgue.Basic use lintegral_congr_ae, ∫�
 use mathlib.MeasureTheory.Measure.MeasureSpaceDef.AeMeasurable
 from mathlib.Prelude.Measure use
     AeMeasurable, EnnReal-measurable_space, Measurable, MeasurableSpace, Measure
-from mathlib.Topology.Order.Real use EnnReal-topological_space
-from std.Logic use ◌≢◌
-
-pub mod EnnReal where
-  pub FinStronglyMeasurable-of_Measurable {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} {f : α → ℝ≥0∞}
-      (hf : ∫⁻∂ μ f ≢ ∞) (hf_meas : Measurable f)
-      → FinStronglyMeasurable f μ
-  FinStronglyMeasurable-of_Measurable {f} hf hf_meas = FinStronglyMeasurable.fold (
-      ∣ (SimpleFunc.eapprox f, (measure-support-eapprox-lt-top hf_meas hf,
-        SimpleFunc.Tendsto-eapprox hf_meas)) ∣₁)
-
-  pub AeFinStronglyMeasurable-of_AeMeasurable {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} {f : α → ℝ≥0∞}
-      (hf : ∫⁻∂ μ f ≢ ∞) (hf_meas : AeMeasurable f μ)
-      → AeFinStronglyMeasurable f μ
-  AeFinStronglyMeasurable-of_AeMeasurable {f} hf hf_meas = AeFinStronglyMeasurable.fold (
-      ∣ (AeMeasurable.mk f hf_meas,
-        (FinStronglyMeasurable-of_Measurable
-          (rw (lintegral_congr_ae (AeMeasurable.ae-eq-mk hf_meas)) at hf)
-          (AeMeasurable.Measurable-mk hf_meas),
-        AeMeasurable.ae-eq-mk hf_meas)) ∣₁)

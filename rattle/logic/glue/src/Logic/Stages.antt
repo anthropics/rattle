@@ -9,13 +9,3 @@ from native.Bool use ltb
 from std.Bool use true
 from std.Path use refl, ◌≡◌
 
-pub stage_at : (n : ℕ) → Stage n
-stage_at n = record { number = n; is = refl }
-
-pub it_computes : true ≡ true
-it_computes = refl
-
-pub stage_below : {low high : ℕ} (used : Stage low) (user : Stage high)
-    → ltb low high ≡ true
-    → IsUsedBy used.number user.number
-stage_below used user test = grind only (used.is, user.is, test)

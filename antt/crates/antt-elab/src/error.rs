@@ -33,37 +33,3 @@ impl SyntaxErrorKind {
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct SyntaxError {
-    pub kind: SyntaxErrorKind,
-    pub span: Span,
-    pub message: crate::message::Message,
-}
-
-impl SyntaxError {
-    pub fn parse(span: Span, message: impl Into<crate::message::Message>) -> SyntaxError {
-        SyntaxError {
-            kind: SyntaxErrorKind::Parse,
-            span,
-            message: message.into(),
-        }
-    }
-
-    /// The refusal of text nested deeper than a `stack_bytes` stack can read, at `span`. (Out of line: its callers recurse as deep as the text nests.)
-    #[cold]
-    #[inline(never)]
-    pub fn too_deep(span: Span, stack_bytes: usize) -> SyntaxError {
-        let finding = crate::matter::resource_limit::Finding::TextNestsTooDeepToRead {
-            stack_mib: (stack_bytes >> 20) as u64,
-        };
-        SyntaxError {
-            kind: SyntaxErrorKind::ResourceLimit,
-            span,
-            message: crate::message::Message::of(finding),
-        }
-    }
-
-    /// `line:col: Kind: message`, positions 1-based.
-    pub fn render(&self, src: &str) -> String {
-        let (l, c) = LineMap::new(src).line_col(src, self.span.start);
-        format!("{l}:{c}: {}: {}", self.kind.name(), self.message)
-    }
-}

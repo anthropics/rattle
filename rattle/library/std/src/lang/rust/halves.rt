@@ -8,13 +8,3 @@
 use crate::collections::VecDeque;
 
 impl<T> VecDeque<T> {
-    #[partial]
-    #[never_panics]
-    pub fn contains(&self, value: &T) -> bool
-    where
-        T: PartialEq,
-    {
-        let (front, back) = self.as_slices();
-        front.contains(value) || back.contains(value)
-    }
-}

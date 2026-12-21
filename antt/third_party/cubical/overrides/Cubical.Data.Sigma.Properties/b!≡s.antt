@@ -26,31 +26,3 @@ abbrev pub b!≡s {ℓ ℓ₁ ℓ₂} :
         {y = equiv_fun {ℓ, ℓ₁} {A = A} {B = A'} e r}
         (cong {ℓ, ℓ₁} {A = A} {B = λ v. A'} {x = (equiv_ctr {ℓ, ℓ₁} A {B = A'} e x.0).0} {y = r}
           (equiv_fun {ℓ, ℓ₁} {A = A} {B = A'} e)
-          (fst₁ {ℓ, ℓ₁, ℓ₂} {A = A} {A' = A'} {B = B} e x r s p))
-        (ctr_b {ℓ, ℓ₁, ℓ₂} A {A' = A'} {B = B} e x)
-        s
-b!≡s {A = A} {A' = A'} {B = B} e x r s p i =
-    com 1 0
-      (k. B (
-        (PathP-Σ {ℓ, ℓ₁} {A = λ x'. A}
-            {B = λ i' x'. ◌≡◌ {ℓ₁} {A = A'} (equiv_fun {ℓ, ℓ₁} {A = A} {B = A'} e x') x.0}
-            {x = equiv_ctr {ℓ, ℓ₁} A {B = A'} e x.0}
-            {y = (
-              r,
-              (PathP-Σ {ℓ₁, ℓ₂} {A = λ x'. A'} {B = λ i'. B}
-                  {x = intro {ℓ, ℓ₁, ℓ₂} {A = A} {A' = A'} {B = B} e (r, s)} {y = x} p).0,
-            )}
-            (equiv_ctr_path {ℓ, ℓ₁} {A = A} {B = A'} e x.0 (
-              r,
-              (PathP-Σ {ℓ₁, ℓ₂} {A = λ x'. A'} {B = λ i'. B}
-                  {x = intro {ℓ, ℓ₁, ℓ₂} {A = A} {A' = A'} {B = B} e (r, s)} {y = x} p).0,
-            ))).1
-          i k))
-      x.1
-      [
-        | i = 0 ↦ k. ctr_p {ℓ, ℓ₁, ℓ₂} A {A' = A'} {B = B} e x k
-        | i = 1 ↦ k.
-            (PathP-Σ {ℓ₁, ℓ₂} {A = λ x'. A'} {B = λ i'. B}
-                {x = intro {ℓ, ℓ₁, ℓ₂} {A = A} {A' = A'} {B = B} e (r, s)} {y = x} p).1
-              k
-      ]

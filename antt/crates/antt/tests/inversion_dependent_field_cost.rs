@@ -23,28 +23,3 @@ fn inversion_through_a_dependent_field_does_not_close_over_transport_residue() {
             .canonicalize()
             .expect("the fixture beside crates/");
         let src = std::fs::read_to_string(&path).expect("readable");
-        let opts = antt_elab::session::CheckOptions::on(stack);
-        let checked = antt_elab::session::check_path(&path, &src, opts);
-        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-        let inv = checked
-            .decls
-            .iter()
-            .find(|d| d.name == "inv")
-            .unwrap_or_else(|| panic!("no declaration inv: {:?}", checked.decls));
-        assert_eq!(inv.status, antt_elab::session::Status::Admitted, "{inv:?}");
-        // measured when set: 93,656 elaboration / 20,004 kernel steps (124,816 / 34,188 without the pass); the kernel's bound also holds
-        // the clause check's own tasks
-        assert!(
-            inv.steps.elaboration <= 112_000,
-            "`inv` took {} elaboration steps (bound 112,000; 93,656 when set): the re-bound entries' \
-         types probably carry matches §7's transport residue again",
-            inv.steps.elaboration
-        );
-        assert!(
-            inv.steps.kernel <= 46_000,
-            "`inv`'s kernel check, with the clause check's own task, took {} steps (bound 46,000; 38,165 when set): the body's implicit \
-         arguments probably carry matches §7's transport residue again",
-            inv.steps.kernel
-        );
-    });
-}

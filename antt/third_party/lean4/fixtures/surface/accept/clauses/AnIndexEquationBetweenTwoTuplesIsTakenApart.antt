@@ -18,23 +18,3 @@ data Lex {α β : Type 0} (ra : α → α → Type 0) (rb : β → β → Type 0
 data SLex {α : Type 0} {β : α → Type 0} (r : α → α → Type 0) (s : (a : α) → β a → β a → Type 0) : ((a : α) × β a) → ((a : α) × β a) → Type 0 where
   sleft : {a₁ : α} (b₁ : β a₁) {a₂ : α} (b₂ : β a₂) → r a₁ a₂ → SLex r s (a₁ , b₁) (a₂ , b₂)
   sright : (a : α) {b₁ b₂ : β a} → s a b₁ b₂ → SLex r s (a , b₁) (a , b₂)
-
-data RevLex {α β : Type 0} (r : α → α → Type 0) (s : β → β → Type 0) : α × β → α × β → Type 0 where
-  rleft : {a₁ a₂ : α} (b : β) → r a₁ a₂ → RevLex r s (a₁ , b) (a₂ , b)
-  rright : (a₁ : α) {b₁ : β} (a₂ : α) {b₂ : β} → s b₁ b₂ → RevLex r s (a₁ , b₁) (a₂ , b₂)
-
-abbrev target : {α β : Type 0} {ra : α → α → Type 0} {rb : β → β → Type 0} {xa : α} {xb : β} (p : α × β) → Lex ra rb p (xa , xb) → ra p.0 xa ⊎ rb p.1 xb
-target p (left b₁ b₂ h) = inl h
-target p (right a h) = inr h
-
-abbrev both : {α β : Type 0} {ra : α → α → Type 0} {rb : β → β → Type 0} {ya xa : α} {yb xb : β} → Lex ra rb (ya , yb) (xa , xb) → ra ya xa ⊎ rb yb xb
-both (left b₁ b₂ h) = inl h
-both (right a h) = inr h
-
-abbrev dependent : {α : Type 0} {β : α → Type 0} {r : α → α → Type 0} {s : (a : α) → β a → β a → Type 0} {ya xa : α} {yb : β ya} {xb : β xa} → SLex r s (ya , yb) (xa , xb) → α
-dependent {ya = ya} (sleft b₁ b₂ h) = ya
-dependent (sright a h) = a
-
-abbrev reverse : {α β : Type 0} {r : α → α → Type 0} {s : β → β → Type 0} {ya xa : α} {yb xb : β} → RevLex r s (ya , yb) (xa , xb) → r ya xa ⊎ s yb xb
-reverse (rleft b h) = inl h
-reverse (rright a₁ a₂ h) = inr h

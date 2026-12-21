@@ -32,36 +32,3 @@ def setOnlyFlag (flag : Flag) (b : Bool) : Sem Unit := setFlags (Flags.only flag
 def forgetUpperHalf (g : Gpr) : Sem Unit := do setGpr g ((← gpr g).splice 32 (← anyBits 32))
 
 def usuallyKeepUpperHalves (d : Choice) : Sem Unit := do
-  whenShown d (Sem.forM forgetUpperHalf [.rax, .rcx, .rdx, .rbx, .rsp, .rbp, .rsi, .rdi])
-
-def setSystemFlags (f : SystemFlags → SystemFlags) : Sem Unit :=
-  modifyRegs fun r => { r with systemFlags := f r.systemFlags }
-
-def setRflags (v : Bits 64) : Sem Unit :=
-  modifyRegs fun r => { r with flags := .ofBits v, systemFlags := .ofBits v }
-
-def setUintr (f : Uintr → Uintr) : Sem Unit := modifyRegs fun r => { r with uintr := f r.uintr }
-
-def writeApic (f : Apic → Apic) : Sem Unit := ask (.writeApic f)
-
-def writeEoi : Sem Unit := do
-  let a ← ask .readApic
-  writeApic Apic.eoi
-  let level := a.isr.highest.filter fun vector => a.tmr.bit vector.toNat
-  when (!a.suppressEoiBroadcast) (Sem.forM (fun vector => askPlatform (.eoi vector)) level.toList)
-
-def setMonitored (line : Loc) : Sem Unit := modifyRegs fun r => { r with monitored := line }
-
-/-- Write the task priority. The write races with an offered interrupt that it newly masks. -/
-def setTpr (v : Bits 8) : Sem Unit := do
-  let old := (← regs).cr8
-  modifyRegs fun r => { r with cr8 := priorityClass v }
-  writeApic fun a =>
-    let offered := a.deliverable.map priorityClass
-    let raced := (a.raced || offered.any (Bits.ult old)) &&
-      offered.all fun x => Bits.ule x (priorityClass v)
-    { a with
-      subPriority := v.slice 0 4, priorityRaced := raced, priorityReset := false
-      priorityMoved := false }
-
-end X86.Sem

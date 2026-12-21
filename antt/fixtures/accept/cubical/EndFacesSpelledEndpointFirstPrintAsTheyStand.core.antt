@@ -8,13 +8,3 @@
 -- crates/antt-export/tests/reads_back.rs walks this file). The last definition holds that the two
 -- spellings are one type.
 both : (A : Type 0) (a b : A) → Type 0
-both = λ A a b. Ext (i. A) [0 = i ↦ a | 1 = i ↦ b]
-
-second : (A : Type 0) (a b : A) → Type 0
-second = λ A a b. Ext (i. A) [i = 0 ↦ a | 1 = i ↦ b]
-
-overALine : (A : 𝕀 → Type 0) (a : A 0) (b : A 1) → Type 0
-overALine = λ A a b. Ext (i. A i) [0 = i ↦ a | 1 = i ↦ b]
-
-oneType : (A : Type 0) (a b : A) → both A a b → Path A a b
-oneType = λ A a b p. p

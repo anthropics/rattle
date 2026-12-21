@@ -16,21 +16,3 @@ fn has_a_key_twice(text: &str) -> bool {
 fn the_searched_names_collide() {
     assert!(has_a_key_twice(
         "struct SomknaawpF17BGl; trait Tr {} impl Tr for SomknaawpF17BGl {}
-        struct C; impl core::clone::Clone for C {}"
-    ));
-    assert!(has_a_key_twice(
-        "struct Sghigfaikmpkppnhg; impl core::marker::Send for Sghigfaikmpkppnhg {}
-        struct Sbbpdda3BTWQqse; trait Other {} impl Other for Sbbpdda3BTWQqse {}"
-    ));
-    assert!(has_a_key_twice(
-        "struct ApbdbdatjlIs5iY; impl core::ops::Drop for ApbdbdatjlIs5iY {}
-        trait Tkjgjoakdijkcgale {} impl<T: Copy> Tkjgjoakdijkcgale for Box<T> {}"
-    ));
-}
-
-#[test]
-fn other_names_do_not() {
-    assert!(!has_a_key_twice(
-        "struct A; trait Tr {} impl Tr for A {} struct C; impl core::clone::Clone for C {}"
-    ));
-}

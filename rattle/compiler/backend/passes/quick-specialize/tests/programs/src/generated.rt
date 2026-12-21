@@ -21,25 +21,3 @@ pub fn generated() -> Vec<Program> {
     }
     programs
 }
-
-fn program_of(seed: u64) -> Program {
-    let (program, name) = (generate(seed), Name::new("item"));
-    let (mut functions, mut declarations, mut hints) = (Vec::new(), Vec::new(), Vec::new());
-    for (id, function) in &program.functions {
-        functions.push(Named::new(*id, name.clone(), function.clone()));
-        hints.push((*id, hint_for(*id, seed)));
-    }
-    for (id, declaration) in &program.declarations {
-        declarations.push(Named::new(*id, name.clone(), declaration.clone()));
-    }
-    Program {
-        name: format!("generated-{}", seed),
-        units: vec![Unit::new(functions, declarations)],
-        hints,
-        main: Fixed::Main.id(),
-    }
-}
-
-fn hint_for(id: ItemId, seed: u64) -> Hint {
-    [Hint::Inline, Hint::Never, Hint::Unmarked][((seed / 7 + id.to_bits()) % 3) as usize]
-}

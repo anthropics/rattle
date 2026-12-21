@@ -22,27 +22,3 @@ unfolding float_of nearest
 tie = refl
 
 unfinished : float_of binary32 [ 49, 101 ] ≡ none
-unfolding float_of
-unfinished = refl
-
-pub a_tenth-returns : needs.a_tenth-returns-goal
-a_tenth-returns it =
-    let is = (it.parse.ensures.value _).1 tenth in
-    elim it.match-parse.branch [
-      | inl way ↦ cc only (is, way.in-Ok.is, way.value-is)
-      | inr way ↦ absurd (cc only (is, way.in-Err.is))
-    ]
-
-pub a_tie-returns : needs.a_tie-returns-goal
-a_tie-returns it =
-    let is = (it.parse.ensures.value _).1 tie in
-    elim it.match-parse.branch [
-      | inl way ↦ cc only (is, way.in-Ok.is, way.value-is)
-      | inr way ↦ absurd (cc only (is, way.in-Err.is))
-    ]
-
-pub lacks_exponent-returns : needs.lacks_exponent-returns-goal
-lacks_exponent-returns it = elim it.match-parse.branch [
-  | inl way ↦ absurd (cc only ((it.parse.ensures.value way.in-Ok.field-0).0 way.in-Ok.is, unfinished))
-  | inr way ↦ way.value-is
-]

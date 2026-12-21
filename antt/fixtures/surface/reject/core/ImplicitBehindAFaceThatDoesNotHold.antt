@@ -9,14 +9,3 @@ data ℕ : Type 0 where
 k : (i : 𝕀) → [ i = 0 ] → {u : Unit {0}} → Unit {0} → ℕ
 k i x = zero
 
-abbrev ty : {T : Type 0} → T → Type 0
-ty {T} t = T
-
-abbrev under : (i : 𝕀) (W : ([ i = 0 ] → Type 0) → ℕ) → ℕ
-under i W = W (let f = k i in ty (f tt))
-
-abbrev typed : (i : 𝕀) (W : ([ i = 0 ] → Type 0) → ℕ) → ℕ
-typed i W = let f : [ i = 0 ] → Unit {0} → ℕ = k i in W (ty (f tt))
-
-abbrev general : (i : 𝕀) (W : ([ i = 0 ] → Type 0) → ℕ) → ℕ
-general i W = let f = k i in W (ty (f tt))

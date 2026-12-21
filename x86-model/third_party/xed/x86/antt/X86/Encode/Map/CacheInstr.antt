@@ -32,36 +32,3 @@ use X86.Init.{List, [], ◌++◌, ◌∷◌}
 use X86.Syntax.General.{CacheInstr, PrefetchHint}
 use X86.Syntax.General.CacheInstr.{
   cldemote, clflush, clflushopt, clwb, clzero, lfence, mcommit, mfence, pause, prefetch, serialize,
-  sfence,
-}
-use X86.Syntax.General.PrefetchHint.{it0, it1, nta, rst2, t0, t1, t2, w}
-
-unfoldable pub cacheForms : CacheInstr → List Form
-cacheForms sfence =
-    op 0x0FAE [ mandatory np, register, digit 7, has sse ] []
-    ++ op 0x0FAE [ mandatory np, register, digit 7, has mmxExt ] []
-cacheForms lfence = op 0x0FAE [ mandatory np, register, digit 5, has sse2 ] []
-cacheForms mfence = op 0x0FAE [ mandatory np, register, digit 6, has sse2 ] []
-cacheForms serialize = op 0x0F01 [ mandatory np, modrm 0xE8, has Feature.serialize ] []
-cacheForms mcommit = op 0x0F01 [ mandatory pF3, modrm 0xFA, has Feature.mcommit ] []
-cacheForms pause = op 0x90 [ mandatory pF3 ] []
-cacheForms (prefetch PrefetchHint.none target) = op 0x0F0D [ memory ] [ mem target ]
-cacheForms (prefetch t0 target) = op 0x0F18 [ memory, digit 1 ] [ mem target ]  -- PREFETCHT0
-cacheForms (prefetch t1 target) = op 0x0F18 [ memory, digit 2 ] [ mem target ]  -- PREFETCHT1
-cacheForms (prefetch t2 target) = op 0x0F18 [ memory, digit 3 ] [ mem target ]  -- PREFETCHT2
-cacheForms (prefetch nta target) = op 0x0F18 [ memory, digit 0 ] [ mem target ]  -- PREFETCHNTA
-cacheForms (prefetch w target) = op 0x0F0D [ memory, digit 1 ] [ mem target ]  -- PREFETCHW
-cacheForms (prefetch it0 target) = op 0x0F18 [ memory, digit 7 ] [ mem target ]  -- PREFETCHIT0
-cacheForms (prefetch it1 target) = op 0x0F18 [ memory, digit 6 ] [ mem target ]  -- PREFETCHIT1
-cacheForms (prefetch rst2 target) =  -- PREFETCHRST2
-    op 0x0F18 [ memory, digit 4, has movrs ] [ mem target ]
-cacheForms (cldemote target) =
-    op 0x0F1C [ mandatory np, memory, digit 0, has Feature.cldemote ] [ mem target ]
-cacheForms (clwb target) =
-    op 0x0FAE [ mandatory p66, memory, digit 6, has Feature.clwb ] [ mem target ]
-cacheForms (clflush target) =
-    op 0x0FAE [ mandatory np, memory, digit 7, has Feature.clflush ] [ mem target ]
-cacheForms (clflushopt target) =
-    op 0x0FAE [ mandatory p66, memory, digit 7, has Feature.clflushopt ] [ mem target ]
-cacheForms (clzero s asz) =
-    op 0x0F01 [ noRep, modrm 0xFC, has Feature.clzero ] [ dataSeg s, addressSize asz ]

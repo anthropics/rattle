@@ -22,26 +22,3 @@ from RattleStatements.Proofs.Calls {𝓁} use called
 from RattleStatements.Use {𝓁} use calls_function
 from RattleTyping.Givens {𝓁} use use_among
 from std.Option use none
-from std.Path use refl
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub replace_late-by_hand : goals.replace_late
-  replace_late-by_hand G B x uses met _ =
-      let drop = contracts.impl-Drop-for-Late-drop-contract in
-      accesses G B goals.replace_late-uses uses
-        (ids_of types.Late-head src.replace_late goals.replace_late-uses)
-        (contracts.Late-source S.declarations) contracts.impl-Drop-for-Late-members
-        (refl, (refl, (refl, (refl, tt)))) private.replace_late-contract none x 0
-        src.LATE types.LATE-stage 0 types.LATE-staged.is met (λ _ _ _ _. tt) (refl, tt)
-        (record {
-          callee = _;
-          is_callable =
-              called G drop (record {})
-                (callee_floor (at_exit B 0 types.LATE-stage 0) 0)
-                (use_among G B.callees goals.replace_late-uses uses (calls_function drop) refl) tt
-                (record { satisfied = by_fact types.LATE-uses-heap-ENDING }, tt);
-          is_found = refl;
-          is_for_the_type = refl;
-          has_default = ((refl, tt), refl);
-          always_returns = λ _. (λ _. tt, λ panics. panics.1.lower);
-        })

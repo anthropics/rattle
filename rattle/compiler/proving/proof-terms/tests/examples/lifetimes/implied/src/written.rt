@@ -33,37 +33,3 @@ impl<'a, T: 'a> Source for &'a [T] {
     where
         T: Size,
     {
-        item.size()
-    }
-}
-
-fn size_by<S: Source>(source: &S, item: &S::Item) -> u8
-where
-    S::Item: Size,
-{
-    source.size_of(item)
-}
-
-fn size_by_slice<T: Size>(all: &[T], item: &T) -> u8 {
-    size_by(&all, item)
-}
-
-fn erased<'a, T: Size + 'a>(it: &'a T) -> &'a dyn Size {
-    it
-}
-
-fn erased_again<'a, T: Size + 'a>(it: &'a T) -> &'a dyn Size {
-    erased(it)
-}
-
-fn shared_elsewhere<'a, T: Size + Sync + 'a>(it: &'a T) -> u8 {
-    elsewhere(move || it.size())
-}
-
-fn forever<T: Named + 'static>(it: &T) -> u8 {
-    *it.name()
-}
-
-fn forever_again<T: Named + 'static>(it: &T) -> u8 {
-    forever(it)
-}

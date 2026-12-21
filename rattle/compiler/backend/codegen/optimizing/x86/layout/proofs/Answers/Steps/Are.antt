@@ -15,20 +15,3 @@ from std.Path use refl, sym
 -- The loop invariants of `steps::are`.
 
 pub steps-are-loop-k-preserved : goal.steps-are-loop-k-preserved-goal
-steps-are-loop-k-preserved known = loops.ranged_at (known.loop-k.k + 1) (grind usual) (record {
-  starts = omega;
-  stays = grind_qf;
-  holds =
-      let same_2 = sym (
-        bridge.element_is known.args.sigs.now.ats (known.args.ats.first + known.loop-k.k)
-          known.element-sigs-ats.value (ids-types.Gpr 0) known.element-sigs-ats.is) in
-      let same_3 = sym (
-        bridge.element_is known.args.regs.now known.loop-k.k known.element-regs.value
-          (record { n = 0 }) known.element-regs.is) in
-      bridge.but known.len.result (
-        simp (known.len.ensures.value, known.len-2.ensures.value, same_2, same_3)
-          (grind (usual, common_steps), refl));
-})
-
-pub steps-are-returns : goal.steps-are-returns-goal
-steps-are-returns known = grind (usual, common_steps)

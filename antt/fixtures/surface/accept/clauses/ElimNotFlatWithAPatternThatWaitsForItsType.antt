@@ -15,19 +15,3 @@ data Bool : Type 0 where
 data U : Type 0 where
   nat bool : U
 
-abbrev El : U → Type 0
-El nat = ℕ
-El bool = Bool
-
-data Tag : U → Type 0 where
-  tn : Tag nat
-  tb : Tag bool
-
-data Box : Type 0 where
-  mk : {u : U} → El u → Tag u → Box
-
-abbrev f : Box → ℕ
-f w = elim w [ mk zero tn ↦ zero | mk (suc n) tn ↦ n | mk x tb ↦ zero ]
-
-abbrev «use» : ℕ × ℕ × ℕ
-«use» = (f (mk zero tn) , f (mk (suc (suc zero)) tn) , f (mk true tb))

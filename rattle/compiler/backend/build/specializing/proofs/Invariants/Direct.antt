@@ -31,35 +31,3 @@ direct-are_laid_out = record {
 }
 
 abbrev pub direct-define_run : goal.direct-define_run-given {0}
-direct-define_run = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index.
-      AreRight now.lender.old now.layouts
-      × LendsMore now.args.lender.old now.lender.old
-      × Adds now.args.out.old now.out.old
-          (HasEach (IsPlaced (SuitsLender now.lender.old)) (take it-index now.run.now));
-}
-
-abbrev pub direct-join : goal.direct-join-given {0}
-direct-join = record {
-  loop-it = λ now. loops.Yielded now.it-iterator-initial now.it-iterator λ it-yielded.
-      (now.code ≡ code_in it-yielded) × (now.declarations ≡ declarations_in it-yielded);
-}
-
-abbrev pub direct-runs_of : goal.direct-runs_of-given {0}
-direct-runs_of = record {
-  loop-rest = λ now. flat_map (λ run. run.now) now.runs ++ now.rest.now ≡ now.args.all.now;
-}
-
-abbrev pub direct-settle_all : goal.direct-settle_all-given {0}
-direct-settle_all = record {
-  loop-made = λ now.
-      loops.Yielded now.made-iterator-initial now.made-iterator
-        λ made-yielded. AreSettled made-yielded now.settled;
-}
-
-abbrev pub direct-versions_in : goal.direct-versions_in-given {0}
-direct-versions_in = record {
-  loop-it = λ now.
-      loops.Yielded now.it-iterator-initial now.it-iterator
-        λ it-yielded. now.versions ≡ map version_in it-yielded;
-}

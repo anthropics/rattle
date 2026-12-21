@@ -12,16 +12,3 @@ from Rattle.x64_backend.specs.Meaning use repr_from
 from Rattle.x64_refinement.specs.Internal.Frame use Plan
 from Rattle.x64_refinement.specs.Internal.Intrinsic.Vector use PickAll
 
-abbrev pub vector-making-pick_all : goal.vector-making-pick_all-given {0}
-vector-making-pick_all = record {
-  loop-index = λ now. record {
-    settles : Settles now.args.pass.old now.pass.old;
-    code :
-        (plan : Plan)
-        → let picks =
-            PickAll plan now.buffer.lanes.depth (repr_from now.lane) (operand_of now.sources.0)
-              (operand_of now.sources.1) in
-          PutsBefore plan now.args.pass.old now.pass.old (picks now.args.indices)
-            (picks now.index-iterator);
-  };
-}

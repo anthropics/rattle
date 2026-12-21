@@ -23,28 +23,3 @@ fn code(task: &str, level: u8, input: &[u8], output: &mut [u8]) -> usize {
 }
 
 #[unconfined]
-fn main() {
-    let mut arguments = env::args().skip(1);
-    let task = arguments.next().unwrap();
-    let level: u8 = arguments.next().unwrap().parse().unwrap();
-
-    // Only a fresh process, which has one file, leaves the output's pages for the call to touch.
-    let mut input = Vec::with_capacity(ROOM);
-    let mut output = Vec::zeroed(ROOM);
-    if env::args().nth(5).is_some() {
-        output.fill(1);
-    }
-
-    // `time-batch.js` puts files to warm up on first, and repeats the whole process.
-    while let (Some(_size), Some(path)) = (arguments.next(), arguments.next()) {
-        input.clear();
-        File::open(&path).unwrap().read_to_end(&mut input).unwrap();
-        let start = Instant::now();
-        let written = code(&task, level, &input, &mut output);
-        let time = start.elapsed();
-        io::stdout()
-            .write_all(output.get(..written).unwrap())
-            .unwrap();
-        eprintln!("{} {written}", time.as_nanos());
-    }
-}

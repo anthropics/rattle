@@ -32,36 +32,3 @@ mod _ (plan : Plan) (loop : ℕ) where
   abbrev pub AddBit : (total : Address) → Mask → Fragment
   AddBit total mask =
       (TestMask plan loop mask
-        ▹ Is (Mov Rcx (Mem (index_at loop)))
-        ▹ Is (Shift Shl Rax)
-        ▹ Is (Alu Or Rax (Mem total)))
-      ▹ StoreWord total Rax
-
-  abbrev pub AddLane : (total : Address) → BinaryOp → Scalar → (source : Operand) → Fragment
-  AddLane total operator kind source =
-      (Fetch plan loop source
-        ▹ Is (Mov Rax (Mem total))
-        ▹ Binary plan operator kind (in_lane plan source))
-      ▹ StoreWord total Rax
-
-  abbrev pub AddPair :
-      (depth : ℕ) (target : Local) → BinaryOp → (signed : Bool) (source : Operand) → Fragment
-  AddPair depth target operator signed source =
-      Fetch plan loop source
-      ▹ LongBinary plan depth operator signed (copy target) (in_lane plan source)
-      ▹ StoreLong plan target
-
--- ## The loops of `Eights.antt`, from the addresses of vectors
-
-abbrev pub StoreEach : (start : Address) (words : ℕ) → Fragment
-StoreEach start words = ForEach words λ index. Nothing ▹ StoreWord (plus start (8 * index)) Rax
-
-abbrev pub CompareEach :
-    (start : Address) → BinaryOp → (signed : Bool) (left right : Address) (words : ℕ) → Fragment
-CompareEach start operator signed left right words = ForEach words λ index.
-    CompareWords operator signed (plus left (8 * index)) (plus right (8 * index))
-    ▹ StoreWord (plus start (8 * index)) Rax
-
-abbrev pub AddWords : (start : Address) (words done : ℕ) → Fragment
-AddWords start words done =
-    ForEach done λ earlier. AddTopBits (plus start (8 * (words - 1 - earlier)))

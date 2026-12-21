@@ -17,22 +17,3 @@ walk-effects-impl-Walk-add_operands = record {
       loops.Counted now.field-iterator-initial now.field-iterator
         λ field-index. All (HasExpr now.self.now) now.operands.old;
   loop-arm = λ now.
-      loops.Counted now.arm-iterator-initial now.arm-iterator
-        λ arm-index. All (HasExpr now.self.now) now.operands.old;
-}
-
-abbrev pub walk-effects-impl-Walk-effect_of : walk-effects-impl-Walk-effect_of-given {0}
-walk-effects-impl-Walk-effect_of = record {
-  loop-waiting = λ now. All (HasExpr now.self.now) now.waiting;
-}
-
-abbrev pub walk-effects-impl-Walk-has_raw_pointer : walk-effects-impl-Walk-has_raw_pointer-given {0}
-walk-effects-impl-Walk-has_raw_pointer = record {
-  loop-self = λ now. HasExpr now.self.now now.current;
-}
-
-abbrev pub walk-effects-impl-Walk-writes_between_tests :
-    walk-effects-impl-Walk-writes_between_tests-given {0}
-walk-effects-impl-Walk-writes_between_tests = record {
-  loop-arm = λ now. loops.Counted now.arm-iterator-initial now.arm-iterator λ arm-index. Unit;
-}

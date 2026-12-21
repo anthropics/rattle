@@ -21,25 +21,3 @@ mod _ {A : Type 0} ⦃p : Pointed A⦄ (f : A → ℕ) (good : Good f) where
   behind_an_instance = search next
 
   twice : Good λ (x : A). suc (suc (f x))
-  twice = search next
-
--- The way to a middle term goes forward through a lemma over an instance.
-Near : ℕ → ℕ → Type 0
-Near a b = ℕ
-
-Far : ℕ → ℕ → Type 0
-Far a b = ℕ
-
-Reached : ℕ → Type 0
-Reached a = ℕ
-
-step : {a m : ℕ} → Far a m → Reached a
-unfolding Far Reached
-step n = n
-
-widen : ⦃p : Pointed ℕ⦄ {a m : ℕ} → Near a m → Far a m
-unfolding Near Far
-widen n = n
-
-forward : ⦃p : Pointed ℕ⦄ (a m : ℕ) → Near a m → Reached a
-forward a m near = search (step, widen)

@@ -22,26 +22,3 @@ main {A = A} P Pset f' kf t =
     elim' {ℓ', ℓ ⊔ ℓ'} {A = A}
       (λ x.
         IsContr {ℓ ⊔ ℓ'}
-          ((x' : P x) × ((a : A) → PathP {ℓ} (λ i. P (squash₁ x (∣◌∣₁ a) i)) x' (f' a))))
-      (λ x.
-        IsProp-IsContr {ℓ ⊔ ℓ'}
-          ((x' : P x) × ((a : A) → PathP {ℓ} (λ i. P (squash₁ x (∣◌∣₁ a) i)) x' (f' a))))
-      (λ a. (
-        (f' a, kf a),
-        λ (x, p).
-            Σ≡Prop {ℓ, ℓ ⊔ ℓ'} {A = P (∣◌∣₁ a)}
-              {B = λ a'. (x' : A) → PathP {ℓ} (λ i. P (squash₁ (∣◌∣₁ a) (∣◌∣₁ x') i)) a' (f' x')}
-              (λ x'.
-                IsProp-Π {ℓ', ℓ} {A = A}
-                  (λ x''. PathP {ℓ} (λ i. P (squash₁ (∣◌∣₁ a) (∣◌∣₁ x'') i)) x' (f' x''))
-                  (λ x''.
-                    IsOfHLevel-PathP' {ℓ} (λ i. P (squash₁ (∣◌∣₁ a) (∣◌∣₁ x'') i)) (suc zero)
-                      (Pset (squash₁ (∣◌∣₁ a) (∣◌∣₁ x'') 1)) x' (f' x'')))
-              {u = (f' a, kf a)} {v = (x, p)}
-              (sym {ℓ} {A = P (∣◌∣₁ a)} {x = x} {y = f' a} (
-                transport {ℓ}
-                  {A = PathP {ℓ} (λ i'. P (sq {ℓ, ℓ'} {A = A} P Pset f' kf t a 0 i')) x (f' a)}
-                  {B = PathP {ℓ} (λ i'. P (sq {ℓ, ℓ'} {A = A} P Pset f' kf t a 1 i')) x (f' a)}
-                  (λ j. PathP {ℓ} (λ i'. P (sq {ℓ, ℓ'} {A = A} P Pset f' kf t a j i')) x (f' a))
-                  (p a))),
-      ))

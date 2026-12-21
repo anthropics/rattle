@@ -30,35 +30,3 @@ item-hash_with-returns known =
         λ _ _ _ _ _ it. let said = it.lower in grind usual in
     grind usual
 
-pub item-impl-ItemPath-child-invariant_of-path :
-    goal.item-impl-ItemPath-child-invariant_of-path-goal
-item-impl-ItemPath-child-invariant_of-path known = grind (usual, common_steps)
-
-pub item-impl-ItemPath-new-invariant_of-result :
-    goal.item-impl-ItemPath-new-invariant_of-result-goal
-item-impl-ItemPath-new-invariant_of-result known =
-    let folds =
-      bridge.folded child_id known.fold-id.ensures.value
-        λ _ _ _ _ _ it. let said = it.lower in grind usual in
-    grind usual
-
-pub item-impl-crate-fmt-Debug-for-ItemId-fmt-returns :
-    goal.item-impl-crate-fmt-Debug-for-ItemId-fmt-returns-goal
-item-impl-crate-fmt-Debug-for-ItemId-fmt-returns known =
-    let f = known.args.__formatter in
-    shows_less _ (λ _. Unit {0}) f.old f.new known.last.result
-      ((then known.first.ensures.value known.last.ensures.value).adds refl) λ _ _. tt
-
-pub item-impl-fmt-Display-for-ItemPath-fmt-loop-i-init :
-    goal.item-impl-fmt-Display-for-ItemPath-fmt-loop-i-init-goal
-item-impl-fmt-Display-for-ItemPath-fmt-loop-i-init known = nothing_yet tt
-
-pub item-impl-fmt-Display-for-ItemPath-fmt-loop-i-preserved :
-    goal.item-impl-fmt-Display-for-ItemPath-fmt-loop-i-preserved-goal
-item-impl-fmt-Display-for-ItemPath-fmt-loop-i-preserved known =
-    let so_far = known.loop-i.invariant in
-    let before : HasShown message known.args.f.old known.if-i-gt0.f = elim known.if-i-gt0.branch [
-      | inl w ↦ rw w.f-is (also_written so_far w.write_str.ensures.value)
-      | inr w ↦ rw w.f-is so_far
-    ] in
-    also_written before known.write_str-2.ensures.value

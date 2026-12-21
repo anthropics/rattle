@@ -20,25 +20,3 @@ impl Table {
         requires { Has self.now bound }
     {
         match self.head_at(bound) {
-            Head::Bound { binds, .. } if binds > 0 && has_bound_argument(self, bound) => binds,
-            _ => 0,
-        }
-    }
-}
-
-fn has_bound_argument(table: &Table, bound: Ty) -> bool
-    requires { Has table.now bound }
-{
-    for &child in table.children_at(bound) {
-        if !matches!(table.head_at(child), Head::Binding(_)) && has_bound_lifetime(table, child) {
-            return true;
-        }
-    }
-    any_is_bound(table.lifetimes_at(bound))
-}
-
-fn has_bound_lifetime(table: &Table, ty: Ty) -> bool
-    requires { Has table.now ty }
-{
-    table.any_part(ty, |part| any_is_bound(table.lifetimes_at(part)))
-}

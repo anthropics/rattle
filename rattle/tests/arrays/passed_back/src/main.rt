@@ -27,31 +27,3 @@ fn flipped(pair: Pair) -> Pair {
 
 #[inline(never)]
 fn passed_on(pair: Pair) -> Pair {
-    flipped(pair)
-}
-
-#[inline(never)]
-fn chosen(first: Pair, second: Pair, is_first: bool) -> Pair {
-    if is_first { Pair { left: second.right, right: first.left } } else { second }
-}
-
-#[inline(never)]
-fn summed(pair: Pair) -> Pair {
-    let mut total = Row([0; 8]);
-    for place in 0..8 {
-        total.0[place] = pair.left.0[place] + pair.right.0[7 - place];
-    }
-    Pair { left: total, right: pair.left }
-}
-
-fn main() {
-    let mut pair = Pair { left: Row([1, 2, 3, 4, 5, 6, 7, 8]), right: Row([9; 8]) };
-    for turn in 0..12 {
-        pair = marked(pair, turn);
-        pair = flipped(pair);
-        pair = passed_on(pair);
-        pair = chosen(pair, pair, turn % 3 == 0);
-        pair = summed(pair);
-    }
-    println!("{:?} {:?}", pair.left.0, pair.right.0);
-}

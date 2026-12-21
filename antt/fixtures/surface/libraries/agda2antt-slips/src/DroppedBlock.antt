@@ -9,13 +9,3 @@ from agda2antt-slips.DroppedDecl use NameOps
 
 -- @generated DeclOps-recName
 abbrev pub DeclOps-recName : (Name : Type 0) → (same : Name → Name → Bool) → (ops : NameOps Name) → (x : Name) → Name
-DeclOps-recName Name same ops n = (ops).pick n
-
--- @generated DeclOps-presentAt
-abbrev pub DeclOps-presentAt : (Name : Type 0) → (same : Name → Name → Bool) → (ops : NameOps Name) → (x : Name) → Name
-DeclOps-presentAt Name same ops n = DeclOps-recName Name same ops (DeclOps-recName Name same ops n)
-
--- @generated runAt
-abbrev pub runAt : (Name : Type 0) → (same : Name → Name → Bool) → (x : Name) → (x' : NameOps Name) → Name
-runAt Name same n ops = DeclOps-presentAt Name same ops n
-

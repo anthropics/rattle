@@ -17,22 +17,3 @@ improve-unroll-count-counter = record {
 
 abbrev pub improve-unroll-count-first_effect : goal.improve-unroll-count-first_effect-given {0}
 improve-unroll-count-first_effect = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. Unit;
-}
-
-abbrev pub improve-unroll-count-first_value : goal.improve-unroll-count-first_value-given {0}
-improve-unroll-count-first_value = record {
-  loop-back = λ now.
-      loops.Ranged now.back-initial (λ at. now.back-initial ≤ now.back-end → at ≤ now.back-end)
-        now.back λ back-at. Unit;
-}
-
-abbrev pub improve-unroll-count-tests_from : goal.improve-unroll-count-tests_from-given {0}
-improve-unroll-count-tests_from = record {
-  loop-tests = λ now.
-      loops.Ranged now.tests-initial (λ at. now.tests-initial ≤ now.tests-end → at ≤ now.tests-end)
-        now.tests λ tests-at. Unit;
-}

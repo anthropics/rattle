@@ -10,15 +10,3 @@ data Bool : Type 0 where
   true false : Bool
 
 abbrev cond : Bool → Bool → Bool → Bool
-cond true a b = a
-cond false a b = b
-
-data U : ℕ → Type 0 where
-  up : (m : ℕ) → U m
-
-alone : (f : ℕ → ℕ) (e : (n : ℕ) → Path ℕ (f n) n) (c : Bool) (m n : ℕ) → U m → ℕ
-alone f e c m zero u = zero
-alone f e c m (suc n) u =
-  let r : ℕ = alone f e c _ n (up (suc m)) in
-  let h : Path Bool (cond true c false) c = simp e in
-  r

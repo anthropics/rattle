@@ -10,15 +10,3 @@ data ℕ : Type 0 where
 data L : Type 0 where
   lnil : L
   lcons : ℕ → L → L
-
-data Dd (m : ℕ) : Type 0 where
-  dd1 : ℕ → Dd m
-
-abbrev mkd : (c b : ℕ) → Dd c
-mkd c b = dd1 b
-
-abbrev w : (n m : ℕ) → Id ℕ n m → Dd n → L → ℕ
-w n m refl (dd1 zero) lnil = n
-w n m refl (dd1 (suc c)) lnil = n
-w n m refl (dd1 (suc c)) (lcons x xs) = zero
-w n m refl (dd1 zero) (lcons x xs) = elim x [ zero ↦ w _ _ refl (mkd x zero) xs | suc k ↦ zero ]

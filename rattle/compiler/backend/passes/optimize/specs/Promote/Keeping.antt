@@ -9,13 +9,3 @@ from std.Path use ◌≡◌
 
 abbrev pub keeping :
     {State Kept Plain Task Frame Value : Type 0} (kept : State → Kept) (view : State → Plain)
-    → (Kept → Pieces Plain Task Frame Value)
-    → Contract {0} State Task Frame Value
-keeping kept view it = record {
-  Pre = λ old task. (it (kept old)).Pre (view old) task;
-  Post = λ old task new value.
-      (kept new ≡ kept old) × (it (kept old)).Post (view old) task (view new) value;
-  Awaits = λ frame old task middle inner.
-      (kept middle ≡ kept old)
-      × EndsAfter (it (kept old)) ((it (kept old)).Post (view old) task) (view middle) inner frame;
-}

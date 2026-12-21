@@ -31,35 +31,3 @@ pub mod Functor where
     unfoldable pub from mathlib.Control.Functor.Lean.Functor.AddConst use
         coded, mk, run, unwrap, wrap
 
-  pub mod Comp where
-    pub from mathlib.Control.Applicative.Lean.Functor.Comp use
-        Applicative-comp-id, Applicative-id-comp, comm_applicative, lawful_applicative, map-pure,
-        pure-seq-eq-map, seq-pure, seq_assoc
-    pub from mathlib.Control.Functor.Lean.Functor.Comp use
-        applicative, comp-map, ext, functor, functor-comp-id, functor-id-comp, has_pure, has_seq,
-        id-map, inhabited, lawful_functor, map-mk, mk-run, run-map, run-mk, run-pure, run-seq
-    unfoldable pub from mathlib.Control.Functor.Lean.Functor.Comp use
-        coded, map, mk, run, seq, unwrap, wrap
-
-  pub mod Const where
-    pub from mathlib.Control.Applicative.Lean.Functor.Const use applicative, lawful_applicative
-    pub from mathlib.Control.Functor.Lean.Functor.Const use ext, functor, inhabited, lawful_functor
-    unfoldable pub from mathlib.Control.Functor.Lean.Functor.Const use
-        coded, map, mk, mk', run, unwrap, wrap
-
-  pub mod Liftp where
-    pub from mathlib.Control.Functor.Lean.Functor.Liftp use fold, «unfold»
-
-  pub mod Liftr where
-    pub from mathlib.Control.Functor.Lean.Functor.Liftr use fold, «unfold»
-
--- ── rulesets
-pub ruleset simps = (mathlib.Control.Functor.Lean.Functor.Comp.mk-run,
-    mathlib.Control.Functor.Lean.Functor.Comp.run-map,
-    mathlib.Control.Functor.Lean.Functor.Comp.run-mk,
-    mathlib.Control.Functor.Lean.Functor.Comp.run-pure,
-    mathlib.Control.Functor.Lean.Functor.Comp.run-seq,
-    mathlib.Data.Quot.Lean.Equivalence.quot-mk-eq_iff,
-    mathlib.Logic.Equiv.Functor.Lean.Functor.map_equiv_apply,
-    mathlib.Logic.Equiv.Functor.Lean.Functor.map_equiv_refl,
-    mathlib.Logic.Equiv.Functor.Lean.Functor.map_equiv_symm_apply)

@@ -17,21 +17,3 @@ error: a lifetime of the `for` is in this result, but in no parameter
    |                                                                ^^^^^^
 
 error: a lifetime of the `for` is in this result, but in no parameter
-  --> undecided_result.rt:29:62
-   |
-29 | fn bad_result<T: Lends>() { let _: for<'z, 'a> fn(&'z u8) -> T::Of<'a>; }
-   |                                                              ^^^^^^^^^
-
-error: a lifetime of the `for` is in this result, but in no parameter
-  --> undecided_result.rt:30:54
-   |
-30 | fn bad_binding<T: Lends>() { let _: &dyn for<'z, 'a> Maps<&'z u8, To = T::Of<'a>>; }
-   |                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-error: a lifetime may not live long enough
-  --> undecided_result.rt:39:53
-   |
-39 | fn bad_projection(it: &u8) -> &'static u8 { forever(hold(any::<for<'a> fn(()) -> <&'a u8 as Maps<u8>>::To>(), it)) }
-   |                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-found 6 errors

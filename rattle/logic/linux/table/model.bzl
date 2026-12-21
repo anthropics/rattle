@@ -34,38 +34,3 @@ def _path(line):
 
 def _others(model, paths):
     """Returns what else is in the libraries that have these files."""
-    known = {}
-    for path in paths:
-        parts = path.split("/")
-        for end in range(3, len(parts) + 1):
-            known[model.get_child(*parts[:end])] = None
-    return [it for folder in known if folder.is_dir for it in folder.readdir() if it not in known]
-
-def copy_model(rctx, lock, is_whole = False):
-    """Copies a lock's files to locked/, and fails if one is missing or differs.
-
-    Args:
-      rctx: the repository's context.
-      lock: the label of a list that sha256sum wrote.
-      is_whole: whether to fail if their libraries have any other file.
-
-    Returns:
-      Their paths, which are like x86/antt/X86/Base/Bits.antt.
-    """
-    paths = [_path(line) for line in rctx.read(lock).splitlines()]
-    model = _find(rctx)
-    differs = "The model of x86 in %s differs from %s:\n" % (model, rctx.path(lock))
-
-    for path in paths:
-        file = model.get_child(path)
-        if not file.exists:
-            fail(differs + path + " is missing")
-        rctx.file("locked/" + path, _without_license(rctx.read(file)), executable = False)
-
-    compared = rctx.execute(["sha256sum", "--check", "--quiet", "--strict", lock], working_directory = "locked")
-    if compared.return_code:
-        fail(differs + compared.stdout + compared.stderr)
-    others = _others(model, paths) if is_whole else []
-    if others:
-        fail(differs + "%s isn't in the lock" % others[0])
-    return paths

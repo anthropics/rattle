@@ -34,39 +34,3 @@ unfoldable pub from mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlge
     equiv_direct_sum, of_direct_sum, to_direct_sum
 pub mod GradedAlgebra where
   pub from mathlib.LinearAlgebra.TensorAlgebra.Grading.TensorAlgebra.GradedAlgebra use ι_apply
-  unfoldable pub from mathlib.LinearAlgebra.TensorAlgebra.Grading.TensorAlgebra.GradedAlgebra use ι
-pub mod Rel where
-  pub from mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.Rel use add, close, «open», smul
-pub mod SymRel where
-  pub from mathlib.LinearAlgebra.SymmetricAlgebra.Basic.TensorAlgebra.SymRel use
-      close, mul_comm, «open», rec
-
--- ── rulesets
-pub ruleset simps = (mathlib.LinearAlgebra.CliffordAlgebra.Basic.TensorAlgebra.to_clifford-ι,
-    mathlib.LinearAlgebra.ExteriorAlgebra.Basic.TensorAlgebra.to_exterior-ι,
-    mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.adjoin-range-ι,
-    mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.algebra_map-eq-one_iff,
-    mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.algebra_map-eq-zero_iff,
-    mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.algebra_map_inj,
-    mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.lift-comp-ι,
-    mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.lift-ι_apply,
-    mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.lift_symm_apply,
-    mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.lift_unique,
-    mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.range-lift,
-    mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.to_triv_sq_zero_ext-ι,
-    mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.tprod_apply,
-    mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.ι-comp-lift,
-    mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.ι-eq-algebra_map_iff,
-    mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.ι-eq-zero_iff,
-    mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.ι-ne-one,
-    mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.ι_inj,
-    mathlib.LinearAlgebra.TensorAlgebra.Basis.TensorAlgebra.equiv_free_algebra-ι_apply,
-    mathlib.LinearAlgebra.TensorAlgebra.Basis.TensorAlgebra.equiv_free_algebra_symm_ι,
-    mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra.equiv_direct_sum_apply,
-    mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra.equiv_direct_sum_symm_apply,
-    mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra.mk-reindex-Fin-cast,
-    mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra.mk-reindex-cast,
-    mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra.of_direct_sum-to_direct_sum,
-    mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra.of_direct_sum_of_tprod,
-    mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra.to_direct_sum-of_direct_sum,
-    mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra.to_direct_sum-ι)

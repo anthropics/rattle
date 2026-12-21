@@ -16,21 +16,3 @@ pub data Bit : Type 0 where
 
 infixl 6 ◌+◌
 abbrev pub ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
-
-abbrev pub one : ℕ
-one = suc zero
-
-abbrev pub two : ℕ
-two = suc one
-
--- `Path A a b` is inhabited by `λ i. a` exactly where a and b are judgmentally equal: the
--- importing modules use it to make the checker UNFOLD definitions (a body read), where merely
--- applying a definition reads only its type
-abbrev pub Path : (A : Type 0) → A → A → Type 0
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-pub record Point : Type 0 where
-  pub px : ℕ
-  pub py : ℕ

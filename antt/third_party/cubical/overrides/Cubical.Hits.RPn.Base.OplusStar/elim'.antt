@@ -21,25 +21,3 @@ from cubical.Cubical.Hits.RPn.Base use TwoEltType₀
 abbrev elim'-table {ℓ'} :
     (X : TwoEltType₀)
     → (P : (A : Type 0) → (A → A → Bool) → Type ℓ')
-    → (propP : (A : Type 0) → (-⊕'- : A → A → Bool) → IsProp {ℓ'} (P A -⊕'-)) → (r : P Bool ◌⊕◌)
-    → (y : Bool) → (z : Bool)
-    → ◌≡◌ {0} {A = Bool} (◌⊕◌ y z) (R₂ {ℓ'} X P propP r Bool (id_equiv {0} Bool) y z)
-elim'-table X P propP r true true = λ i. false
-elim'-table X P propP r true false = λ i. true
-elim'-table X P propP r false true = λ i. true
-elim'-table X P propP r false false = λ i. false
-
-abbrev pub elim' {ℓ'} :
-    (X : TwoEltType₀)
-    → (P : (A : Type 0) → (A → A → Bool) → Type ℓ')
-    → (propP : (A : Type 0) → (-⊕'- : A → A → Bool) → IsProp {ℓ'} (P A -⊕'-)) → (x : P Bool ◌⊕◌)
-    → P (Typ {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) X) (◌⊕*◌ X)
-elim' X P propP r =
-    PropTruncProperties.elim' {0, ℓ'} {A = ◌≃◌ {0, 0} X.0 Bool}
-      (λ ∣e∣. P (Typ {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) X) (R₁ {ℓ'} X P propP r ∣e∣))
-      (λ x. propP (Typ {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) X) (R₁ {ℓ'} X P propP r x))
-      (equiv_J {0, ℓ'} {A = X.0} {B = Bool} (λ A e'. P A (R₂ {ℓ'} X P propP r A e'))
-        (subst {0, ℓ'} {A = Bool → Bool → Bool} {x = ◌⊕◌}
-          {y = R₂ {ℓ'} X P propP r Bool (id_equiv {0} Bool)} (λ o. P Bool o)
-          (λ i y z. elim'-table {ℓ'} X P propP r y z i) r))
-      X.1

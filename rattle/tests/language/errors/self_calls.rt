@@ -33,37 +33,3 @@ impl Scale for u8 {
 
     fn shrink(&self) -> u8 {
         1.0f64.shrink()
-    }
-
-    fn repeat<T>(&self, value: T) -> T {
-        self.shrink();
-        value
-    }
-}
-
-struct Wrap<S>(S);
-
-impl<S> Wrap<S> {
-    fn stretch(self) -> Self {
-        self
-    }
-}
-
-impl<S: Scale> Scale for Wrap<S> {
-    fn stretch(self) -> Self {
-        Wrap::stretch(self)
-    }
-
-    fn shrink(&self) -> u8 {
-        let _later = || self.shrink();
-        self.0.shrink()
-    }
-
-    fn repeat<T>(&self, value: T) -> T {
-        self.0.repeat(value)
-    }
-}
-
-fn endless() -> u8 {
-    endless()
-}

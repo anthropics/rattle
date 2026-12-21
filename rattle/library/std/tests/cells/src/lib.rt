@@ -19,24 +19,3 @@ pub fn changes_a_copy(first: u8) -> (u8, u8)
     (*changed, *kept)
 }
 
-pub fn counts(count: &Cell<u8>) -> Cell<u8> {
-    count.update(|it| it.wrapping_add(1));
-    count.clone()
-}
-
-pub fn exchanges_through_a_cell<T>(place: &mut T, value: T) -> T {
-    Cell::from_mut(place).replace(value)
-}
-
-pub fn copies(cell: &OnceCell<u8>) -> OnceCell<u8> {
-    cell.clone()
-}
-
-pub fn gets_it_back(cell: &OnceCell<u8>, value: u8) -> u8
-    ensures { result ≡ value }
-{
-    match cell.set(value) {
-        Ok(()) => value,
-        Err(refused) => refused,
-    }
-}

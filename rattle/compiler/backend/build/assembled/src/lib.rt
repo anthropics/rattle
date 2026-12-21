@@ -10,15 +10,3 @@
 ghost { from Rattle.assembled.specs.Assembled use Completes };
 ghost { from RattleLemmas.Options use IfSome };
 
-use codegen::Named;
-use object::Definition;
-
-/// What a build links for these routines' bytes. Gives `None` if one of them has none.
-pub fn definitions_of<level l>(all: &[Named<Vec<u8>>]) -> Option<Vec<Definition>>
-where
-    l >= 1,
-    logic l
-    ensures { IfSome result λ it. Completes all.now (λ own. own) it }
-{
-    x64_assembly::define_all(all)
-}

@@ -31,35 +31,3 @@ abbrev ℕ+ : Mag ℕ
 ℕ+ = record { ε = zero; ◌·◌ = ◌+◌ }
 
 abbrev Id : RawFunctor (λ X. X)
-Id = record { ◌<$>◌ = λ f x. f x }
-
-mod _ (M : Mag ℕ) where
-  open M use ◌·◌, ε as e
-
-  -- (1) the opened operator in an inner telescope, two levels down
-  mod _ (x : ℕ) (p : Path ℕ (x · e) (e · x)) where
-    abbrev q : Path ℕ (x · e) (e · x)
-    q = p
-
-    mod _ (y : ℕ) (r : Path ℕ (x · y) (y · x)) where
-      abbrev s : Path ℕ (x · y) (y · x)
-      s = r
-
-      abbrev both : ℕ
-      both = x · y · e
-
-mod _ (Fn : RawFunctor (λ X. X)) where
-  open Fn use ◌<$>◌
-
-  -- (2) sections of an operator with implicits {X Y}
-  abbrev left : ℕ → ℕ
-  left = (suc <$>◌)
-
-  abbrev right : (ℕ → ℕ) → ℕ
-  right = (◌<$> suc zero)
-
-abbrev one : ℕ
-one = suc zero
-
-abbrev t : ℕ
-t = both ℕ+ one (λ _. one) one (λ _. suc one) + left Id one + right Id suc

@@ -9,14 +9,3 @@ fn main() {
     println!("{:?}", once.get_mut());
     once.get_or_init(|| Cell::new(1)).set(2);
     *once.get_mut().unwrap().get_mut() += 1;
-    println!("{:?} {:?} {:?}", once, once.clone(), once.set(Cell::new(9)));
-
-    let lazy = LazyLock::new(|| Cell::new(4));
-    lazy.set(lazy.get() + 1);
-    println!("{lazy:?}");
-
-    let (mut args, mut raw) = (std::env::args(), std::env::args_os());
-    let left = args.len() - 1;
-    (args.next(), raw.next());
-    println!("{} {}", args.size_hint() == (left, Some(left)), raw.size_hint() == (left, Some(left)));
-}

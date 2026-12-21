@@ -9,13 +9,3 @@
 -- `axiom`, `assumed`, `depends_on_axioms`, the list `axioms`, the verdict, and a `trust` that is not clean.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-axiom f : ℕ → ℕ
-
-abbrev g : ℕ
-unfolding f
-g = f zero
-
-abbrev h : unfold f in ℕ
-h = f zero

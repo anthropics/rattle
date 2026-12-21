@@ -20,24 +20,3 @@ outer : ℕ → ℕ
 outer n = n
   where
     double : ℕ → ℕ
-    double zero = zero
-    double (suc m) = suc (suc (double m))
-
-    plus : ℕ → ℕ → ℕ
-    plus zero b = b
-    plus (suc a) b = suc (plus a b)
-
-    large : ℕ
-    large = double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (suc zero))))))))))))))))))))))))))
-
-    takes : (k : ℕ) → Same ℕ k zero → Holds (plus large k) → ℕ
-    takes k p h = zero
-
-    two-calls : ℕ
-    two-calls = takes _ same (holds (plus large zero))
-
-    takes-later : (k : ℕ) → Holds (plus large k) → Same ℕ k zero → ℕ
-    takes-later k h p = zero
-
-    an-argument-waits : At zero n → ℕ
-    an-argument-waits v = takes-later _ (elim v [ at m ↦ holds (plus large zero) ]) same

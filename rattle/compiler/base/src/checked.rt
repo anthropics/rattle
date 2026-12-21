@@ -6,10 +6,3 @@
 /// `count` is the length of a table, a list or an item's bytes, or a position in one.
 #[inline]
 pub fn to_u32(count: usize) -> u32
-    ensures { result ≡ count }
-{
-    if count > limits::MAX_IDS as usize {
-        crate::table_is_full();
-    }
-    count as u32
-}

@@ -26,31 +26,3 @@ struct Tagged<A: Tag>(A);
 
 impl<A: Tag> Tagged<A> {
     fn which(&self) -> u8 {
-        self.0.get()
-    }
-}
-
-trait Later {
-    fn which(&self) -> u8;
-}
-
-impl<T> Later for T {
-    fn which(&self) -> u8 {
-        2
-    }
-}
-
-fn left<A: Left>(_: &Tagged<A>) {}
-
-fn right<A: Right>(_: &Tagged<A>) {}
-
-fn both<A: Left + Right>(tagged: &Tagged<A>) -> u8 {
-    left(tagged);
-    right(tagged);
-    tagged.which()
-}
-
-fn main() -> u8 {
-    let tagged = Tagged(1u8);
-    both(&tagged)
-}

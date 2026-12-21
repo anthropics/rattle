@@ -27,31 +27,3 @@ impl<'a> Input<'a> {
             index: 0,
         }
     }
-}
-
-impl<'a> Pieces<'a> {
-    /// With whether it is a token.
-    #[inline]
-    pub fn next(&mut self) -> Option<(&'a str, bool)> {
-        let (input, start) = (self.input, self.position);
-        if start >= input.text.len() {
-            return None;
-        }
-
-        let front = input.front(start, self.index);
-        *self = Pieces {
-            input,
-            position: front.end,
-            index: front.next,
-        };
-        Some((
-            scan::part(input.text, start, front.end),
-            front.token.is_some(),
-        ))
-    }
-
-    /// The kind of the token that follows the last piece.
-    pub(crate) fn next_kind(&self) -> TokenKind {
-        self.input.kind_after(self.position)
-    }
-}

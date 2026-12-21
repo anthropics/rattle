@@ -19,23 +19,3 @@ walk-bytes-has_reversed_neighbor = record {
 }
 
 abbrev pub walk-bytes-impl-Join-in_memory : goal.walk-bytes-impl-Join-in_memory-given {0}
-walk-bytes-impl-Join-in_memory = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. (i : ℕ) → i < k-at → LoadedAt now.w.now now.self now.start i;
-}
-
-abbrev pub walk-bytes-impl-Join-in_word : goal.walk-bytes-impl-Join-in_word-given {0}
-walk-bytes-impl-Join-in_word = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. InWord now.out.now now.v.now now.self now.first k-at;
-}
-
-abbrev pub walk-bytes-origin_after : goal.walk-bytes-origin_after-given {0}
-walk-bytes-origin_after = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. Copies now.out.now now.v.now now.at-initial now.at;
-}

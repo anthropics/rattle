@@ -16,21 +16,3 @@ impl<X> Fallback for X {}
 
 trait ByShift: Drop {
     fn by_shift(self) {}
-}
-
-trait ByBorrowed: Drop {
-    fn by_borrowed(self) {}
-}
-
-impl<X: Shl<i8>> ByShift for X {}
-impl<X: Shr<&'static u32>> ByBorrowed for X {}
-
-fn look_ups() {
-    1u64.by_shift();
-    1u8.by_borrowed();
-}
-
-// Only `u16` has this shift, but that mustn't decide the number.
-fn open_number() {
-    Shl::shl(1, 1u16);
-}

@@ -17,21 +17,3 @@ data Vec (A : Type 0) : ℕ → Type 0 where
   vnil : Vec A zero
   vcons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
-abbrev f : (n : ℕ) → Vec ℕ n → Vec ℕ n → ℕ
-f n v w = elim w as (λ _ _. ℕ) [ vnil ↦ go | vcons x xs ↦ go ]
-  where
-    go : ℕ
-    go = elim v as (λ _ _. ℕ) [ vnil ↦ zero | vcons y ys ↦ suc zero ]
-
-abbrev g : Bool → (n : ℕ) → Vec ℕ n → Vec ℕ n → ℕ
-g true n v w = elim w as (λ _ _. ℕ) [ vnil ↦ go | vcons x xs ↦ go ]
-  where
-    go : ℕ
-    go = elim v as (λ _ _. ℕ) [ vnil ↦ zero | vcons y ys ↦ suc zero ]
-g false n v w = elim w as (λ _ _. ℕ) [ vnil ↦ zero | vcons x xs ↦ zero ]
-
-abbrev h : (n : ℕ) → Vec ℕ n → Vec ℕ n → ℕ
-h n v w = elim w as (λ _ _. ℕ) [ vnil ↦ zero | vcons x xs ↦ zero ]
-  where
-    go : ℕ
-    go = elim v as (λ _ _. ℕ) [ vnil ↦ zero | vcons y ys ↦ suc zero ]

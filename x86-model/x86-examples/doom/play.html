@@ -12,17 +12,3 @@
       height: 100vh;
       aspect-ratio: 4 / 3;
       image-rendering: pixelated;
-    "
-  ></canvas>
-  <script>
-    const images = Array.from({ length: 70 }, (_, i) =>
-      Object.assign(new Image(), { src: `work/out/${i + 1}.bmp` }),
-    );
-    const context = document.querySelector("canvas").getContext("2d");
-    let time = 0;
-    setInterval(
-      () => context.drawImage(images[time++ % images.length], 0, 0),
-      1000 / 35,
-    );
-  </script>
-</body>

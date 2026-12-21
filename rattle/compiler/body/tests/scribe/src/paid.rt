@@ -30,34 +30,3 @@ pub fn one_call(
     let returned = writer.declare(declaration);
     writer.begin_scope(site);
     writer.begin_block(site);
-
-    let arguments = writer.arguments(&[], &[]);
-    let callee = writer.callee(Callee::Function(called, arguments));
-    let operands = writer.operands(&[Operand::Move(parameter)]);
-    writer.push(site, Statement::Call(returned, callee, operands));
-    writer.push(site, Statement::Exit(0));
-
-    writer.end();
-    writer.end_scope(&[returned]);
-    writer.finish(table, generics, 1, declaration.ty)
-}
-
-/// A loop that awaits the parameter, and leaves if it is canceled. Canceling it unstarted returns.
-pub fn one_await(table: Table, generics: Generics, declaration: Declaration, site: Site) -> Function
-    requires { Has table declaration.ty }
-    ensures in_range { IsInRange result }
-    ensures starts { CanStart result }
-    ensures scoped { (world : World) → IsScoped world result }
-{
-    let mut writer = Writer::new();
-    let future = writer.declare(declaration);
-    writer.begin_loop(site);
-    writer.begin_await(site, future, future, future, declaration.ty, &[future]);
-    writer.push(site, Statement::Exit(0));
-    writer.end();
-    writer.end();
-
-    writer.begin_cancel();
-    writer.push(site, Statement::Return(Operand::Move(future)));
-    writer.finish(table, generics, 1, declaration.ty)
-}

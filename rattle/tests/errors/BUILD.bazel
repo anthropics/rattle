@@ -9,14 +9,3 @@ load("//tests:defs.bzl", "errors_test")
         size = "small",
         src = src,
         expected = src.rpartition(".")[0] + ".stderr",
-        deps = [
-            "//library/core",
-            "//library/std",
-            "//tests/language/linked/low",
-        ],
-    )
-    for src in glob([
-        "**/*.rs",
-        "**/*.rt",
-    ])
-]

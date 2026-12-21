@@ -26,31 +26,3 @@ mod _ {ℓ} {α : Type ℓ} (p : Preorder α) where
       → (a b c : α) → Le p c (f a b) ↔ (Le p c a × Le p c b)
   meet_law f l r s a b c =
       (λ h. (p.le_trans' c _ a h (l a b), p.le_trans' c _ b h (r a b)), λ w. s c a b w.0 w.1)
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  abbrev pub in_sup : ⦃o : SemilatticeSup α⦄ → α → Over α
-  in_sup ⦃o⦄ x =
-      let S = in_partial ⦃o = o.to_partial_order⦄ x in
-      record S {
-        join = o.sup;
-        kind = record S.kind { joins = true };
-        join_le_iff = λ _. join_law o.to_preorder o.sup o.le_sup_left' o.le_sup_right' o.sup_le';
-      }
-
-  abbrev pub in_inf : ⦃o : SemilatticeInf α⦄ → α → Over α
-  in_inf ⦃o⦄ x =
-      let S = in_partial ⦃o = o.to_partial_order⦄ x in
-      record S {
-        meet = o.inf;
-        kind = record S.kind { meets = true };
-        le_meet_iff = λ _. meet_law o.to_preorder o.inf o.inf_le_left' o.inf_le_right' o.le_inf';
-      }
-
-  abbrev pub in_lattice : ⦃o : Lattice α⦄ → α → Over α
-  in_lattice ⦃o⦄ x =
-      let S = in_sup ⦃o = o.to_semilattice_sup⦄ x in
-      record S {
-        meet = o.inf;
-        kind = record S.kind { meets = true };
-        le_meet_iff = λ _. meet_law o.to_preorder o.inf o.inf_le_left' o.inf_le_right' o.le_inf';
-      }

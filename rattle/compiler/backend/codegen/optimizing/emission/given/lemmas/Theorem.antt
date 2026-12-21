@@ -34,38 +34,3 @@ unfolding bytes_of
 same_byte _ _ = refl
 
 mod _ {scene : Scene} (frame : Frame scene) (bytes : Bytes) (at_entry : IsAtEntry frame)
-    (is_placed : IsPlaced frame) (is_sane : IsSane scene.host.setting bytes) where
-  -- The area is on the stack, and the image isn't.
-  is_outside_area : (address : ℕ)
-      → is_some (scene.host.setting.image.bytes address) ≡ true
-      → in_range (range frame.base scene.area) address ≡ false
-  is_outside_area address in_image =
-      grind_qf only
-        ((is_sane.image_is_apart address in_image).0, is_placed.is_inside, at_entry.is_on_stack)
-
-  constants_lie : (held : Held) (constants : List ℕ)
-      → scene.constants + pool_header + 8 * length constants < 2 ^ 47
-      → ((i : ℕ)
-          → i < 8 * length constants
-          → scene.host.setting.image.bytes (scene.constants + pool_header + i)
-            ≡ some (pool_byte constants i))
-      → Lie constants (memory_of (caller_space frame) held bytes)
-  constants_lie _ constants is_low in_image = (omega only is_low,
-      λ i is_index.
-        let found = in_image i is_index in
-        (rw found tt, rw (is_outside_area _ (ap is_some found)) tt,
-          is_sane.has_image _ _ found ∙ same_byte constants i))
-
-pub relocated_provides :
-    (names : Names) (floats : Floats) (f : Fun) (lines : List Line) (constants : List ℕ)
-    (code : Code) (it : Relocated lines constants code)
-    → IsProvided names floats (pool_address it) f code (Assumed constants floats)
-relocated_provides _ _ _ _ constants _ it linked x86 entry is_loaded =
-    let behaves = relocated_behaves it linked x86 entry is_loaded in
-    record {
-      given = λ frame held bytes at_entry is_placed is_sane.
-          (has_pool constants _ (
-              constants_lie frame bytes at_entry is_placed is_sane held constants
-                behaves.pool_is_low λ i is_index. (behaves.has_pool i is_index).0),
-            refl);
-    }

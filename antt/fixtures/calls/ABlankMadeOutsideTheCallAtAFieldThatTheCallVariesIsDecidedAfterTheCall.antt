@@ -16,21 +16,3 @@ data ZZJ {ℓ} {A : Type ℓ} (a : A) : A → Type ℓ where
   zzjr : ZZJ a a
 
 abbrev zzsame {ℓ κ} : {A : Type ℓ} {B : Type κ} → (b x : B) → A → ZZJ b x → A
-zzsame b x r p = r
-
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev G : ℕ → Type 0
-G zero = ℕ
-G (suc n) = ℕ × ℕ
-
-data P : Type 0 where
-  mk : (n : ℕ) → G n → P
-
-abbrev f : (p : P) → ℕ → ℕ
-f (mk zero z) zero = z
-f (mk zero z) (suc k) = z
-f (mk (suc a) (x , y)) zero = x
-f (mk (suc a) (x , y)) (suc k) = let zz00 : ZZ0 = unfold zzdd in zz0c in let zzb : ℕ = _ in zzsame zzb (suc (suc y)) (f (mk zzb (a , x)) k) zzjr

@@ -8,13 +8,3 @@ use mir::Function;
 
 #[derive(Clone, Copy)]
 pub enum LeftAlone {
-    TooLarge,
-    ReadConstant,
-    WithWitness,
-}
-
-impl LeftAlone {
-    pub fn of(function: &Function<'_>) -> Option<LeftAlone> {
-        optimized_size(function).err()
-    }
-}

@@ -28,33 +28,3 @@ pub mod Grind where
             if s ≡ᵖ true
             then ℕ↑ m / HPow-hpow (#' {α = α} 10) e
             else ℕ↑ m * HPow-hpow (#' {α = α} 10) e)
-
-  pub mod LawfulOfScientific where
-    pub mk {ℓ} :
-        {α : Type ℓ} ⦃fα : Field α⦄ ⦃osα : OfScientific α⦄
-        (of_scientific_def : (m : ℕ) (s : Bool) (e : ℕ)
-          → OfScientific-of_scientific {α = α} m s e ≐ (
-              if s ≡ᵖ true
-              then ℕ↑ m / HPow-hpow (#' {α = α} 10) e
-              else ℕ↑ m * HPow-hpow (#' {α = α} 10) e))
-        → LawfulOfScientific α
-    mk of_scientific_def = record { of_scientific_def' = of_scientific_def }
-
-    pub intro {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ ⦃osα : OfScientific α⦄
-        (of_scientific_def : (m : ℕ) (s : Bool) (e : ℕ)
-          → OfScientific-of_scientific {α = α} m s e ≡ (
-              if s ≡ᵖ true
-              then ℕ↑ m / HPow-hpow (#' {α = α} 10) e
-              else ℕ↑ m * HPow-hpow (#' {α = α} 10) e))
-        → LawfulOfScientific α
-    intro of_scientific_def = mk (recode of_scientific_def)
-
-    pub of_scientific_def {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ ⦃osα : OfScientific α⦄ ⦃i : LawfulOfScientific α⦄
-        {m : ℕ} {s : Bool} {e : ℕ}
-        → OfScientific-of_scientific {α = α} m s e ≡ (
-            if s ≡ᵖ true
-            then ℕ↑ m / HPow-hpow (#' {α = α} 10) e
-            else ℕ↑ m * HPow-hpow (#' {α = α} 10) e)
-    of_scientific_def ⦃i⦄ {m} {s} {e} = dec (i.of_scientific_def' m s e)

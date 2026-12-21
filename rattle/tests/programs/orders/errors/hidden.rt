@@ -15,20 +15,3 @@ mod imported {
     pub trait Recount: Count {}
 
     impl Recount for Option<u8> {}
-
-    pub trait Source {
-        type Made: Count;
-    }
-
-    pub impl Source for bool as OfTwo {
-        type Made = u8;
-    }
-
-    pub trait Family {
-        type Member<T>: Count;
-    }
-
-    impl Family for bool {
-        type Member<T> = u8;
-    }
-}

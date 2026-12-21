@@ -21,25 +21,3 @@ mod user {
 
         assert!(false);
     }
-}
-
-mod earlier {
-    use super::*;
-
-    fn check() -> bool {
-        matches!(1, 1)
-    }
-}
-
-#[macro_export]
-macro_rules! matches {
-    ($($input:tt)*) => { false };
-}
-
-mod later {
-    use super::*;
-
-    fn accepted() -> bool {
-        matches!()
-    }
-}

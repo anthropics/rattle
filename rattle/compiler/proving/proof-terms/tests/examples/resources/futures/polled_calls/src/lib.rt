@@ -26,31 +26,3 @@ pub async fn around_an_await() -> u8 {
         asks(turns);
         turns += 1;
     }
-    asks(first)
-}
-
-pub async fn kept() -> u8
-    ensures { result ≡ 1 }
-{
-    let number = tells(1);
-    pause().await;
-    number
-}
-
-#[total]
-pub async fn ends() -> u8 {
-    tells(1)
-}
-
-pub trait Asks {
-    fn ask(&self, number: u8)
-        requires { 0 ≤ this-call.lock_limit };
-}
-
-pub async fn through_a_dyn(it: &dyn Asks) {
-    it.ask(1)
-}
-
-pub async fn through_a_bound<T: Asks>(it: &T) {
-    it.ask(1)
-}

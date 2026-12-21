@@ -22,26 +22,3 @@ pub fn excess(bytes: u64) -> u64 {
 }
 
 /// In statements, for the sum of those.
-pub fn frame_weight(excess: u64) -> Option<u32> {
-    u32::try_from(excess / BYTES_PER_STATEMENT).ok()
-}
-
-/// Such storage and its spare variable share their room.
-pub fn excess_of_spares(function: &Function<'_>, sizes: &mut Sizes<'_>) -> u64
-    requires locals { HasItsLocals function.now }
-    requires typed {
-        HasItsTerms function.now × (length sizes.old.environment ≡ terms_of function.now)
-    }
-{
-    let (parameters, variables) = (function.parameters.len(), function.variables.len());
-    let wanted = spare_types(function.body.clone(), parameters, variables);
-    let mut shared = 0u64;
-    for &term in wanted.as_slice() {
-        if let Some(bytes) = sizes.of(Ty::Term(term))
-            && is_spared(bytes)
-        {
-            shared = shared.saturating_add(excess(bytes));
-        }
-    }
-    shared
-}

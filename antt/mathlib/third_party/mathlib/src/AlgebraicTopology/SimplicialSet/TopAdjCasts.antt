@@ -33,37 +33,3 @@ from mathlib.Prelude.Topology use
 from mathlib.Topology.Category.TopCat.Basic use
     TopCat-carrier, TopCat-carrier-coded, TopCat-carrier-type, TopCat-carrier-wrap-cast,
     TopCat-category, TopCat-concrete_category, TopCat-str
-from mathlib.Topology.Homeomorph.Defs use ◌≃ₜ◌
-from mathlib.Topology.UnitInterval use unit_interval
-pub mod SimplexCategory where
-  pub from mathlib.AlgebraicTopology.TopologicalSimplex.SimplexCategory use to_top, to_top₀
-pub mod TopCat where
-  pub from mathlib.Topology.Category.TopCat.Monoidal.TopCat use I
-
-pub mod TopologicalSpace where
-  abbrev pub via_simplex_category :
-      {a : SimplexCategory} (x : TopologicalSpace (StdSimplex ℝ (Fin (a.len + 1))))
-      → TopologicalSpace (↥₁ (SimplexCategory.to_top₀.obj a))
-  via_simplex_category x = record {
-    IsOpen = λ a. x.IsOpen (⇑ λ a''. ⇓ a (⇑ a''));
-    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
-    is_open_inter' = unfold Set TopCat-carrier in x.is_open_inter';
-    is_open_s_union' = unfold Set TopCat-carrier in x.is_open_s_union';
-  }
-
-pub mod SimplexCategory where
-  unfoldable abbrev pub to_top_homeo-cast {ℓ} :
-      {a : SimplexCategory}
-      (x : let instance ia =
-          TopologicalSpace.via_simplex_category {a = a}
-            (StdSimplex.topological_space ℝ (Fin (a.len + 1))) in
-        ULift {ℓ, 0} (↥₁ (to_top₀.obj a)) ≃ₜ ↥₁ (to_top₀.obj a))
-      → ↥₁ ((to_top {ℓ}).obj a) ≃ₜ StdSimplex ℝ (Fin (a.len + 1))
-  unfolding Set TopCat-carrier
-  to_top_homeo-cast x = x
-
-pub mod TopCat where
-  unfoldable abbrev pub std_simplex_homeomorph_i-cast {ℓ} :
-      (x : ↥ unit_interval ≃ₜ ULift {ℓ, 0} (↥ unit_interval)) → ↥ unit_interval ≃ₜ ↥₁ (I {ℓ})
-  unfolding Set TopCat-carrier
-  std_simplex_homeomorph_i-cast x = x

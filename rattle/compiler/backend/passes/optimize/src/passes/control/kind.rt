@@ -15,20 +15,3 @@ pub enum Kind {
     Exit(u32),
     Compound,
 }
-
-pub fn kind_of(statement: &Statement<'_>) -> Kind
-    ensures { IsKindOf result (statement_of statement.now) }
-{
-    match statement {
-        Statement::Assign(..)
-        | Statement::Store(..)
-        | Statement::Vector(..)
-        | Statement::Bulk(..)
-        | Statement::Call(..)
-        | Statement::ReadConstant(..)
-        | Statement::Label(_) => Kind::Straight,
-        Statement::Return(_) | Statement::Abort(_) | Statement::Unreachable => Kind::Ending,
-        Statement::Exit(depth) => Kind::Exit(*depth),
-        _ => Kind::Compound,
-    }
-}

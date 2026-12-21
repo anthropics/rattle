@@ -16,20 +16,3 @@ data D : (x : Two) → Type 0 where
 
 toTwo : (x : Two) → D x → Two
 toTwo = λ x t. elim D {0} (λ _ _. Two) a (⟨k i⟩ a) x t
-
-atP : Path Two (toTwo a p) a
-atP = ⟨_⟩ a
-
-atM : (k i : 𝕀) → Path Two (toTwo a (m k i)) a
-atM = λ (k i : 𝕀). ⟨_⟩ a
-
-atFace : (k : 𝕀) → Path Two (toTwo a (m k 0)) a
-atFace = λ (k : 𝕀). ⟨_⟩ a
-
--- the constructor at generic dimensions is a term of the family
-viaM : (k i : 𝕀) → D a
-viaM = λ (k i : 𝕀). m k i
-
--- a dependent motive over the index
-dep : (x : Two) → (t : D x) → Path Two x x
-dep = λ x t. elim D {0} (λ x _. Path Two x x) (⟨_⟩ a) (⟨k i⟩ ⟨_⟩ a) x t

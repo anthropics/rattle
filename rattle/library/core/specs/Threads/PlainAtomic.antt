@@ -12,17 +12,3 @@ from RattleOwnership.Values use IsPlace
 from RattleOwnership.Word {𝓁} use Cargo, fword
 from std.Option use none
 from std.Path use ◌≡◌
-
-abbrev pub no_cargo : Cargo
-no_cargo = record { passed = λ _. ftrue; kept = λ _. ftrue }
-
-abbrev pub IsAScalar : Name → Type 0
-IsAScalar (item (scalar ty) zero (datum (a_witness c))) = scalar ty ≡ c
-IsAScalar _ = ⊥
-
-abbrev pub definition : ⦃D : Declarations⦄ (self : Concrete) → Name → Definition
-definition self T = record {
-  owned = λ _ _. ftruth (IsAScalar T);
-  lent = λ κ _ p. fgiven (IsPlace self p) (fword κ (concrete_of T) p no_cargo);
-  pinned = none;
-}

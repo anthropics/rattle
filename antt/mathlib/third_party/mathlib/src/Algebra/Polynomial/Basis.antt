@@ -22,27 +22,3 @@ from mathlib.Prelude.Algebra use
 from mathlib.Prelude.Base use Coded, fun_ext, ℕ, 𝟙, ◌≡ᵖ◌, ◌≡◌
 mod AddMonoidAlgebra where
   unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use coeff_equiv, single
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Module.AddMonoidAlgebra use coeff_linear_equiv
-pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use monomial·, of_finsupp-single
-  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use
-      monomial, to_finsupp-Iso-Linear, to_finsupp_iso
-
-pub mod Polynomial where
-  -- The monomials form a basis on `R [X]`. To get the rank of a polynomial ring,
-  -- use this and `Basis.mk-eq-rank`.
-  unfoldable pub basis_monomials {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ → Basis ℕ R (R [X])
-  basis_monomials R = record {
-    repr = to_finsupp-Iso-Linear R ≪≫ₗ AddMonoidAlgebra.coeff_linear_equiv R;
-  }
-
-  pub coe-basis_monomials {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ → ⟦ basis_monomials R ⟧ᵇ ≡ λ s. monomial· s 𝟙
-  unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
-      AddMonoidAlgebra.single DFunLike.coe Equiv.trans Finsupp.single Function.update
-      LinearEquiv.trans Pi.single basis_monomials monomial to_finsupp-Iso-Linear to_finsupp_iso ◌≡ᵖ◌
-  coe-basis_monomials R = fun_ext λ s. of_finsupp-single s 𝟙
-
--- ── rulesets
-pub ruleset simps = (Polynomial.coe-basis_monomials)

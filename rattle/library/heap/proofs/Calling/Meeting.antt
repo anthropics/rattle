@@ -23,28 +23,3 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
   named : (kept Γ : Hypotheses) → held Γ ⊢ by_names kept Γ
   named [] Γ = forget
   named (h ∷ kept) Γ = take_out [ h.0 ] Γ ⨾ mono itself (named kept (remove h.0 Γ))
-
-  mod _ {X : Activation} {Γ : Hypotheses} {A : Assigned} where
-    -- The rest of the script goes on from the end of block `depth`, counting outward from 0.
-    pub meeting :
-        {focus : Focus} {s : Stack} (depth : ℕ) (ins : List String) (out : String) (P : Assertion)
-        → let Rest =
-            Proof
-              (executing X)
-              ((out, P) ∷ worth_keeping (others ins Γ))
-              (A, settled (to_exit depth) s) in
-          (Rest → Proof (executing X) Γ (A, about focus s))
-          → Plain Rest (Proof (executing X) Γ (A, about focus s))
-    meeting _ _ _ _ inside = record { run = inside }
-
-    -- The equation is `refl` and the entailment `itself`.
-    pub meet : {kept : Hypotheses} {before : Assigned} {position : Position}
-        → Proof (executing X) kept (before, position)
-        → HasValues A before
-        → by_names kept Γ ⊢ held kept
-        → Proof (executing X) Γ (A, position)
-    meet {kept} {before} {position} rest same e = record {
-      it =
-          (execution_laws X).weaken _ _ (A, position) (named kept Γ ⨾ e)
-            (record { it = λ begun l knows. rest.it.it begun l (knows_fewer before same knows) });
-    }

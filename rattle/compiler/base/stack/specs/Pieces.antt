@@ -17,21 +17,3 @@ mod _ {State Task Frame Value : Type 0} (it : Pieces State Task Frame Value) whe
     abbrev pub EndsAfter : Task → Frame → Type 0
     EndsAfter inner frame =
         (middle : State) (given : Value)
-        → it.Post now inner middle given
-        → it.Resumes middle frame given
-          × ((new : State) (value : Value) → it.After middle frame given new value → Goal new value)
-
-    -- The goal holds once the step has run to its end.
-    abbrev pub Ends : Step Task Frame Value → Type 0
-    Ends (Step.Done value) = Goal now value
-    Ends (Step.Tail next) =
-        it.Pre now next
-        × ((new : State) (value : Value) → it.Post now next new value → Goal new value)
-    Ends (Step.Call inner frame) = it.Pre now inner × EndsAfter inner frame
-
-  abbrev pub in_pieces : Contract {0} State Task Frame Value
-  in_pieces = record {
-    Pre = it.Pre;
-    Post = it.Post;
-    Awaits = λ frame old task middle inner. EndsAfter (it.Post old task) middle inner frame;
-  }

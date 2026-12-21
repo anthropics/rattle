@@ -20,24 +20,3 @@ unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork 
     map_of_is_colimit
 pub from mathlib.CategoryTheory.Monoidal.Limits.Cokernels.CokernelCofork use tensor
 unfoldable pub from mathlib.CategoryTheory.Monoidal.Limits.Cokernels.CokernelCofork use
-    is_colimit_tensor
-pub mod IsColimit where
-  pub from mathlib.CategoryTheory.Abelian.Refinements.CokernelCofork.IsColimit use
-      comp-π-eq-zero_iff_up_to_refinements
-  pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork.IsColimit use
-      IsIso-π, IsZero-of_Epi, of_id, of_π
-  pub from mathlib.CategoryTheory.Limits.Shapes.Opposites.Kernels.CokernelCofork.IsColimit use
-      of_π_op, of_π_unop
-  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork.IsColimit use
-      desc', of_epi_of_is_zero, of_π'
-
--- ── rulesets
-pub ruleset simps =
-    (mathlib.CategoryTheory.Limits.Preserves.Shapes.Kernels.CokernelCofork.map_condition,
-      mathlib.CategoryTheory.Limits.Preserves.Shapes.Kernels.CokernelCofork.map_condition_assoc,
-      mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork.condition,
-      mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork.condition_assoc,
-      mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork.map_iso_of_is_colimit-hom,
-      mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork.map_iso_of_is_colimit-inv,
-      mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork.π-map_of_is_colimit,
-      mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork.π-map_of_is_colimit_assoc)

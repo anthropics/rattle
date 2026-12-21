@@ -22,26 +22,3 @@ pub(crate) fn map<'a, T: Sync, R: Default + Send>(
         items.iter().zip(results).for_each(|(item, to)| *to = work(item));
     });
     results
-}
-
-/// This thread works too, and does it all if no other can be started.
-pub(crate) fn for_each<T>(
-    items: impl Iterator<Item = T> + Send,
-    threads: usize,
-    work: impl Fn(T) + Sync,
-) {
-    let items = Mutex::new(items);
-    let next = || items.lock().unwrap_or_else(PoisonError::into_inner).next();
-    let work_off = || {
-        while let Some(item) = next() {
-            work(item);
-        }
-    };
-
-    std::thread::scope(|scope| {
-        for _ in 1..threads {
-            _ = Builder::new().spawn_scoped(scope, work_off);
-        }
-        work_off();
-    });
-}

@@ -7,12 +7,3 @@ data ℕ : Type 0 where
 
 record Start : Type 0 where
   n : ℕ
-
-record Middle : Type 0 where
-  start : Start
-  open start use *
-
-record End : Type 0 where
-  middle : Middle
-  open middle use *
-  n : ℕ

@@ -21,25 +21,3 @@ from mathlib.Prelude.Basic use
     Lattice-to_semilattice_inf, LinearOrder, OrderDual, PartialOrder-to_preorder, Preorder-to_lt,
     SemilatticeInf-to_partial_order, WellFoundedGt, distrib_lattice_of_linear_order
 
--- ### Colexicographic ordering
-
-pub mod BoundedOrder where
-  abbrev pub via_to_partial_order {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : α₁ → Type κ} ⦃cα₂ : (a : α₁) → Coded (α₂ a)⦄
-      ⦃oα₁ : LinearOrder α₁⦄ ⦃oα₂ : (i : α₁) → CompleteLinearOrder (α₂ i)⦄ ⦃h : WellFoundedGt α₁⦄
-      (x : BoundedOrder
-        (Colex ((i : α₁) → α₂ i))
-        ⦃leα = (Pi.partial_order_colex_forall {β = α₂}).to_le⦄)
-      → BoundedOrder
-          (Colex ((i : α₁) → α₂ i))
-          ⦃leα = (distrib_lattice_of_linear_order {α = Colex ((i : α₁) → α₂ i)}).to_le⦄
-  via_to_partial_order x = record {
-    to_order_top = record {
-      to_top = x.to_order_top.to_top;
-      le_top' = unfold Colex Lex OrderDual ◌<ᵖ◌ in x.to_order_top.le_top';
-    };
-    to_order_bot = record {
-      to_bot = x.to_order_bot.to_bot;
-      bot_le' = unfold Colex Lex OrderDual ◌<ᵖ◌ in x.to_order_bot.bot_le';
-    };
-  }

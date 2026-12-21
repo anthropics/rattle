@@ -15,20 +15,3 @@ dbl zero = zero
 dbl (suc n) = suc (suc (dbl n))
 
 data E3 : ℕ → ℕ → Type 0 where
-  mk3 : (a b : ℕ) → E3 a b
-
-abbrev K : {A : Type 0} → A → Type 0 → Type 0
-K a B = B
-
-abbrev Exf : ℕ → ℕ → Type 0
-Exf a b = (i : 𝕀) → E3 a b [ i = 0 ↦ mk3 a b ]
-
-abbrev P : ℕ → Type 0
-P zero = ℕ → ℕ
-P (suc n) = ℕ
-
-abbrev pick : (m : ℕ) → (b : ℕ) → (((p : Exf m b) → K p ℕ) → ℕ) → ℕ
-pick m b f = f (λ p. zero)
-
-abbrev good : ℕ
-good = let k : ℕ = _ in let r : ℕ = pick (dbl k) k (λ (f : (p : Exf (suc (suc zero)) (suc zero)) → K p ℕ). zero) in let q : P r = λ z. z in zero

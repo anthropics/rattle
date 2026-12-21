@@ -33,37 +33,3 @@ record Box : Type 0 where
 
 on-a-face : (i : 𝕀) {B : Type 0} → ([ i = 0 ] → B) → Q B → ℕ
 on-a-face i b q = zero
-
-same : ℕ → ℕ
-same n = n + 0
-
-on-the-left : Point → ℕ
-on-the-left q = later _ (λ i. mkQ (Fam (q i + 0)))
-
-on-the-right : Point → ℕ
-on-the-right q = later _ (λ i. mkQ (Fam (0 + q i)))
-
-nested : Point → ℕ
-nested q = later _ (λ i. mkQ (Fam ((q i + 0) + 0)))
-
-a-product : Point → ℕ
-a-product q = later _ (λ i. mkQ (Fam (q i * 5)))
-
-under-a-constructor : Point → ℕ
-under-a-constructor q = later _ (λ i. mkQ (Fam (suc (q i) - 1)))
-
-an-order : Point → ℕ
-an-order q = later _ (λ i. mkQ (IsLe (compare (q i) 1)))
-
-under-a-binder : Point → ℕ
-under-a-binder q = later _ (λ i. mkQ (ℕ → Fam (q i + 0)))
-
-at-a-subtype : (i : 𝕀) (x : ℕ [ i = 0 ↦ 0 ]) → ℕ
-at-a-subtype i x = on-a-face i _ (mkQ (Fam (x + 0)))
-
-at-a-field : Box → ℕ
-at-a-field b = later _ (λ i. mkQ (Fam (b.point i + 0)))
-
-through-a-definition : Point → ℕ
-unfolding same
-through-a-definition q = later _ (λ i. mkQ (Fam (same (q i))))

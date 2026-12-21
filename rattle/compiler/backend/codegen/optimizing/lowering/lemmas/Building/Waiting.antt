@@ -19,23 +19,3 @@ mod _ (pass : Lowering) (label : Label) where
 
   pub starts_waiting :
       let points = pass.resume_points in
-      let more = label.id ∷ open_in pass.out in
-      are_waiting points (open_in pass.out) ≡ true
-      → is_among label.id (open_in pass.out) ≡ false
-      → (are_waiting points more ≡ true)
-        × (besides points more ≡ label.id ∷ waiting_in pass)
-        × (is_among label.id (waiting_in pass) ≡ false)
-  starts_waiting waiting is_new =
-      let (still, more) = waits_besides _ _ label.id waiting is_new in
-      (still, more,
-        by_test (is_among label.id (waiting_in pass))
-          (λ found. absurd (cc only (is_new, waiting_is_open found))) λ other. other)
-
-  pub stops_waiting :
-      let points = pass.resume_points in
-      let fewer = without label.id (open_in pass.out) in
-      are_waiting points (open_in pass.out) ≡ true
-      → IsWaiting pass label
-      → (are_waiting points fewer ≡ true)
-        × (besides points fewer ≡ without label.id (waiting_in pass))
-  stops_waiting = binds_besides _ _ label.id

@@ -9,14 +9,3 @@ from Rattle.flat.specs.Internal.Writing.Moving use renamed
 use Rattle.goal_lemmas.specs.Loops as loops
 from native.List use drop, take
 from std.List use ◌++◌
-from std.Path use ◌≡◌
-
-abbrev pub emit-moves-rename : goal.emit-moves-rename-given {0}
-emit-moves-rename = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          now.moves.old ≡ renamed now.first now.second (take index-at now.args.moves.old)
-            ++ drop index-at now.args.moves.old;
-}

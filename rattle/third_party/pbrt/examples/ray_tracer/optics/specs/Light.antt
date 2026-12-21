@@ -34,38 +34,3 @@ on_sphere a b =
 abbrev pub black : Vec
 black = vec 𝟘 𝟘 𝟘
 
-mod _ (scene : Scene) where
-  abbrev pub things : Thing → Type 0
-  things it = Mem it scene.things
-
-  abbrev pub Reaches : Ray → (t : ℝ) → Type 1
-  Reaches ray t = (it : Thing) → it ∈ things → Passes ray it.shape t
-
-  abbrev pub Escapes : Ray → Type 1
-  Escapes ray = (t : ℝ) → Reaches ray t
-
-mod _ (ε : ℝ) (scene : Scene) where
-  -- Sunlight at p is weaker the more it slants from the normal n. In a shadow there is none.
-  unfoldable pub sunlight : (sun p n : Vec) → May Vec
-  sunlight sun p n = do
-    ray ← aim ε p sun
-    (do Escapes scene ray; only (color scene.sun.color ⊛ max (ray.toward · n) 𝟘))
-        or do it ← things scene; t ← any ℝ; Touches ε ray it.shape t; only black
-
-  -- A ray sees the sky, or starts inside a thing, or strikes one at p, where the normal is n.
-  -- A die then picks a mirror bounce or a matte one, which goes a random way, most often near n.
-  unfoldable pub radiance : (sun : Vec) (bounces : ℕ) → Dice → Ray → May Vec
-  radiance sun zero dice ray = only black
-  radiance sun (suc left) dice ray =
-      (do Escapes scene ray; only (color scene.sky))
-      or (do it ← things scene; StartsIn ε ray it.shape; only black)
-      or do
-        it ← things scene
-        (t, p, n) ← any (ℝ × Vec × Vec)
-        Reaches scene ray t × Strikes ε ray it.shape t p n
-        let look = λ (v : Vec). aim ε p v >>= radiance sun left (after 3 dice)
-        let mirror = look (ray.toward ⊖ n ⊛ (whole 2 * (ray.toward · n)))
-        let matte = do only ((← sunlight sun p n) ⊕ (← look (n ⊕ on_sphere (dice 0) (dice 1))))
-        let gloss = whole it.gloss / 255
-        light ← (do dice 2 < gloss; mirror) or (do gloss < dice 2; matte)
-        only (color it.glow ⊕ color it.color ⊙ light)

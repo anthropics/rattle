@@ -15,19 +15,3 @@ abbrev pub walk-lanes-shifting-rotates-sources : goal.walk-lanes-shifting-rotate
 walk-lanes-shifting-rotates-sources = record {
   loop-j = λ now.
       loops.Ranged now.j-initial (λ at. now.j-initial ≤ now.j-end → at ≤ now.j-end) now.j
-        λ j-at.
-          (now.all < 2 ^ (j-at * 8))
-          × ((i : ℕ) → i < j-at → lane Width.W8 now.all i ≡ source_byte now.args.width now.bytes i);
-}
-
-abbrev pub walk-lanes-shifting-rotates-through : goal.walk-lanes-shifting-rotates-through-given {0}
-walk-lanes-shifting-rotates-through = record {
-  loop-j = λ now.
-      loops.Ranged now.j-initial (λ at. now.j-initial ≤ now.j-end → at ≤ now.j-end) now.j
-        λ j-at.
-          (now.all < 2 ^ (j-at * 8))
-          × ((i : ℕ)
-              → i < j-at
-              → lane Width.W8 now.all i
-                ≡ lane Width.W8 now.args.first (lane Width.W8 now.args.then i % 8));
-}

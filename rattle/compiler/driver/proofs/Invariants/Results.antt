@@ -20,25 +20,3 @@ results-code = record {
         λ key-index. length now.all ≡ key-index;
 }
 
-abbrev pub results-keys_of : goal.results-keys_of-given {0}
-results-keys_of = record {
-  loop-batch = λ now. loops.Counted now.batch-iterator-initial now.batch-iterator λ batch-index.
-      All (HasKind (kind_in now.layer)) now.keys
-      × ((inputs : _)
-          → AreInputs inputs IsShared
-          → All (HasBatch inputs) now.batches.now
-          → All (MayAsk inputs) now.keys)
-      × (length now.keys ≡ batch-index);
-}
-
-abbrev pub results-mentions : goal.results-mentions-given {0}
-results-mentions = record {
-  loop-key = λ now. loops.Counted now.key-iterator-initial now.key-iterator λ key-index. Unit;
-}
-
-abbrev pub results-mir : goal.results-mir-given {0}
-results-mir = record {
-  loop-key = λ now.
-      loops.Counted now.key-iterator-initial now.key-iterator
-        λ key-index. length now.all ≡ key-index;
-}

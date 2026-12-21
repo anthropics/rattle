@@ -17,21 +17,3 @@ fn between_two_borrows(pair: &mut Pair, other: *const Pair) -> bool {
     let first = &mut pair.0;
     let is_there = unsafe { other.as_ref() }.is_some();
     let second = &mut pair.1;
-    (*first, *second) = (3, 4);
-    is_there
-}
-
-fn through_its_pointer(all: &mut Vec<usize>, other: *const &mut Vec<usize>) {
-    all.push(
-        all.len()
-            + unsafe { ptr::read(&raw const other).as_ref() }
-                .unwrap()
-                .len(),
-    );
-}
-
-fn by_an_offset(all: &mut Vec<usize>, other: NonNull<&mut Vec<usize>>) {
-    all.push(all.len() + usize::from(unsafe { other.add(1).sub(1) } == other));
-}
-
-fn main() {}

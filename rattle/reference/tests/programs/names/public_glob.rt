@@ -9,13 +9,3 @@ mod source {
     pub fn c() -> u8 { 10 }
 }
 
-mod middle {
-    pub use super::source::*;
-    pub const B: u8 = 2;
-}
-
-mod outer { pub use super::middle::*; }
-
-use outer::c;
-
-fn main() -> u8 { outer::A + outer::B + c() }

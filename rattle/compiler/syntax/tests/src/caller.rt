@@ -23,27 +23,3 @@ pub fn parse(text: &str) -> Option<Body<'_>>
         Err(_) => None,
     }
 }
-
-pub fn awaited(whole: Expr<'_>) -> Option<Expr<'_>>
-    ensures { IfSome result (λ inner. expr_of whole ≡ Ast.await (expr_of inner)) }
-{
-    match whole.kind() {
-        ExprKind::Await(inner) => Some(inner),
-        _ => None,
-    }
-}
-
-pub fn split(whole: Segment<'_>) -> (Ident<'_>, SegmentArguments<'_>)
-    ensures { segment_of whole ≡ segment_arguments_of result.1 (ident_of result.0) }
-{
-    (whole.name(), whole.arguments())
-}
-
-/// A loop over a list needs only its invariant.
-pub fn last<'a>(all: List<'a, Expr<'a>>) -> Option<Expr<'a>> {
-    let mut seen = None;
-    for index in 0..all.len() {
-        seen = Some(all.element(index));
-    }
-    seen
-}

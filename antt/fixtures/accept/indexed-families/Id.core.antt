@@ -27,32 +27,3 @@ sym = λ A x y p. J {ℓ, ℓ} A x (λ b _. Id {ℓ} A b x) refl y p
 trans {ℓ} : (A : Type ℓ) (x y z : A) → Id {ℓ} A x y → Id {ℓ} A y z → Id {ℓ} A x z
 trans = λ A x y z p q. J {ℓ, ℓ} A y (λ c _. Id {ℓ} A x c) p z q
 
-cong {ℓ κ} : (A : Type ℓ) (B : Type κ) (f : A → B) (x y : A) → Id {ℓ} A x y → Id {κ} B (f x) (f y)
-cong = λ A B f x y p. J {ℓ, κ} A x (λ b _. Id {κ} B (f x) (f b)) refl y p
-
--- β-laws, each proved by refl: the checker accepts them only if both sides are convertible
-subst-β {ℓ κ} : (A : Type ℓ) (P : A → Type κ) (x : A) (px : P x)
-              → Id {κ} (P x) (subst {ℓ, κ} A P x x refl px) px
-subst-β = λ A P x px. refl
-
-sym-β {ℓ} : (A : Type ℓ) (x : A) → Id {ℓ} (Id {ℓ} A x x) (sym {ℓ} A x x refl) refl
-sym-β = λ A x. refl
-
-trans-β {ℓ} : (A : Type ℓ) (x y : A) (p : Id {ℓ} A x y)
-            → Id {ℓ} (Id {ℓ} A x y) (trans {ℓ} A x y y p refl) p
-trans-β = λ A x y p. refl
-
-cong-β {ℓ κ} : (A : Type ℓ) (B : Type κ) (f : A → B) (x : A)
-             → Id {κ} (Id {κ} B (f x) (f x)) (cong {ℓ, κ} A B f x x refl) refl
-cong-β = λ A B f x. refl
-
--- J is not K: on a VARIABLE proof p : Id A x x nothing computes, and the motive of K does not
--- even type-check (fixtures/reject/indexed-families/K.core.antt)
-
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
-
-computed : ℕ
-computed = subst {0, 0} ℕ (λ _. ℕ) zero zero refl
-             (subst {0, 0} ℕ (λ _. ℕ) zero zero (sym {0} ℕ zero zero refl) (suc (suc zero)))

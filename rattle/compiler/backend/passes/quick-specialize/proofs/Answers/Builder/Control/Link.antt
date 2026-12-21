@@ -23,28 +23,3 @@ pub builder-control-link-item-next-requires : goal.builder-control-link-item-nex
 builder-control-link-item-next-requires known = grind (usual, elements)
 
 pub builder-control-link-returns-clause-links : goal.builder-control-link-returns-clause-links-goal
-builder-control-link-returns-clause-links known =
-    let out = known.args.b.old.out in
-    let head = known.item-head.result.b in
-    let holder = (known).after-if-head-ne4294967295.holder in
-    let is_holder : holder ≡ cond (not (eqb head no_index) && ltb known.args.exit head) head
-          known.args.target =
-      elim (known).after-if-head-ne4294967295.branch [
-        | inl v11 ↦ grind_qf only (v11.if-head-ne4294967295.is, v11.if-head-exit.is, v11.holder-is)
-        | inr v11 ↦ elim v11.not-then-head-ne4294967295.branch [
-          | inl v12 ↦
-              grind_qf only
-                (v12.if-head-ne4294967295.is, v12.if-head-ne4294967295.is, v11.holder-is)
-          | inr v12 ↦
-              grind_qf only (v12.if-head-ne4294967295.is, v12.if-head-exit.is, v11.holder-is)
-        ]
-      ] in
-    let first = known.borrow-put.new in
-    let at_target =
-      or_is out known.args.target nothing_row (found_at out _ known.item-head.ensures.value) in
-    let at_holder = or_is out holder nothing_row (found_at out _ known.item-next.ensures.value) in
-    let held = or_is first holder nothing_row (found_at first _ known.item-held.ensures.value) in
-    rw (ended_at known.args.b known.end-b) (
-      rw (known.put-2.ensures.items, ← held, known.put.ensures.items,
-          known.instruction.ensures.value, ← at_holder)
-        (has_linked out known.args.exit known.args.target holder (rw at_target is_holder)))

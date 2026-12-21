@@ -16,20 +16,3 @@
 data Susp (A : Type 0) : Type 0 where
   north : Susp A
   south : Susp A
-  merid : (a : A) → (i : 𝕀) → Susp A [i = 0 ↦ north | i = 1 ↦ south]
-
--- coe along a line of suspensions whose parameter moves along F
-move : (F : 𝕀 → Type 0) (a : F 0) (i : 𝕀) → Susp (F 1)
-move = λ F a (i : 𝕀). coe 0 1 (z. Susp (F z)) (merid (F 0) a i)
-
--- its boundary, restricted after building: under i = 0 it is coe of north, i.e. north
-move0 : (F : 𝕀 → Type 0) (a : F 0) (i : 𝕀) (y : Susp (F 1)) → Path (Susp (F 1)) (move F a i) y → [i = 0] → Path (Susp (F 1)) north y
-move0 = λ F a (i : 𝕀) y α. λ [i = 0]. α
-move1 : (F : 𝕀 → Type 0) (a : F 0) (i : 𝕀) (y : Susp (F 1)) → Path (Susp (F 1)) (move F a i) y → [i = 1] → Path (Susp (F 1)) south y
-move1 = λ F a (i : 𝕀) y α. λ [i = 1]. α
--- and coe r r is the identity
-moveRR : (F : 𝕀 → Type 0) (r : 𝕀) (a : F r) (i : 𝕀) → Path (Susp (F r)) (coe r r (z. Susp (F z)) (merid (F r) a i)) (merid (F r) a i)
-moveRR = λ F (r : 𝕀) a (i : 𝕀). ⟨_⟩ merid (F r) a i
--- a point constructor: rebuilt (no fields here: itself)
-moveN : (F : 𝕀 → Type 0) → Path (Susp (F 1)) (coe 0 1 (z. Susp (F z)) north) north
-moveN = λ F. ⟨_⟩ north

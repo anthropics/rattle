@@ -22,27 +22,3 @@ macro_rules! ones {
                 self.checked_ilog2()
             }
 
-            #[inline]
-            pub const fn isolate_lowest_one(self) -> $T {
-                self & self.wrapping_neg()
-            }
-
-            #[inline]
-            pub const fn isolate_highest_one(self) -> $T {
-                // Modulo the width, this amount is the highest one's place.
-                self & $T::wrapping_shl(1, !self.leading_zeros())
-            }
-
-            /// The fewest bits that hold it.
-            #[inline]
-            pub const fn bit_width(self) -> u32
-                ensures { specs.bits.IsWidth result self }
-            {
-                let bits: u32 = $width;
-                bits - self.leading_zeros()
-            }
-        }
-    )*};
-}
-
-each_unsigned!(ones);

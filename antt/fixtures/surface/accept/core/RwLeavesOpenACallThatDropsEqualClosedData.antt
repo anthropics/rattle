@@ -18,23 +18,3 @@ data Maybe (A : Type 0) : Type 0 where
   just : A → Maybe A
 
 data Pair (A B : Type 0) : Type 0 where
-  pair : A → B → Pair A B
-
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-abbrev D : Type 0
-D = Pair (Maybe ℕ) (Maybe ℕ)
-
-abbrev T' : Type 0
-T' = Pair (Maybe ℕ) (Maybe 𝔹)
-
-abbrev G : D → Type 0
-G n = Maybe ℕ × Pair (Maybe 𝔹) (Maybe (n ≡ n))
-
-abbrev k : (n : D) → Maybe ℕ → G n
-k n b = (b , pair nothing nothing)
-
-abbrev dropped : (Q : T' → (m : D) → G m → Type 0) (m : Maybe ℕ) → nothing ≡ m → Q (pair m nothing) (pair m m) (m , pair nothing nothing) → Q (pair nothing nothing) (pair nothing nothing) (k (pair nothing nothing) nothing)
-dropped Q m e h = rw e h

@@ -21,25 +21,3 @@ pub(crate) fn check_has_code(id: ItemId, uncompiled: &[Named<Refusal>]) -> Resul
 }
 
 #[never_panics]
-fn check_is_other(id: ItemId, other: &Named<Refusal>) -> Result<(), BuildError>
-    ensures { IfOk result (λ _. IsOtherThan id other.now) }
-{
-    if other.id().to_bits() == id.to_bits() {
-        return Err(BuildError::refused(other.name(), *other.item()));
-    }
-    Ok(())
-}
-
-#[never_panics]
-pub(crate) fn record_uncompiled(
-    id: ItemId,
-    name: &Name,
-    refusal: Refusal,
-    uncompiled: &mut Vec<Named<Refusal>>,
-)
-    ensures keeps { AssumesMore IsOtherThan uncompiled.old uncompiled.new }
-    ensures records { LacksCode uncompiled.new id }
-{
-    let entry = Named::new(id, name.clone(), refusal);
-    uncompiled.push(entry);
-}

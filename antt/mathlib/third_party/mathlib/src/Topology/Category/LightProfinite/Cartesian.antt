@@ -24,29 +24,3 @@ from mathlib.Topology.Category.LightProfinite.Basic use
     LightProfinite, LightProfinite-has_prop_and_totally
 from mathlib.Topology.Category.TopCat.Basic use
     TopCat-carrier-coded, TopCat-carrier-type, TopCat-str
-from mathlib.Topology.Compactness.Lindelof.Countable use lindelof_space as Countable-lindelof_space
-from mathlib.Topology.Connected.TotallyDisconnected use
-    Prod-totally_disconnected_space, TotallySeparatedSpace-totally_disconnected_space,
-    totally_separated_space_of_zero_dimensional
-from mathlib.Topology.InductiveDimension.Classes use zero_dimensional_space_of_indiscrete_topology
-from mathlib.Topology.MetricSpace.Defs use PUnit-metric_space
-pub mod LightProfinite where
-  pub from mathlib.Topology.Category.LightProfinite.Basic.LightProfinite use
-      has_prop_and_totally, second_countable_topology_carrier_to,
-      totally_disconnected_space_carrier_to
-
-pub mod LightProfinite where
-  instance abbrev pub cartesian_monoidal_category {ℓ} :
-      CartesianMonoidalCategory ⌜ LightProfinite {ℓ} ⌝
-  cartesian_monoidal_category =
-      CompHausLike.cartesian_monoidal_category
-        ⦃propP = λ X.
-          let instance iX = totally_disconnected_space_carrier_to {X = X} in
-          let instance iX' = second_countable_topology_carrier_to {X = X} in
-          λ Y.
-            let instance iY = totally_disconnected_space_carrier_to {X = Y} in
-            let instance iY' = second_countable_topology_carrier_to {X = Y} in
-            has_prop_and_totally (↥₁ X.to_top × ↥₁ Y.to_top)⦄
-
-pub from LightProfinite use
-    cartesian_monoidal_category as LightProfinite-cartesian_monoidal_category

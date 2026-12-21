@@ -8,12 +8,3 @@ cc_library(
     name = "callers",
     srcs = ["callers.c"],
     alwayslink = True,
-)
-
-program_test(
-    name = "early",
-    cc_deps = [":callers"],
-    interpret = False,
-    proved = False,
-    status = PANICKED,
-)

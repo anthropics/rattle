@@ -25,30 +25,3 @@ from mathlib.Prelude.Category use
     ObjectProperty-FullSubcategory-coded, ObjectProperty-faithful_ι, Preadditive,
     Preadditive-full_subcategory, ◌ˢᵗ
 
-mod Functor where
-  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive, additive_comp
-  pub from mathlib.CategoryTheory.Shift.CommShift.Functor use comm_shift_iso
-
-  pub mod Additive where
-    pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor.Additive use
-        of_comp-Faithful, of_iso
-
-pub mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use ι
-  pub from mathlib.CategoryTheory.ObjectProperty.Shift.ObjectProperty use IsStableUnderShift
-
-pub mod ObjectProperty where
-  pub additive_full_subcategory_shift_functor {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ}
-      ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄ ⦃paC : Preadditive 𝒞⦄
-      ⦃susPA : IsStableUnderShift 𝒞 P A⦄ (n : A) ⦃addCn : Functor.Additive (shift_functor 𝒞 n)⦄
-      → Functor.Additive (shift_functor (FullSubcategoryᶜ 𝒞 P) n)
-  additive_full_subcategory_shift_functor ⦃𝒞⦄ P n =
-      let this =
-        Functor.Additive.of_iso ⦃addF = Functor.additive_comp (ι 𝒞 P) (shift_functor 𝒞 n)⦄
-          (Iso.symm (Functor.comm_shift_iso (ι 𝒞 P) n)) in
-      Functor.Additive.of_comp-Faithful (shift_functor (FullSubcategoryᶜ 𝒞 P) n) (ι 𝒞 P)
-        ⦃addFG = this⦄
-
--- ── rulesets
-pub ruleset unmarked = (ObjectProperty.additive_full_subcategory_shift_functor)

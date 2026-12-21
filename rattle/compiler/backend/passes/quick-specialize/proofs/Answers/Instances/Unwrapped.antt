@@ -12,17 +12,3 @@ from Rattle.specializer.specs.Lemmas.Terms.Lists use found, or_is
 from RattleLemmas.Proofs.Rules use elements
 from std.Path use sym
 
-pub instances-unwrapped-item-requires : goal.instances-unwrapped-item-requires-goal
-instances-unwrapped-item-requires known = grind (usual, elements)
-
-pub instances-unwrapped-returns-then-is_wrapper :
-    goal.instances-unwrapped-returns-then-is_wrapper-goal
-instances-unwrapped-returns-then-is_wrapper known = λ _ calls.
-    let terms = known.args.terms.now in
-    rw (← or_is terms.arguments _ 0 (found terms.arguments _ known.item.ensures.value)) (
-      wraps_first terms known.args.term known.look-node.result 0
-        (has_callee_node terms known.args.term known.look-node.ensures.value calls)
-        (sym (rw known.if-is_wrapper.is at known.is_wrapper.ensures.value)) calls)
-
-pub instances-unwrapped-returns : goal.instances-unwrapped-returns-goal
-instances-unwrapped-returns known = grind (usual, elements)

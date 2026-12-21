@@ -25,29 +25,3 @@ sum_fin_gen0 {A = A} -+A- 0A r_unit (suc n) f ind =
           i))
       (r_unit 0A)
 
--- @generated sum_fin_gen_hom
-unfoldable pub sum_fin_gen_hom {ℓ} :
-    {A : Type ℓ} (-+A- : A → A → A) (0A : A) (r_unit : (x : A) → ◌≡◌ {A = A} (-+A- x 0A) x)
-    (comm : (x y : A) → ◌≡◌ {A = A} (-+A- x y) (-+A- y x))
-    (assocA : (x y z : A) → ◌≡◌ {A = A} (-+A- x (-+A- y z)) (-+A- (-+A- x y) z)) (n : Nat)
-    (f g : Fin n → A)
-    → ◌≡◌ {A = A}
-        (sum_fin_gen {A = A} n -+A- 0A λ x. -+A- (f x) (g x))
-        (-+A- (sum_fin_gen {A = A} n -+A- 0A f) (sum_fin_gen {A = A} n -+A- 0A g))
-unfolding sum_fin_gen
-sum_fin_gen_hom {A = A} -+A- 0A r_unit comm assocA zero f g = λ i. rev {A = A} (λ k. r_unit 0A k) i
-sum_fin_gen_hom {A = A} -+A- 0A r_unit comm assocA (suc n) f g =
-    ◌∙◌ {A = A}
-      {x = -+A- (-+A- (f (flast n)) (g (flast n)))
-        (sum_fin_gen {A = A} n -+A- 0A λ x. -+A- (f (inject_suc n x)) (g (inject_suc n x)))}
-      {y = -+A- (-+A- (f (flast n)) (g (flast n))) (
-        -+A- (sum_fin_gen {A = A} n -+A- 0A λ x. f (inject_suc n x))
-          (sum_fin_gen {A = A} n -+A- 0A λ x. g (inject_suc n x)))}
-      {z = -+A- (-+A- (f (flast n)) (sum_fin_gen {A = A} n -+A- 0A λ x. f (inject_suc n x)))
-        (-+A- (g (flast n)) (sum_fin_gen {A = A} n -+A- 0A λ x. g (inject_suc n x)))}
-      (λ i. -+A- (-+A- (f (flast n)) (g (flast n))) (
-        sum_fin_gen_hom {A = A} -+A- 0A r_unit comm assocA n (λ x. f (inject_suc n x))
-          (λ x. g (inject_suc n x)) i))
-      (move4 {A = A} (f (flast n)) (g (flast n))
-        (sum_fin_gen {A = A} n -+A- 0A λ x. f (inject_suc n x))
-        (sum_fin_gen {A = A} n -+A- 0A λ x. g (inject_suc n x)) -+A- assocA comm)

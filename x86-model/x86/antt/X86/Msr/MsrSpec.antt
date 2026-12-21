@@ -13,18 +13,3 @@ pub record MsrSpec : Type 0 where
   pub implemented : CpuModel → Bool
   pub read : Regs → Sem (Bits 64)
   pub write : Bits 64 → Sem Unit
-  -- True of the numbers from 800H to 8FFH. SDM 3A 13.12.2, APM 2 16.11.
-  pub needsX2Mode : Bool
-  -- What WRMSR adds to WRMSRNS.
-  pub afterWrite : Sem Unit
-
-unfoldable pub serializing :
-    (implemented : CpuModel → Bool) (read : Regs → Sem (Bits 64)) (write : Bits 64 → Sem Unit)
-    → MsrSpec
-serializing implemented read write = record {
-  implemented = implemented;
-  read = read;
-  write = write;
-  needsX2Mode = false;
-  afterWrite = serialize;
-}

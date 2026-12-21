@@ -16,21 +16,3 @@ unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Products.Cofan use
     is_colimit_of_is_iso_sigma_desc, is_colimit_trans
 pub from mathlib.CategoryTheory.Limits.Types.Coproducts.Cofan use
     Nonempty-IsColimit_iff_Bijective-from_sigma, cofan_types, cofan_types-pt, cofan_types-ι,
-    eq_of_inj_apply_eq_of_IsColimit, inj_Injective_of_IsColimit, inj_JointlySurjective_of_IsColimit,
-    inj_apply_eq_iff_of_IsColimit
-pub mod IsColimit where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Products.Cofan.IsColimit use
-      fac, fac_assoc, hom_ext, inj_desc, inj_desc_assoc, mk-desc
-  pub from mathlib.CategoryTheory.Limits.Types.Coproducts.Cofan.IsColimit use cofan_types_iff
-  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Opposites.Products.Cofan.IsColimit use op
-  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Products.Cofan.IsColimit use
-      desc, mk, prod
-
--- ── rulesets
-pub ruleset simps = (mathlib.CategoryTheory.Limits.Shapes.Products.Cofan.IsColimit.fac,
-    mathlib.CategoryTheory.Limits.Shapes.Products.Cofan.IsColimit.fac_assoc,
-    mathlib.CategoryTheory.Limits.Shapes.Products.Cofan.IsColimit.inj_desc,
-    mathlib.CategoryTheory.Limits.Shapes.Products.Cofan.IsColimit.inj_desc_assoc,
-    mathlib.CategoryTheory.Limits.Shapes.Products.Cofan.IsColimit.mk-desc,
-    mathlib.CategoryTheory.Limits.Shapes.Products.Cofan.ext_hom-hom,
-    mathlib.CategoryTheory.Limits.Shapes.Products.Cofan.ext_inv-hom)

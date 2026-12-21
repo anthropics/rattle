@@ -29,34 +29,3 @@ pub enum BuildError {
     OtherLimits,
     /// The `RuntimeConfig` counts another stack reserve than the cache's.
     OtherReserve,
-
-    /// No piece has this item's code.
-    NotCompiled(Name),
-    /// This item's code was compiled from other MIR.
-    OtherMir(Name),
-    /// Some code relies on another definition of this type or impl.
-    StaleDeclaration(Name),
-    /// This function and a caller disagree on how its arguments are passed.
-    StaleConvention(Name),
-    /// This function has a part of MIR that no backend's proof covers.
-    Unproved(Name),
-    /// The program needs this item's thunk or recipe, which was left out.
-    LeftOut(Name),
-    /// The executable has a thread local, or a static with a table, that isn't in the proved MIR.
-    UnprovedLocal,
-    /// The optimizer read another version of this item.
-    StaleRewrite(ItemId),
-    /// A recipe leads to this specialized copy, which the link can't vouch for.
-    UnusableCopy(ItemId),
-}
-
-impl BuildError {
-    #[never_panics]
-    pub fn refused(name: &Name, refusal: Refusal) -> Self {
-        match refusal {
-            Refusal::LargeType => BuildError::TypeTooLarge(name.clone()),
-            Refusal::Unproved => BuildError::Unproved(name.clone()),
-            other => BuildError::Refused(name.clone(), other),
-        }
-    }
-}

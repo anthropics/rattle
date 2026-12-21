@@ -6,10 +6,3 @@
 -- twin: accept/records/RecordPatternAtADeclaredRecord.antt; its `blank`; broken: a name at a field whose second argument is implicit
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-record R : Type 1 where
-  f : ℕ → {A : Type 0} → A → A
-
-g : R → ℕ
-g = λ record { f = p }. p zero ℕ zero

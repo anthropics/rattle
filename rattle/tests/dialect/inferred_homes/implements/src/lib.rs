@@ -11,16 +11,3 @@ mod hidden {
 }
 
 pub struct Inner;
-pub struct Unit;
-
-impl Counts<hidden::Unit> for Wrapped<Inner> {
-    fn count(&self) -> u32 {
-        5
-    }
-}
-
-impl Counts<Unit> for Wrapped<Option<hidden::Inner>> {
-    fn count(&self) -> u32 {
-        6
-    }
-}

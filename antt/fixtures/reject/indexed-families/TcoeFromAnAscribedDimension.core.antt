@@ -5,10 +5,3 @@
 -- types"). Here a `tcoe` starts at `the 𝕀 0`. It would evaluate to one, so nothing but that grammar refuses it.
 
 data ℕ : Type 0 where
-  zero : ℕ
-
-data Vec (A : Type 0) : ℕ → Type 0 where
-  vnil : Vec A zero
-
-t : (A : Type 0) → Vec A zero → Vec A zero
-t = λ A v. tcoe (the 𝕀 0) 1 (z. Vec A) ⟨zero⟩ v

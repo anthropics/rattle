@@ -15,20 +15,3 @@ from std.Bool use cond
 abbrev pub sse : FloatOp → SseOp
 sse FloatOp.Add = SseOp.Add
 sse FloatOp.Sub = SseOp.Sub
-sse FloatOp.Mul = SseOp.Mul
-sse FloatOp.Div = SseOp.Div
-sse (FloatOp.Of u) = SseOp.Of u
-
--- the NaN that an invalid operation gives
-abbrev pub indefinite : Format → ℕ
-indefinite f = top f + ones f * hid f + hid f / 2
-
-unfoldable pub choices : Floats
-choices = record {
-  nan =
-      λ f a b. cond (nan_bits f a) (quieted f a) (cond (nan_bits f b) (quieted f b) (indefinite f));
-  nan3 = λ f a b c.
-      cond (nan_bits f a) (quieted f a)
-        (cond (nan_bits f b) (quieted f b) (cond (nan_bits f c) (quieted f c) (indefinite f)));
-  above = λ f w a. 2 ^ sign_place w;
-}

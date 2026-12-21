@@ -23,28 +23,3 @@ pub mod HasInitial where
       ⦃𝒟 : Category {μ, ν} D⦄ (e : 𝒟 ⥤ 𝒞) ⦃iniC : HasInitial 𝒞⦄ ⦃eque : Functor.IsEquivalence e⦄
       → HasInitial 𝒟
   of_IsEquivalence e = search Adjunction.HasColimitsOfShape-of_IsEquivalence
-
-pub mod Equivalence where
-  pub HasInitial-iff {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (e : 𝒞 ≌ 𝒟)
-      → HasInitial 𝒞 ↔ HasInitial 𝒟
-  HasInitial-iff e =
-      (λ x. HasInitial.of_IsEquivalence e.inverse ⦃iniC = x⦄ ⦃eque = is_equivalence_inverse e⦄,
-        λ x. HasInitial.of_IsEquivalence e.functor ⦃iniC = x⦄ ⦃eque = is_equivalence_functor e⦄)
-
-pub mod HasTerminal where
-  pub of_IsEquivalence {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (e : 𝒟 ⥤ 𝒞) ⦃terC : HasTerminal 𝒞⦄ ⦃eque : Functor.IsEquivalence e⦄
-      → HasTerminal 𝒟
-  of_IsEquivalence e = search Adjunction.HasLimitsOfShape-of_IsEquivalence
-
-pub mod Equivalence where
-  pub HasTerminal-iff {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (e : 𝒞 ≌ 𝒟)
-      → HasTerminal 𝒞 ↔ HasTerminal 𝒟
-  HasTerminal-iff e =
-      (λ x. HasTerminal.of_IsEquivalence e.inverse ⦃terC = x⦄ ⦃eque = is_equivalence_inverse e⦄,
-        λ x. HasTerminal.of_IsEquivalence e.functor ⦃terC = x⦄ ⦃eque = is_equivalence_functor e⦄)

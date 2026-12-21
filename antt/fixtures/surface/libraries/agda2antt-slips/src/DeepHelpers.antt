@@ -23,27 +23,3 @@ entry k x rec false = plus x rec
 
 -- @generated dbl
 abbrev pub dbl : (x : ℕ) → ℕ
-dbl zero = zero
-dbl (suc k) = entry k (suc zero) (dbl k) true
-
--- @generated dbl-it
-abbrev pub dbl-it : Base⋅.◌≡◌ {A = ℕ} (dbl (suc (suc zero))) (suc (suc (suc (suc zero))))
-dbl-it = refl
-
--- @generated go
-abbrev pub go : (k : ℕ) → (x : ℕ) → (rec : ℕ) → ℕ
-go k x rec = plus x rec
-
--- @generated h
-abbrev pub h : (k : ℕ) → (rec : ℕ) → ℕ
-h k rec = go k (suc k) rec
-
--- @generated tri
-abbrev pub tri : (x : ℕ) → ℕ
-tri zero = zero
-tri (suc k) = h k (tri k)
-
--- @generated tri-it
-abbrev pub tri-it : Base⋅.◌≡◌ {A = ℕ} (tri (suc (suc (suc zero)))) (suc (suc (suc (suc (suc (suc zero))))))
-tri-it = refl
-

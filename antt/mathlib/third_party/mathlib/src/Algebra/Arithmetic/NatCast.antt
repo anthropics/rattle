@@ -16,20 +16,3 @@ from mathlib.Prelude.Base use NatCast, Neg, nat_cast, ℕ, -◌
 instance abbrev pub has_nat_cast : NatCast ℕ
 has_nat_cast = record { nat_cast = λ n. n }
 
-abbrev pub cast {ℓ} : {R : Type ℓ} ⦃ncR : NatCast R⦄ → ℕ → R
-cast n = nat_cast n
-
--- At the level of `^`, so that `-# 2 ^ n` is −(2ⁿ), as Lean reads `-2 ^ n`.
-infixr 80 -#◌
-abbrev pub -#◌ {ℓ} : {R : Type ℓ} ⦃negR : Neg R⦄ ⦃ncR : NatCast R⦄ (n : ℕ) → R
--#◌ n = - cast n
-
-abbrev pub #⟨◌⟩ {ℓ} : (R : Type ℓ) ⦃ncR : NatCast R⦄ (n : ℕ) → R
-#⟨◌⟩ R n = cast n
-
-infix 1000 #◌
-abbrev pub #◌ {ℓ} : {R : Type ℓ} ⦃ncR : NatCast R⦄ (n : ℕ) → R
-#◌ n = cast n
-
-abbrev pub ℕ↑ {ℓ} : {R : Type ℓ} ⦃ncR : NatCast R⦄ (n : ℕ) → R
-ℕ↑ n = cast n

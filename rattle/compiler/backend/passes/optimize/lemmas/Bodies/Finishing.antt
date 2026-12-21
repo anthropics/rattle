@@ -16,21 +16,3 @@ from std.List use List, ◌++◌
 from std.Path use ◌≡◌
 
 pub has_its_terms : (it : Function) {count : ℕ} {types : List Written}
-    → HasTermsInOrder it.generics
-    → terms_of it ≡ count
-    → it.parameters ++ it.variables ≡ types
-    → AreTyped count types
-    → IsTypeBelow count it.result
-    → it.entry ≡ Entry-variants.Start
-    → IsTyped count (body_of it.body)
-    → HasItsTerms it
-has_its_terms it {count} in_order is_count are_types each result starts body =
-    let (parameters, variables) =
-      all_split (IsTypeBelow count) it.parameters it.variables (rw are_types each) in
-    record {
-      in_order = in_order;
-      parameters = rw is_count parameters;
-      variables = rw is_count variables;
-      result = rw is_count result;
-      body = rw is_count body;
-    }

@@ -10,14 +10,3 @@ from mathlib.Order.Defs.Lattice use
 from mathlib.Order.Defs.LinearOrder use LinearOrder, not-le
 from mathlib.Order.Defs.PartialOrder use PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt
 from mathlib.Order.Lattice use distrib_lattice_of_linear_order
-from mathlib.Prelude.Base use Coded, Le, ◌<◌, ◌≡◌, ◌≤◌
-
-pub mod IntervalCases where
-  pub of_lt_left {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {a b a' : α} (h : a < b) (eq : a ≡ a')
-      → ¬ b ≤ a'
-  of_lt_left h eq = grind not-le
-
-  pub of_le_right {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {a b b' : α} (h : a ≤ b) (eq : b ≡ b') → a ≤ b'
-  of_le_right h eq = grind

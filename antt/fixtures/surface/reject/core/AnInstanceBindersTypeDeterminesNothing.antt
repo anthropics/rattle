@@ -14,18 +14,3 @@ data ℕ : Type 0 where
 record Pointed (A : Type 0) : Type 0 where
   point : A
 
-only_there : {A : Type 0} ⦃o : Pointed A⦄ → ℕ
-only_there = zero
-
-instance pointed : Pointed ℕ
-pointed = record { point = zero }
-
-used : ℕ
-used = only_there
-
-a_dimension : ⦃i : 𝕀⦄ → ℕ
-a_dimension = zero
-
-data Tree : Type 0 where
-  leaf : Tree
-  node : ⦃t : Tree⦄ → Tree

@@ -10,14 +10,3 @@ data ℕ : Type 0 where
 
 abbrev F : ℕ → Type 0
 F zero = ℕ → ℕ
-F (suc n) = ℕ
-
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-data I : ℕ → Type 0 where
-  at : (n : ℕ) → I n
-
-abbrev g : {n : ℕ} → I n → F n → ℕ
-g = λ {n} i (x : F (dbl _)). zero

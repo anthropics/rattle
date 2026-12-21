@@ -15,19 +15,3 @@ motion-versions-check-lines-adds = record {
       loops.Ranged now.y-initial (λ at. now.y-initial ≤ now.y-end → at ≤ now.y-end) now.y
         λ y-at.
           Fits now.alive.old
-          × ((p : Place)
-              → Rests now.s.now now.alive.old p y-at
-              → Rests now.s.now now.alive-initial.old p now.y-initial);
-}
-
-abbrev pub motion-versions-check-lines-both : goal.motion-versions-check-lines-both-given {0}
-motion-versions-check-lines-both = record {
-  loop-x = λ now.
-      Fits now.alive.old
-      × (now.x ≤ end_row now.s.now.source.now now.args.block.id)
-      × (now.y ≤ now.stop)
-      × (Rests now.s.now now.alive.old (Place.Rest now.args.block now.x) now.y
-          → Rests now.s.now now.alive-initial.old (Place.Rest now.args.block now.x-initial)
-              now.y-initial);
-  loop-x-measure = λ now. end_row now.s.source.now now.args.block.id - now.x;
-}

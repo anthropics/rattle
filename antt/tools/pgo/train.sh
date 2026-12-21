@@ -20,25 +20,3 @@ for folder in "$work"/{lib,lib/native-text,lib/reals-classical,port/*}/; do
   folders[$!]=${folder#"$work"/}
 done
 for check in "${!folders[@]}"; do
-  wait "$check" || {
-    echo "\`antt check ${folders[$check]}\` ended with status $?, so there is no profile. Its last lines:" >&2
-    tail -n 20 "$work/${folders[$check]}/log" >&2
-    exit 1
-  }
-done
-if (($# > 3)); then
-  for folder in "${folders[@]}"; do
-    LLVM_PROFILE_FILE=$work/%p.profraw "$4" --kernel both --allow-native-ext nat,char,string \
-      --allow-axioms Prim.Axiom.lem,Prim.Axiom.ac "$work/$folder/cache" >"$work/$folder/log" 2>&1 &
-    again[$!]=$folder
-  done
-  for check in "${!again[@]}"; do
-    wait "$check" || {
-      echo "\`antt-core\` on the checked files of ${again[$check]} ended with status $?, so there is no profile. Its last line:" >&2
-      tail -n 1 "$work/${again[$check]}/log" >&2
-      exit 1
-    }
-  done
-fi
-# -sparse: a function that never ran is compiled as without a profile.
-"$2" merge -sparse -o "$3" "$work"/*.profraw

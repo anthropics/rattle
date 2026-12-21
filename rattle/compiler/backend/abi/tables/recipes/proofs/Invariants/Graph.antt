@@ -28,32 +28,3 @@ graph-impl-Graph-add_asks = record {
       Upto now.asks.now item-index
         λ done. Repeats (AddsAsk now.uses.now) now.self-initial.old done now.self.old;
 }
-
-abbrev pub graph-impl-Graph-add_terms : goal.graph-impl-Graph-add_terms-given {0}
-graph-impl-Graph-add_terms = record {
-  loop-item = λ now. loops.Yielded now.item-iterator-initial now.item-iterator λ item-yielded.
-      HasGiven now.item-iterator-initial item-yielded now.item-iterator
-      × Repeats AddsTerm now.self-initial.old item-yielded now.self.old;
-  loop-item-measure = λ now. length now.item-iterator;
-}
-
-abbrev pub graph-impl-Graph-go_out : goal.graph-impl-Graph-go_out-given {0}
-graph-impl-Graph-go_out = record {
-  loop-item = λ now.
-      loops.Ranged now.item-initial (λ at. now.item-initial ≤ now.item-end → at ≤ now.item-end)
-        now.item λ item-at. now.self.old ≡ times gone_out now.self-initial.old item-at;
-}
-
-abbrev pub graph-impl-Graph-take_arguments : goal.graph-impl-Graph-take_arguments-given {0}
-graph-impl-Graph-take_arguments = record {
-  loop-item = λ now.
-      loops.Ranged now.item-initial (λ at. now.item-initial ≤ now.item-end → at ≤ now.item-end)
-        now.item λ item-at. now.self.old ≡ times with_argument now.self-initial.old item-at;
-}
-
-abbrev pub graph-impl-Graph-types : goal.graph-impl-Graph-types-given {0}
-graph-impl-Graph-types = record {
-  loop-item = λ now. loops.Counted now.item-iterator-initial now.item-iterator λ item-index.
-      Upto now.types.now item-index
-        λ done. traverse (value_for now.self.now) done ≡ some now.out.old;
-}

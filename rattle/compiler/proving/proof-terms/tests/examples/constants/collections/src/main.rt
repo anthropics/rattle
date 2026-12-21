@@ -20,25 +20,3 @@ static LIST: Mutex<LinkedList<u32>> = Mutex::new(LinkedList::new());
 struct Pipe<T> {
     label: String,
     ends: Mutex<(VecDeque<T>, VecDeque<String>)>,
-}
-
-static PIPE: Pipe<u8> = Pipe {
-    label: String::new(),
-    ends: Mutex::new((VecDeque::new(), VecDeque::new())),
-};
-
-static JOBS: Mutex<Queue<u64>> = Mutex::new(Queue::new(7));
-static DONE: Mutex<Percent> = Mutex::new(Percent::zero());
-
-fn main() -> u8 {
-    TEXT.lock().unwrap().push('a');
-    LINES.lock().unwrap().push(PIPE.label.clone());
-    NAMES.lock().unwrap().insert(1, String::new());
-    SEEN.lock().unwrap().insert(1);
-    LARGEST.lock().unwrap().push(1);
-    LIST.lock().unwrap().push_back(1);
-
-    let rest = DONE.lock().unwrap().rest();
-    PIPE.ends.lock().unwrap().0.push_back(rest);
-    JOBS.lock().unwrap().limit()
-}

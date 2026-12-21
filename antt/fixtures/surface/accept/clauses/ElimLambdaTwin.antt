@@ -9,13 +9,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 abbrev pred : ℕ → ℕ
-pred = elim [ zero ↦ zero | suc n ↦ n ]
-
-abbrev double : ℕ → ℕ
-double = elim
-  [ zero ↦ zero
-  | suc (n → h) ↦ suc (suc h)
-  ]
-
-abbrev d2 : ℕ
-d2 = double (pred (suc (suc (suc zero))))

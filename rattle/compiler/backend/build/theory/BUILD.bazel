@@ -16,20 +16,3 @@ rattle_library(
         "//compiler/backend/link",
         "//compiler/backend/passes/atomics/executable:one_thread",
         "//compiler/backend/passes/common/executable:inlined",
-        "//compiler/backend/passes/optimize/rewrite",
-        "//compiler/backend/passes/prune/executable:pruned",
-        "//compiler/backend/passes/prune/pass:pruning",
-        "//compiler/backend/passes/recursion/executable:recurred",
-        "//compiler/backend/passes/statics/executable:folded",
-        "//compiler/backend/refinement/linux",
-        "//compiler/mir",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "rewrite_theory_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":rewrite_theory",
-)

@@ -12,16 +12,3 @@ from Rattle.o3_tracking.specs.Statements use reader_of
 from Rattle.o3_tracking.specs.Within use Taken
 from RattleDenotation.Context use Action
 from RattleDenotation.Operations use Call, Op
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Intrinsic, Local
-from RattleLanguage.Value use Value
-from RattleTrees.Node use ◌⊕◌
-from RattleTrees.Tree use Tree
-from std.List use List
-from std.Option use Option
-
-abbrev pub running : Run → Intrinsic → List Mir.Operand → Option Action → Tree (Op ⊕ Call) Value
-running it = Reading.running (reader_of it)
-
-abbrev pub SetsFromWord : Run → Taken → (from to : Code) → Local → (word : Operand) → Type 0
-SetsFromWord it = Reading.SetsFromWord (reader_of it)

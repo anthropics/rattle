@@ -10,14 +10,3 @@ from Rattle.wide_low.specs.Grown use Sized
 
 abbrev pub share : (generics : _) → goal.share-given {0} generics
 share generics = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
-}
-
-abbrev pub undo : (generics : _) → goal.undo-given {0} generics
-undo generics = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Sized now.f.old;
-}

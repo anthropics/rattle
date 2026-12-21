@@ -9,14 +9,3 @@ use Rattle.interpreter.crate.given {𝓁} as goal
 
 abbrev pub language-bits-carryless_product : goal.language-bits-carryless_product-given {0}
 language-bits-carryless_product = record {
-  loop-place = λ now.
-      loops.Ranged now.place-initial (λ at. now.place-initial ≤ now.place-end → at ≤ now.place-end)
-        now.place λ place-at. Unit;
-}
-
-abbrev pub language-bits-deposited : goal.language-bits-deposited-given {0}
-language-bits-deposited = record {
-  loop-place = λ now.
-      loops.Ranged now.place-initial (λ at. now.place-initial ≤ now.place-end → at ≤ now.place-end)
-        now.place λ place-at. Unit;
-}

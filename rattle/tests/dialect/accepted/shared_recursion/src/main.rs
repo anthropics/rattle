@@ -25,29 +25,3 @@ impl Next for Down {
     #[inline(never)]
     fn next(depth: u64) -> u64 {
         step(depth - 1)
-    }
-}
-
-/// It opens a `dyn`, so the optimizer leaves it alone.
-fn start<N: Next>(job: Box<dyn Job>, depth: u64) -> u64 {
-    let own = job.run();
-    if depth == 0 { own } else { N::next(depth) + own }
-}
-
-fn bulky(at: u64) -> u64 {
-    let mut buffer = [0u8; 2000];
-    buffer[at as usize % 2000] = 1;
-    black_box(&mut buffer)[7] as u64
-}
-
-#[inline(never)]
-fn step(depth: u64) -> u64 {
-    if depth == u64::MAX {
-        return bulky(depth);
-    }
-    start::<Down>(black_box(Box::new(1u64)), depth)
-}
-
-fn main() {
-    assert_eq!(step(black_box(12_000)), 12_001);
-}

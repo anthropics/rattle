@@ -22,26 +22,3 @@ fn same<T>(it: T) -> T {
 fn either<T>(first: T, second: T, is_first: bool) -> T {
     if is_first { first } else { second }
 }
-
-fn count<const N: usize>(all: [Box<dyn Debug>; N]) -> usize {
-    all.len()
-}
-
-fn main() {
-    println!("{}", size(&black_box(vec![1; 4])));
-    println!("{}", size(&same([1, 2, 3])));
-    println!("{}", size(&same(vec![1, 2].into_boxed_slice())));
-    println!("{}", zero(&mut same(vec![1, 2])));
-    println!("{}", size(&either(vec![1], Vec::new(), false)));
-    println!("{}", size(&either([1], [2], false)));
-    println!("{}", size(&same(same(vec![200; 2]))));
-    println!("{}", size(&std::array::from_fn::<_, 3, _>(|i| i as u8)));
-    println!("{}", size(&std::mem::take(&mut vec![1, 2, 3])));
-    let typed: [u8; 2] = same([1, 2]);
-    println!("{:?}", typed);
-
-    // A written array does decide the parameter.
-    println!("{}", count(same([Box::new(1u8), Box::new("a")])));
-    let open: [Box<dyn Debug>; _] = same([Box::new(1u8), Box::new("a")]);
-    println!("{:?}", open);
-}

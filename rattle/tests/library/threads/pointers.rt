@@ -23,28 +23,3 @@ fn null_like<'a>(_number: &'a u8) -> AtomicPtr<&'a u8> {
     AtomicPtr::default()
 }
 
-fn outlives_what_its_type_borrows() {
-    let _pointer;
-    let number = 1;
-    _pointer = null_like(&number);
-}
-
-fn main() {
-    outlives_what_its_type_borrows();
-
-    let mut top: AtomicPtr<Node> = AtomicPtr::default();
-    std::thread::scope(|scope| {
-        for _ in 0..4 {
-            scope.spawn(|| (1..=100).for_each(|value| push(&top, value)));
-        }
-    });
-    println!("{}", top.compare_exchange(null_mut(), null_mut(), SeqCst, SeqCst).is_err());
-
-    let (mut next, mut total) = (top.swap(null_mut(), SeqCst), 0);
-    while !next.is_null() {
-        let node = unsafe { Box::from_raw(next) };
-        total += node.value;
-        next = node.next;
-    }
-    println!("{total} {}", top.get_mut().is_null());
-}

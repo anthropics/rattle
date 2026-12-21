@@ -15,19 +15,3 @@ abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 ◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
 data Both (A B : Type 0) : Type 0 where
-  both : Maybe A → Maybe B → Both A B
-
-abbrev dup : (A B : Type 0) (p : A ≡ B) → Maybe A → Both A B
-dup A B p x = both x (coe 0 1 (i. Maybe (p i)) x)
-
-abbrev at-the-second : (A B : Type 0) (p : A ≡ B) (Q : Both A B → Type 0) (m : Maybe B) → nothing ≡ m → Q (both nothing m) → Q (dup A B p nothing)
-at-the-second A B p Q m e h = rw e h
-
-abbrev at-the-first : (A B : Type 0) (p : A ≡ B) (Q : Both A B → Type 0) (m : Maybe A) → nothing ≡ m → Q (both m nothing) → Q (dup A B p nothing)
-at-the-first A B p Q m e h = rw e h
-
-abbrev by-simp : (A B : Type 0) (p : A ≡ B) (Q : Both A B → Type 0) (m : Maybe B) → nothing ≡ m → Q (both nothing m) → Q (dup A B p nothing)
-by-simp A B p Q m e h = simp e h
-
-abbrev written-out : (A B : Type 0) (p : A ≡ B) (Q : Both A B → Type 0) (m : Maybe B) → nothing ≡ m → Q (both nothing m) → Q (both nothing nothing)
-written-out A B p Q m e h = rw e h

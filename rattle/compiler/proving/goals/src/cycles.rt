@@ -26,30 +26,3 @@ pub fn in_order(edges: &Edges) -> Vec<Vec<ItemId>> {
 
     let mut seen = BTreeSet::new();
     let mut components = Vec::new();
-    while let Some(node) = finished.pop() {
-        let component = postorder(&reversed, node, &mut seen);
-        if !component.is_empty() {
-            components.push(component);
-        }
-    }
-    components.reverse();
-    components
-}
-
-/// Visits the nodes that `start` reaches and that weren't seen before.
-fn postorder(edges: &Edges, start: ItemId, seen: &mut BTreeSet<ItemId>) -> Vec<ItemId> {
-    let mut order = Vec::new();
-    let mut pending = vec![(start, false)];
-
-    while let Some((node, is_finished)) = pending.pop() {
-        if is_finished {
-            order.push(node);
-        } else if seen.insert(node) {
-            pending.push((node, true));
-            if let Some(successors) = edges.get(&node) {
-                pending.extend(successors.iter().map(|next| (*next, false)));
-            }
-        }
-    }
-    order
-}

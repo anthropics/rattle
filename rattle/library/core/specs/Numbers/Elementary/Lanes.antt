@@ -27,31 +27,3 @@ InLanes count Holds x result = (i : ℕ) → i < count → Holds (get_or x i zer
 
 abbrev pub InEach : Relation → (x result : List Float) → Type 0
 InEach Holds x result = (length result ≡ length x) × InLanes (length x) Holds x result
-
-abbrev pub AllNear : Format → (Float → Outcome) → (x result : List Float) → Type 0
-AllNear f outcome = InEach (IsNear f outcome)
-
-abbrev pub AllSame : Format → (model : Float → Float) (x result : List Float) → Type 0
-AllSame f model = InEach (IsSame f model)
-
--- ---- Functions of two vectors
-
-abbrev pub AreNear : Format → (Float → Float → Outcome) → Float → Relation
-AreNear f outcome x = IsNear f (outcome x)
-
-abbrev pub AreSame : Format → (model : Float → Float → Float) → Float → Relation
-AreSame binary64 model x y result = IsSame binary64 (model x) y result
-AreSame binary32 model x y result = NotNan x → IsSame binary32 (model x) y result
-
-abbrev pub InBoth : (count : ℕ) → (Float → Relation) → (x y result : List Float) → Type 0
-InBoth count Holds x y result =
-    (i : ℕ) → i < count → Holds (get_or x i zero) (get_or y i zero) (get_or result i zero)
-
-abbrev pub InEachOfBoth : (Float → Relation) → (x y result : List Float) → Type 0
-InEachOfBoth Holds x y result = (length result ≡ length x) × InBoth (length x) Holds x y result
-
-abbrev pub BothNear : Format → (Float → Float → Outcome) → (x y result : List Float) → Type 0
-BothNear f outcome = InEachOfBoth (AreNear f outcome)
-
-abbrev pub BothSame : Format → (model : Float → Float → Float) (x y result : List Float) → Type 0
-BothSame f model = InEachOfBoth (AreSame f model)

@@ -13,17 +13,3 @@ rattle_binary(
 stack_test(
     name = "listed_test",
     as_baseline = True,
-    program = ":vectors",
-    recursion = "recursion.txt",
-    stack_size = 4 << 20,
-)
-
-# The program overflows a stack of this size. It would seem to fit if each vector counted once.
-stack_test(
-    name = "small_stack_test",
-    as_baseline = True,
-    error = "the deepest stack",
-    program = ":vectors",
-    recursion = "recursion.txt",
-    stack_size = 1400 << 10,
-)

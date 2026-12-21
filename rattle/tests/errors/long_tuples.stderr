@@ -20,24 +20,3 @@ error: expected `T`, found `(T,)`
   --> long_tuples.rt:21:60
    |
 21 |     (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, (last,))
-   |                                                            ^^^^^^^
-
-error: `(u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, Linear)` doesn't implement `Clone`, since `Linear` doesn't implement `Clone`
-  --> long_tuples.rt:27:5
-   |
-27 |     Clone::clone(&all).17
-   |     ^^^^^^^^^^^^^^^^^^
-
-error: this needs an `unsafe` block
-  --> long_tuples.rt:34:5
-   |
-34 |     named(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-error: expected `fn(u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8) -> ()`, found `fn(u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, (u8, u8)) -> ()`
-  --> long_tuples.rt:38:5
-   |
-38 |     f
-   |     ^
-
-found 7 errors

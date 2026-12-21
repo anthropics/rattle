@@ -22,26 +22,3 @@ f (suc m) y = elim y [ zero ↦ zero | suc (k → hk) ↦ suc (hk + f m k) ]
 
 abbrev tf : Eq ℕ (f (suc zero) (suc (suc zero))) (suc (suc (suc zero)))
 tf = rfl
-
--- The scrutinee is bound inside the clause: no hypothesis of `g` depends on it.
-abbrev g : ℕ → ℕ
-g zero = zero
-g (suc m) = let y = suc zero in elim y [ zero ↦ zero | suc (k → hk) ↦ suc (hk + g m) ]
-
--- The call is bound before the `elim`, which says openly that it is the call at the block's `x`.
-mod _ (x : ℕ) where
-  abbrev h : ℕ → ℕ
-  h zero = x
-  h (suc m) = let r = h m in elim x [ zero ↦ zero | suc (k → hk) ↦ suc (hk + r) ]
-
-abbrev th : Eq ℕ (h (suc (suc zero)) (suc zero)) (suc (suc (suc (suc (suc (suc zero))))))
-th = rfl
-
--- An index that the call leaves out is pinned by `v`'s type.
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-
-abbrev s : {n : ℕ} → Vec ℕ n → ℕ
-s nil = zero
-s (cons {n = m} a v) = elim m [ zero ↦ a | suc (k → hk) ↦ suc (hk + s v) ]

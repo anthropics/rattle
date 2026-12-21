@@ -18,23 +18,3 @@ pub trait P<'t> {
     }
 }
 
-impl<'x> P<'x> for A {
-    fn get(&self, a: &'x u8) -> &'x u8 {
-        a
-    }
-}
-
-impl P<'static> for u8 {
-    fn get(&self, a: &'static u8) -> &'static u8 {
-        a
-    }
-}
-
-pub fn any<'t, T: P<'t>>(t: &T, a: &'t u8) -> u8 {
-    *t.first(a, &1) & *t.early(a, a)
-}
-
-pub fn run() -> u8 {
-    let x = 3;
-    any(&A, &x) & *A.first(&x, &x)
-}

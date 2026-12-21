@@ -10,14 +10,3 @@
 -- fixtures/reject/indexed-families/WrongIndex.core.antt.) The declaration itself is that of
 -- fixtures/accept/hits/IndexedRecursiveFace.core.antt.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
-
-data Vc : (n : ℕ) → Type 0 where
-  nil   : Vc zero
-  cons  : (n : ℕ) → Vc n → Vc (suc n)
-  twist : (n : ℕ) → (v : Vc n) → (i : 𝕀) → Vc (suc n) [i = 0 ↦ cons n v | i = 1 ↦ cons n v]
-
-bad : (n : ℕ) (v : Vc n) (i : 𝕀) → Vc (suc (suc n))
-bad = λ n v (i : 𝕀). twist n v i

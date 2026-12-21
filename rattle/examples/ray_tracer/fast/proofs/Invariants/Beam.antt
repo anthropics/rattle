@@ -21,25 +21,3 @@ from std.Path use ◌≡◌
 
 -- Each lane of the bounds tops that lane of the packets that are no longer left.
 abbrev pub Spreads : (IsSane : Float → Type 0) (part : Rays → Vectors)
-    → List Rays
-    → (packets left : Set) → Boxes
-    → Type 0
-Spreads IsSane part rays packets left bounds =
-    (side : Side) (axis : Axis) (i : ℕ)
-    → i Nat.< 8
-    → IsSane (bound bounds side axis i)
-      × ((k : ℕ) (it : Rays)
-          → (packets k ≡ true) × (left k ≡ false)
-          → get_elem? rays k ≡ some it
-          → lt nought (it.t i) ≡ true
-          → IsBehind side (on axis (triple (part it) i)) (bound bounds side axis i))
-
-abbrev pub beam-impl-Beam-around {𝓁} : beam-impl-Beam-around-given {𝓁, _}
-beam-impl-Beam-around = record {
-  loop-k = λ now.
-      let rays = now.args.rays.now in
-      ((k : ℕ) → now.k-iterator k ≡ true → now.args.packets k ≡ true)
-      × (AllLive rays now.args.packets IsTracked
-          → Spreads IsPlace (λ it. it.from) rays now.args.packets now.k-iterator now.from
-            × Spreads IsSpeed (λ it. it.toward) rays now.args.packets now.k-iterator now.toward);
-}

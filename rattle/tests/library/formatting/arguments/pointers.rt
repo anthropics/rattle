@@ -26,31 +26,3 @@ fn fixed_addresses() {
 }
 
 fn addresses_of_values() {
-    let (number, mut other) = (5u32, 6u32);
-    println!("{}", format!("{:p}", &number) == hex(&number));
-    let address = hex(&other);
-    println!("{}", format!("{:p}", &mut other) == address);
-
-    let (boxed, counted, shared, pinned) = (
-        Box::new(1u8),
-        Rc::new(2u8),
-        Arc::new(3u8),
-        Box::pin(4u8),
-    );
-    println!("{}", format!("{boxed:p}") == hex(&*boxed));
-    println!("{}", format!("{counted:p}") == hex(Rc::as_ptr(&counted)));
-    println!("{}", format!("{shared:p}") == hex(Arc::as_ptr(&shared)));
-    println!("{}", format!("{pinned:p}") == hex(&*pinned));
-
-    let (slice, text): (&[u16], &str) = (&[1, 2, 3], "four");
-    let shown = format!("{slice:p}").replace(&hex(slice.as_ptr()), "_");
-    println!("{shown} {}", format!("{text:p}").replace(&hex(text.as_ptr()), "_"));
-
-    let function: fn(u8) -> u8 = double;
-    println!("{} {}", format!("{function:p}{function:?}").matches("0x").count() == 2, function(2));
-}
-
-fn main() {
-    fixed_addresses();
-    addresses_of_values();
-}

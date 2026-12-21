@@ -18,22 +18,3 @@ from mathlib.Topology.Instances.ENat use ENat-order_topology, ENat-topological_s
 use mathlib.Topology.Order.Basic.OrderTopology
 from mathlib.Topology.Order.Compact use compact_space_of_complete_linear_order
 use mathlib.Topology.Order.OrderClosed.IsOpen
-use mathlib.Topology.Separation.Hausdorff.Continuous
-pub mod ENat where
-  pub from mathlib.Algebra.Order.Floor.Extended.ENat use
-      preimage-to_enn_real-Iio, preimage-to_enn_real-Ioi
-  pub from mathlib.Basic.Real.ENatEnnReal.ENat use to_enn_real, to_enn_real-StrictMono
-
-pub mod ENat where
-  pub Continuous-to_enn_real : Continuous to_enn_real
-  Continuous-to_enn_real =
-      OrderTopology.Continuous-iff.1 λ a.
-        (rw (preimage-to_enn_real-Ioi a) IsOpen.ioi, rw (preimage-to_enn_real-Iio a) IsOpen.iio)
-
-  pub IsClosedEmbedding-to_enn_real : IsClosedEmbedding to_enn_real
-  IsClosedEmbedding-to_enn_real =
-      Continuous.is_closed_embedding Continuous-to_enn_real
-        (StrictMono.injective to_enn_real-StrictMono)
-
--- ── rulesets
-pub ruleset continuity = (ENat.Continuous-to_enn_real)

@@ -22,26 +22,3 @@ pub fn folded_orderings() -> Program {
         generator.fold_orderings(lanes);
     }
     generator.end_body(Fixed::Main.id(), Constant(Ty::Int(IntTy::U8), 0));
-
-    std::mem::replace(
-        &mut generator.program,
-        Program {
-            functions: Vec::new(),
-            declarations: Vec::new(),
-        },
-    )
-}
-
-impl Generator {
-    fn fold_orderings(&mut self, lanes: u32) {
-        let vector = Ty::Term(self.add_term(Term::FixedSimd(ORDERING, lanes)));
-        let (indices, total) = (self.local(vector), self.local(ORDERING));
-
-        self.push(Statement::Vector(indices, VectorOp::LaneIndices));
-        self.push(Statement::Vector(
-            total,
-            VectorOp::Fold(ThreeWay, Constant(ORDERING, 1), Copy(indices)),
-        ));
-        self.print_scalar(Copy(total), ORDERING);
-    }
-}

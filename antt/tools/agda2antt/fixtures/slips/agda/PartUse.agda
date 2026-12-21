@@ -14,18 +14,3 @@ if_then_else_ : Bool → ℕ → ℕ → ℕ
 if true then x else y = x
 if false then x else y = y
 
-e : ℕ
-e = PartName.then (if true then zero else suc zero)
-
-e-it : e ≡ suc zero
-e-it = refl
-
-pick : PartName.D → ℕ
-pick PartName.else  = zero
-pick PartName.other = suc zero
-
-pick-it : pick PartName.else ≡ zero
-pick-it = refl
-
-pick-it′ : pick PartName.other ≡ suc zero
-pick-it′ = refl

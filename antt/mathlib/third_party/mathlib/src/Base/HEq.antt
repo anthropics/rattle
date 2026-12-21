@@ -7,12 +7,3 @@ from mathlib.Base.Codes use U, U-set, ⟨◌⟩
 from mathlib.Base.Sets.Iter use Coded
 from std.HLevel use Σ_set
 mod Coded where
-  pub from mathlib.Base.Sets.Iter.Coded use set
-
-abbrev pub HEq {ℓ} : {α β : Type ℓ} ⦃c : Coded α⦄ ⦃d : Coded β⦄ → α → β → Type (ℓ + 1)
-HEq {α} {β} a b = Path ((X : U {ℓ}) × X.carrier) (⟨ α ⟩, a) (⟨ β ⟩, b)
-
-pub mod HEq where
-  pub prop {ℓ} : {α β : Type ℓ} ⦃c : Coded α⦄ ⦃d : Coded β⦄ (a : α) (b : β) → IsProp (HEq a b)
-  prop {α} {β} a b =
-      Σ_set {A = U {ℓ}} {B = λ X. X.carrier} U-set (λ X. Coded.set X.coded) (⟨ α ⟩, a) (⟨ β ⟩, b)

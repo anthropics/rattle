@@ -13,17 +13,3 @@
 data Id (A : Type 0) (a : A) : A → Type 0 where
   refl : Id A a a
 
-onFace : (A : Type 0) (a b : A) (p : Path A a b) (i : 𝕀) → [i = 0] → Id A a (p @ i)
-onFace = λ A a b p (i : 𝕀). λ [i = 0]. refl
-
-onBoundary : (A : Type 0) (a : A) (p : Path A a a) (i : 𝕀) → [(i = 0) ∨ (i = 1)] → Id A a (p @ i)
-onBoundary = λ A a p (i : 𝕀). λ [(i = 0) ∨ (i = 1)]. refl
-
--- J under the face computes there
-useIt : (A : Type 0) (a b : A) (p : Path A a b) (P : A → Type 0) (i : 𝕀) → [i = 0] → P a → P (p @ i)
-useIt = λ A a b p P (i : 𝕀). λ [i = 0]. λ pa.
-  elim Id {0} A a (λ c _. P c) pa (p @ i) (onFace A a b p i *)
-
-useIt-β : (A : Type 0) (a b : A) (p : Path A a b) (P : A → Type 0) (i : 𝕀) → [i = 0] → (pa : P a)
-        → Path (P a) (useIt A a b p P i * pa) pa
-useIt-β = λ A a b p P (i : 𝕀). λ [i = 0]. λ pa. ⟨_⟩ pa

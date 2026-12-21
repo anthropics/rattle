@@ -21,26 +21,3 @@ vprojAtOne = vproj 1 [] (Type (u + 1)) [] (Type u)
 atVprojAtOne : Path (Type 6) (vprojAtOne {5}) (Type 5)
 atVprojAtOne = ⟨_⟩ Type 5
 
-vprojAtZero {u} : ((A : Type (u + 2)) → Equiv {u + 2} A A) → Type (u + 1)
-vprojAtZero = λ e. vproj 0 (Type (u + 1)) (Type (u + 1)) (e (Type (u + 1))) (Type u)
-
-atVprojAtZero : (e : (A : Type 7) → Equiv {7} A A) → Path (Type 6) (vprojAtZero {5} e) ((e (Type 6)).0 (Type 5))
-atVprojAtZero = λ e. ⟨_⟩ (e (Type 6)).0 (Type 5)
-
-boxOnTheDiagonal {u} : (j : 𝕀) → Type (u + 1)
-boxOnTheDiagonal = λ (j : 𝕀). box 0 0 (Type (u + 1)) [j = 0 ↦ (z. Type (u + 1)) (Type u)] (Type u)
-
-atBox : (j : 𝕀) → Path (Type 6) (boxOnTheDiagonal {5} j) (Type 5)
-atBox = λ (j : 𝕀). ⟨_⟩ Type 5
-
-boxUnderItsFace {u} : Type (u + 1)
-boxUnderItsFace = box 0 1 (Type (u + 1)) [⊤ ↦ (z. Type (u + 1)) (Type u)] (Type u)
-
-atBoxUnderItsFace : Path (Type 6) (boxUnderItsFace {5}) (Type 5)
-atBoxUnderItsFace = ⟨_⟩ Type 5
-
-capOnTheDiagonal {u} : (j : 𝕀) → Type (u + 1)
-capOnTheDiagonal = λ (j : 𝕀). cap 0 0 (Type (u + 1)) [j = 0 ↦ z. Type (u + 1)] (Type u)
-
-atCap : (j : 𝕀) → Path (Type 6) (capOnTheDiagonal {5} j) (Type 5)
-atCap = λ (j : 𝕀). ⟨_⟩ Type 5

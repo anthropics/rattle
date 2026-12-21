@@ -10,14 +10,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
-
-abbrev plus : ℕ → ℕ → ℕ
-plus zero m = m
-plus (suc n) m = suc (plus n m)
-
-abbrev held : (i j : 𝕀) → [ i = 1 ] → ℕ
-held i j = let x : ℕ = _ in let n : ℕ = [ i = 1 ↦ zero | j = 0 ↦ plus x zero ] in let e : Eq ℕ x zero = rfl in zero
-
-abbrev late : (i j : 𝕀) → [ i = 1 ] → ℕ
-late i j = let x : ℕ = _ in let n : ℕ = [ i = 1 ↦ zero | j = 0 ↦ plus x zero ] in let e : Eq ℕ x (suc zero) = rfl in zero

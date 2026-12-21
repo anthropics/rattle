@@ -26,31 +26,3 @@ undoes {α} ⦃cα⦄ g f h x = ≡ᵖ_elim α cα (g (f x)) x (∀ᵖ_elim α (
 abbrev pub equiv_mk {ℓ κ} :
     {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (g : β → α)
     → El (Undoes g f)
-    → El (Undoes f g)
-    → Equiv α β
-equiv_mk f g l r =
-    iso_to_equiv record { fun = f; inv = g; rinv = undoes f g r; linv = undoes g f l }
-
-abbrev pub equiv_inv {ℓ κ} : {α : Type ℓ} {β : Type κ} → Equiv α β → β → α
-equiv_inv e = (equiv_to_iso e).inv
-
-pub equiv_left {ℓ κ} : {α : Type ℓ} {β : Type κ} (e : Equiv α β) → El (Undoes (equiv_inv e) e.0)
-equiv_left {α} e = ∀ᵖ_intro α _ λ x. ≡ᵖ_intro α _ x ((equiv_to_iso e).linv x)
-
-pub equiv_right {ℓ κ} : {α : Type ℓ} {β : Type κ} (e : Equiv α β) → El (Undoes e.0 (equiv_inv e))
-equiv_right {β} e = ∀ᵖ_intro β _ λ y. ≡ᵖ_intro β _ y ((equiv_to_iso e).rinv y)
-
-pub equiv_eta {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (e : Equiv α β)
-    → equiv_mk e.0 (equiv_inv e) (equiv_left e) (equiv_right e) ≡ e
-equiv_eta e = equiv_eq refl
-
-pub equiv_coded {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ → Coded (Equiv α β)
-equiv_coded {α} ⦃cα⦄ {β} ⦃cβ⦄ =
-    of_inj (λ (e : Equiv α β). e.0) (λ a b p. equiv_eq p) ⦃c = Π_coded' α (λ _. β) cα λ _. cβ⦄
-
--- the recursor's rule: at `mk`, `eta` is a loop
-pub equiv_iota {ℓ κ μ} :
-    {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄ (e : Equiv α β) (P : Equiv α β → Type ℓ)
-    (p : e ≡ e) (x : P e)
-    → subst P p x ≡ x
-equiv_iota e P p x = ap (λ q. subst P q x) (Coded.set equiv_coded e e p refl) ∙ subst_refl P x

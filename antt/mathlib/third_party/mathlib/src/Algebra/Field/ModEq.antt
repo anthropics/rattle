@@ -29,34 +29,3 @@ from std.Logic use ◌≢◌
 use std.Logic.Iff
 
 pub mod AddCommGroup where
-  pub from mathlib.Algebra.Group.ModEq.AddCommGroup use ModEq
-
-  pub mod ModEq where
-    pub from mathlib.Algebra.Group.ModEq.AddCommGroup.ModEq use iff_nsmul
-
-pub mod AddCommGroup where
-  pub div-ModEq-div {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃sK : DivisionSemiring K⦄ {a b c p : K} (hc : c ≢ 𝟘)
-      → ModEq p (a / c) (b / c) ↔ ModEq (p * c) a b
-  div-ModEq-div {K} {a} {b} {c} hc = Iff.trans ModEq.iff_nsmul (
-      Iff.trans
-        (simp (Iff.trunc, add-div' a _ c hc, add-div' b _ c hc, div_left_inj' hc,
-            nsmul-eq-mul {α = K}, mul_assoc {G = K})
-          Iff.rfl)
-        (Iff.symm ModEq.iff_nsmul))
-
-  pub mul-ModEq-mul_right {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃sK : DivisionSemiring K⦄ {a b c p : K} (hc : c ≢ 𝟘)
-      → ModEq p (a * c) (b * c) ↔ ModEq (p / c) a b
-  mul-ModEq-mul_right {a} {b} {c} {p} hc =
-      rw (div-inv-eq-mul a c, div-inv-eq-mul b c, ← div-eq-mul-inv p c) at
-        (div-ModEq-div {a = a} {b = b} {p = p} (inv-ne-zero hc))
-
-  pub mul-ModEq-mul_left {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Semifield K⦄ {a b c p : K} (hc : c ≢ 𝟘)
-      → ModEq p (c * a) (c * b) ↔ ModEq (p / c) a b
-  mul-ModEq-mul_left {a} {b} {c} hc = rw (mul_comm c a, mul_comm c b) (mul-ModEq-mul_right hc)
-
--- ── rulesets
-pub ruleset simps =
-    (AddCommGroup.div-ModEq-div, AddCommGroup.mul-ModEq-mul_right, AddCommGroup.mul-ModEq-mul_left)

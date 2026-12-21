@@ -23,28 +23,3 @@ fn report(height: usize, bottom: &str) -> DeclReport {
         "data ℕ : Type 0 where\n  zero : ℕ\n\nabbrev Same : Type 0 → Type 0\nSame A = A\n\n{}{}\
          axiom uses : {{M : ℕ → Type 0}} → ((n : ℕ) → D{height} (M n) → E{height} (M n)) → ((n : ℕ) → M n) → ℕ\n\n\
          t : ℕ\nt = uses (λ n x. x) (λ (n : ℕ). n)\n",
-        tower("D", "M → M"),
-        tower("E", bottom)
-    );
-    antt_terms::with_large_stack(move |stack| {
-        let c = check_file(&text, stack);
-        c.decls.into_iter().find(|d| d.name == "t").expect("t")
-    })
-}
-
-/// The second tower's bottom names the blank bare, then under a call.
-#[test]
-fn what_held_beside_an_open_blank_is_not_compared_again() {
-    for bottom in ["M → M", "Same M → M"] {
-        let t = report(40, bottom);
-        assert_eq!(t.status, Status::Admitted, "{bottom}: {:?}", t.errors);
-        assert!(t.steps.elaboration < 20_000, "{bottom}: {:?}", t.steps);
-    }
-}
-
-/// The towers differ at the bottom.
-#[test]
-fn what_differs_beside_an_open_blank_is_refused() {
-    let t = report(40, "M → M → ℕ");
-    assert_eq!(t.status, Status::Rejected, "{:?}", t.steps);
-}

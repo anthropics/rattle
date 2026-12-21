@@ -23,27 +23,3 @@ mod tests {
         number + number
     }
 
-    /// It is proved to pass.
-    #[test]
-    #[total]
-    fn undoes_doubling() {
-        let mut number = 0;
-        while number < 128 {
-            assert!(half(double(number)) == number);
-            number += 1;
-        }
-    }
-
-    #[test]
-    fn keeps_zero() -> u8
-        ensures { result ≡ 0 }
-    {
-        half(0)
-    }
-
-    #[test]
-    fn halves_a_boxed_number() {
-        let boxed = Box::new(half(8));
-        assert_eq!(*boxed, 4);
-    }
-}

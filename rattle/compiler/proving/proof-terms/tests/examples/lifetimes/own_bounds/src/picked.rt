@@ -32,36 +32,3 @@ pub trait Pass<T> {
     }
 }
 
-impl<T> Pass<T> for u8 {
-    fn pass<'a, I: Each<Item = &'a T>>(all: &I)
-    where
-        T: 'a,
-    {
-        <u8 as Count<&'a T>>::count(all)
-    }
-}
-
-fn by_a_bound<'a, T: 'a, P: Pass<T>, I: Each<Item = &'a T>>(all: &I) {
-    P::by_default(all)
-}
-
-fn with_an_impl<'a, T: 'a, I: Each<Item = &'a T>>(all: &I) {
-    by_a_bound::<T, u8, I>(all)
-}
-
-/// Neither it nor its impl assumes that `'b` outlives anything.
-trait Nested {
-    fn nested<'a, 'b, I: Each<Item = &'b u8>>(it: &'a &'b u8, all: &I) -> &'a &'b u8;
-}
-
-impl Nested for u8 {
-    fn nested<'a, 'b, I: Each<Item = &'b u8>>(it: &'a &'b u8, _: &I) -> &'a &'b u8 {
-        it
-    }
-}
-
-fn any_nested<N: Nested>() {}
-
-fn one_nested() {
-    any_nested::<u8>()
-}

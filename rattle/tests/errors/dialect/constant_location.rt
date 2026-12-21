@@ -7,12 +7,3 @@
 
 use core::panicking::{Location, caller};
 
-#[track_caller]
-const fn is_placed() -> bool {
-    matches!(caller(), Location::At(..))
-}
-
-#[track_caller]
-fn placed() -> (String, Location) {
-    const { (String::new(), caller()) }
-}

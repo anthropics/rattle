@@ -30,34 +30,3 @@ data Bx (n : ℕ) : Type 0 where
   bx : (x : F n) → Vec ℕ (len n x) → Bx n
 
 data P : Type 0 where
-  mk : (n : ℕ) → Bx n → P
-
-abbrev idf : ℕ → ℕ
-idf k = k
-
-abbrev f : (p : P) → ℕ → ℕ
-f (mk zero z) zero = zero
-f (mk zero z) (suc k) = suc zero
-f (mk (suc a) (bx x v)) zero = x
-f (mk (suc a) (bx x v)) (suc k) = f (mk zero (bx idf nil)) k
-
-abbrev g : (n : ℕ) → Bx n → ℕ → ℕ
-g zero z zero = zero
-g zero z (suc k) = suc zero
-g (suc a) (bx x v) zero = x
-g (suc a) (bx x v) (suc k) = g zero (bx idf nil) k
-
-abbrev f-at-two : Eq ℕ (f (mk (suc zero) (bx zero nil)) (suc (suc zero))) (suc zero)
-f-at-two = rfl
-
-abbrev f-at-one : Eq ℕ (f (mk (suc zero) (bx zero nil)) (suc zero)) zero
-f-at-one = rfl
-
-abbrev f-steps : (a x k : ℕ) → (v : Vec ℕ (dbl x)) → Eq ℕ (f (mk (suc a) (bx x v)) (suc k)) (f (mk zero (bx idf nil)) k)
-f-steps a x k v = rfl
-
-abbrev g-at-two : Eq ℕ (g (suc zero) (bx zero nil) (suc (suc zero))) (suc zero)
-g-at-two = rfl
-
-abbrev g-steps : (a x k : ℕ) → (v : Vec ℕ (dbl x)) → Eq ℕ (g (suc a) (bx x v) (suc k)) (g zero (bx idf nil) k)
-g-steps a x k v = rfl

@@ -25,30 +25,3 @@ add = λ m n. elim ℕ {0} (λ _. ℕ) n (λ k ih. suc ih) m
 
 double : ℕ → ℕ
 double = rec {0} (λ _. ℕ) (λ n. elim ℕ {0} (λ n. Below {0} (λ _. ℕ) n → ℕ) (λ _. zero) (λ k _ b. suc (suc b.fst)) n)
-
-doubleE : ℕ → ℕ
-doubleE = λ n. elim ℕ {0} (λ _. ℕ) zero (λ k ih. suc (suc ih)) n
-
-fib : ℕ → ℕ
-fib = rec {0} (λ _. ℕ) (λ n. elim ℕ {0} (λ n. Below {0} (λ _. ℕ) n → ℕ) (λ _. zero) (λ k _. elim ℕ {0} (λ k. Below {0} (λ _. ℕ) (suc k) → ℕ) (λ _. suc zero) (λ j _ b. add b.snd.fst b.fst) k) n)
-
-ten : ℕ
-ten = suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))
-
-twenty : ℕ
-twenty = add ten ten
-
-n1k : ℕ
-n1k = doubleE (doubleE (doubleE (doubleE (doubleE (doubleE (add ten (suc (suc (suc (suc (suc (suc zero))))))))))))
-
-n1kR : ℕ
-n1kR = double (double (double (double (double (double (add ten (suc (suc (suc (suc (suc (suc zero))))))))))))
-
-fib20 : ℕ
-fib20 = fib twenty
-
-n64k : ℕ
-n64k = doubleE (doubleE (doubleE (doubleE (doubleE (doubleE n1k)))))
-
-n64kR : ℕ
-n64kR = double (double (double (double (double (double n1kR)))))

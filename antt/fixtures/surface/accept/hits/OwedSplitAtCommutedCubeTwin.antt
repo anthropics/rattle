@@ -30,35 +30,3 @@ f zero s x = elim x [ ]
 f (suc a) north fz = a
 f (suc a) north (fs z) = a
 f (suc a) south fz = a
-f (suc a) south (fs z) = a
-f (suc a) (merid zero j) fz = a
-f (suc a) (merid zero j) (fs z) = a
-f (suc a) (merid (suc c) j) fz = a
-f (suc a) (merid (suc c) j) (fs z) = a
-
-abbrev g2 : Bool → Bool → Susp Bool → Bool
-g2 y z north = z
-g2 y z south = z
-g2 true true (merid a j) = true
-g2 true false (merid a j) = false
-g2 false true (merid a j) = true
-g2 false false (merid a j) = false
-
-abbrev gw : Bool → Susp Bool → Bool
-gw y north = y
-gw y south = y
-gw true (merid a j) = t where
-  t : Bool
-  t = true
-gw false (merid a j) = false
-
-abbrev q : (n : ℕ) → IS n → Bool → ℕ
-q n x b = (elim x as (λ _ _. Bool → ℕ) [ ib m ↦ λ b'. elim b' as (λ _. ℕ) [ true ↦ m | false ↦ m ] | il m i ↦ λ b'. elim b' as (λ _. ℕ) [ true ↦ m | false ↦ m ] ]) b
-
-abbrev qf : (n : ℕ) → IS n → Fin n → ℕ
-qf n x y = (elim x as (λ k _. Fin k → ℕ) [ ib m ↦ λ y'. elim y' as (λ _ _. ℕ) [ fz ↦ m | fs z ↦ m ] | il m i ↦ λ y'. elim y' as (λ _ _. ℕ) [ fz ↦ m | fs z ↦ m ] ]) y
-
-abbrev probe : (j : 𝕀) → ℕ
-probe j = elim (g2 false (gw true (merid false j)) (merid (g false (merid true j)) j))
-  [ true ↦ f (q (suc zero) (il (suc zero) j) false) (merid (suc zero) j) fz
-  | false ↦ qf (suc (suc zero)) (il (suc (suc zero)) j) (fs fz) ]

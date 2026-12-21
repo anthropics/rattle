@@ -34,38 +34,3 @@ list_panics {𝓁} :
 list_panics _ _ _ (some _) node = (content_panics node.lower).lower
 list_panics _ _ _ none never = impossible never
 
-pub impl-Drop-for-Node-T-drop {𝓁} : (g : (needs.impl-Drop-for-Node-T-drop-subject {𝓁}).contract.Generics)
-    → needs.impl-Drop-for-Node-T-drop-needs {𝓁} g
-impl-Drop-for-Node-T-drop g = record {
-  drop-value-next-allowed = λ it. list_panics g.T.Value g.T-Drop it.this-call it.fields_of-value.next;
-  drop-value-item-allowed = λ it panics. (it.this-call, it.fields_of-value.item, panics);
-}
-
-pub discard {𝓁} : (g : (needs.discard-subject {𝓁}).contract.Generics) → needs.discard-needs {𝓁} g
-discard g = record {
-  drop-_list-allowed = λ it. list_panics g.T.Value g.T-Drop it.this-call it.args._list;
-}
-
-pub push {𝓁} : (g : (needs.push-subject {𝓁}).contract.Generics) → needs.push-needs {𝓁} g
-push g = record {
-  drop-list-allowed = λ it. list_panics g.T.Value g.T-Drop it.this-call it.borrow-replace.new;
-  returns = λ it.
-      ap items it.end-list
-      ∙ it.new.ensures.value
-      ∙ ap (λ next. it.args.item ∷ items next) it.replace-next.ensures.value;
-}
-
-pub pop {𝓁} : (g : (needs.pop-subject {𝓁}).contract.Generics) → needs.pop-needs {𝓁} g
-pop g = record {
-  drop-list-allowed = λ it. list_panics g.T.Value g.T-Drop it.this-call it.borrow-replace.new;
-  abort-allowed =
-      λ it _. absurd (it.requires (sym it.replace-node.ensures.value ∙ it.in-None.is));
-  returns = λ it.
-      ap items (sym it.replace-node.ensures.value ∙ it.in-Some.is)
-      ∙ sym it.into_inner-item.ensures.value
-      ∙ it.fields_of-value.is
-      ∙ ap (λ next. it.fields_of-value.item ∷ items next) (sym it.end-list);
-}
-
-pub no_items {𝓁} : (g : (needs.no_items-subject {𝓁}).contract.Generics) → needs.no_items-needs {𝓁} g
-no_items _ = record { returns = λ _. refl }

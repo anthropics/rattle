@@ -21,25 +21,3 @@ pub headers-validating-validate-loop-it-2-preserved :
     goal.headers-validating-validate-loop-it-2-preserved-goal
 headers-validating-validate-loop-it-2-preserved known =
     let it-2-loop = known.loop-it-2.invariant in
-    let it-2-steps : known.loop-it-2.it-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next.is at known.next-2.ensures.value.lower in
-    loops.counted_step it-2-loop it-2-steps grind_qf
-
-pub headers-validating-validate-loop-it-3-preserved :
-    goal.headers-validating-validate-loop-it-3-preserved-goal
-headers-validating-validate-loop-it-3-preserved known =
-    let it-3-loop = known.loop-it-3.invariant in
-    let it-3-steps : known.loop-it-3.it-iterator ≡ known.in-Some-next-3.field-0.now
-          ∷ known.borrow-next-4.new =
-      rw known.in-Some-next-3.is at known.next-4.ensures.value.lower in
-    loops.counted_step it-3-loop it-3-steps grind_qf
-
-pub headers-validating-validate-loop-claim-preserved :
-    goal.headers-validating-validate-loop-claim-preserved-goal
-headers-validating-validate-loop-claim-preserved known =
-    let claim-loop = known.loop-claim.invariant in
-    let claim-steps : known.loop-claim.claim-iterator ≡ known.in-Some-next-5.field-0.now
-          ∷ known.borrow-next-6.new =
-      rw known.in-Some-next-5.is at known.next-6.ensures.value.lower in
-    loops.counted_step claim-loop claim-steps grind_qf

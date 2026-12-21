@@ -16,20 +16,3 @@ impl<T: Eq> Eq for &mut [T] {}
 
 impl<T: PartialOrd> PartialOrd for &mut [T] {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        PartialOrd::partial_cmp(&&**self, &&**other)
-    }
-}
-
-impl<T: Ord> Ord for &mut [T] {
-    fn cmp(&self, other: &Self) -> Ordering {
-        Ord::cmp(&&**self, &&**other)
-    }
-}
-
-impl<T: Hash> Hash for &mut [T] {
-    ghost hash = { λ x. specs.hash.slice T-Hash.is_byte T-Hash.hash x.old };
-
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        Hash::hash(&&**self, state);
-    }
-}

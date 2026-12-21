@@ -20,24 +20,3 @@ impl From<String> for Vec<u8> {
 }
 
 #[macro_export]
-macro_rules! vec {
-    () => { $crate::vec::Vec::new() };
-    // Only its value shows whether a literal is a zero.
-    ($value:literal; $len:expr) => { $crate::vec::from_zero($value, $len) };
-    ($value:expr; $len:expr) => { $crate::vec::from_elem($value, $len) };
-    ($($element:expr),+ $(,)?) => { $crate::vec::from_array([$($element),+]) };
-}
-
-impl<T: Debug> Debug for Drain<'_, T> {
-    #[partial]
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.debug_tuple("Drain").field(&self.as_slice()).finish()
-    }
-}
-
-impl<T: Debug, A: Allocator> Debug for IntoIter<T, A> {
-    #[partial]
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.debug_tuple("IntoIter").field(&self.as_slice()).finish()
-    }
-}

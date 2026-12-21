@@ -16,20 +16,3 @@ rattle_library(
         "//compiler/proving/drafts",
         "//library/std",
     ],
-)
-
-theorem_test(
-    name = "drafts_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":drafts_tests.tests",
-)
-
-rattle_test(
-    name = "drafts_tests_run",
-    args = ["600"],
-    cc_deps = [],
-    const_eval = True,
-    crate = ":drafts_tests",
-    proved = False,
-)

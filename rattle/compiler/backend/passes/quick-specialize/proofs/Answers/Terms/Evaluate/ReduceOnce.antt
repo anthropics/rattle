@@ -23,27 +23,3 @@ pub terms-evaluate-reduce_once-returns-then-not-repeat :
 terms-evaluate-reduce_once-returns-then-not-repeat known = bridge.but known.args.terms.new (
     simp known.end-terms
       (λ _ it.
-          let now = known.args.terms.old in
-          fails_to_reduce it (passes_quietly now _ refl (refl, refl) (more_itself now)),
-        refl))
-
-pub terms-evaluate-reduce_once-close_term-requires :
-    goal.terms-evaluate-reduce_once-close_term-requires-goal
-terms-evaluate-reduce_once-close_term-requires known = (_,
-    is_remembered known.requires.1 known.known-node.ensures.value grind_qf _ _ refl
-      ((rw known.if-not-repeat.is at known.repeat.ensures).deepest refl)
-      ((rw known.if-not-repeat.is at known.repeat.ensures).steps refl))
-
-pub terms-evaluate-reduce_once-returns : goal.terms-evaluate-reduce_once-returns-goal
-terms-evaluate-reduce_once-returns known = bridge.but known.args.terms.new (
-    simp known.end-terms
-      (λ old it.
-          ((simp known.end-terms at
-              (bridge.beside known.args.terms.new known.close_term.ensures.value)).0)
-            old
-            (is_remembered it
-              ((simp known.end-terms at
-                (bridge.beside known.args.terms.new known.known-node.ensures.value)).0)
-              grind_qf _ _ refl ((rw known.if-not-repeat.is at known.repeat.ensures).deepest refl)
-              ((rw known.if-not-repeat.is at known.repeat.ensures).steps refl)),
-        refl))

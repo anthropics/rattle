@@ -26,30 +26,3 @@ macro_rules! within {
             }
 
             /// Itself or 0, with no branch, for a condition that is hard to predict.
-            #[inline]
-            pub(crate) const fn only_if(self, condition: bool) -> $T
-                ensures { result ≡ cond condition self (pos 0) }
-            {
-                wrapping_mul(self, condition as $T)
-            }
-
-            #[inline]
-            pub(crate) const fn or_end(exact: Option<$T>, is_negative: bool, most: $T) -> $T
-                requires { pos 0 ≤ℤ most }
-                ensures {
-                    result ≡ elim exact [
-                      | Some it ↦ it
-                      | None ↦ cond is_negative (specs.int.negated most -ℤ pos 1) most
-                    ]
-                }
-            {
-                match exact {
-                    Some(it) => it,
-                    None => if is_negative { -1 - most } else { most },
-                }
-            }
-        }
-    )*};
-}
-
-each_signed!(within);

@@ -17,21 +17,3 @@ note: the borrow is at canceled.rt:40:24
 error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
   --> canceled.rt:47:5
    |
-47 |     pause().await;
-   |     ^^^^^^^^^^^^^
-note: the value is at canceled.rt:46:9
-   |
-46 |     let it = Linear;
-   |         ^^
-
-error: this value may have been moved
-  --> canceled.rt:55:5
-   |
-55 |     future.await;
-   |     ^^^^^^^^^^^^
-note: the move is at canceled.rt:54:5
-   |
-54 |     future.await;
-   |     ^^^^^^^^^^^^
-
-found 4 errors

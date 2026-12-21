@@ -29,34 +29,3 @@ pub mod PadicInt where
   instance abbrev pub int_algebra : (p : ℕ) ⦃hp : Fact (Primeᵖ p)⦄ → Algebra ℤ ℤ_⟨ p ⟩
   int_algebra p = Ring-to_int_algebra ℤ_⟨ p ⟩
 
-pub from PadicInt use int_algebra as PadicInt-int_algebra
-
-pub mod CyclotomicField where
-  instance abbrev pub int_algebra {ℓ} :
-      (n : ℕ) (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ → Algebra ℤ (CyclotomicField n K)
-  int_algebra n K = Ring-to_int_algebra (CyclotomicField n K)
-
-pub from CyclotomicField use int_algebra as CyclotomicField-int_algebra
-
-pub mod IsSepClosed where
-  instance pub mere' {ℓ} : {k : Type ℓ} ⦃ck : Coded k⦄ ⦃fk : Field k⦄ → Mere (IsSepClosed k)
-  mere' = mere λ x _ _. x
-
-pub from IsSepClosed use mere' as IsSepClosed-mere'
-
-pub mod NumberField where
-  instance pub mere' {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ → Mere (NumberField K)
-  mere' = mere λ x _ _. x
-
-pub from NumberField use mere' as NumberField-mere'
-
-pub mod RingHom where
-  pub mod PropertyIsLocal where
-    instance pub mere' {ℓ} :
-        {P : (R S : U {ℓ}) (i : CommRing R.carrier)
-          → let instance i' = i in
-            (i : CommRing S.carrier) → let instance j = i in (R.carrier →+* S.carrier) → Ω}
-        → Mere (RingHom.PropertyIsLocal {ℓ} P)
-    mere' = mere λ x _ _. x
-
-pub from RingHom.PropertyIsLocal use mere' as RingHom-PropertyIsLocal-mere'

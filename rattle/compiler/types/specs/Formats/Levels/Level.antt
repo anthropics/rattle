@@ -9,14 +9,3 @@ from Rattle.types.types use level-Level as Of-Level
 from std.List use [], ◌∷◌
 
 abbrev pub format : Format Of-Level
-format = do
-  constant ← format_of_u8
-  logic ← format_of_u8
-  declared ← format_of_u64
-  is_inferred ← format_of_bool
-  return (record {
-    constant = constant;
-    logic = logic;
-    declared = declared;
-    is_inferred = is_inferred;
-  })

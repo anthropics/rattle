@@ -34,38 +34,3 @@ pub from mathlib.CategoryTheory.Abelian.GrothendieckCategory.HasExt.IsGrothendie
 pub from mathlib.CategoryTheory.Abelian.GrothendieckCategory.ModuleEmbedding.GabrielPopescu.IsGrothendieckAbelian use
     is_left_adjoint_module_cat, is_right_adjoint_module_cat
 unfoldable pub from mathlib.CategoryTheory.Abelian.GrothendieckCategory.ModuleEmbedding.GabrielPopescu.IsGrothendieckAbelian use
-    tensor_obj, tensor_obj_preadditive_coyoneda_obj_adjunction
-pub from mathlib.CategoryTheory.Abelian.GrothendieckCategory.Monomorphisms.IsGrothendieckAbelian use
-    is_stable_under_transfinite_composition_monomorphisms
-pub from mathlib.CategoryTheory.Abelian.GrothendieckCategory.Subobject.IsGrothendieckAbelian use
-    Mono-of_IsColimit-MonoOver, exists_IsIso_of_Functor_from_MonoOver,
-    subobject_mk_of_IsColimit-eq-i_sup
-unfoldable pub from mathlib.CategoryTheory.Abelian.GrothendieckCategory.Subobject.IsGrothendieckAbelian use
-    is_colimit_map_cocone_of_subobject_mk_eq_i_sup
-pub mod GabrielPopescu where
-  pub from mathlib.CategoryTheory.Abelian.GrothendieckCategory.ModuleEmbedding.GabrielPopescu.IsGrothendieckAbelian.GabrielPopescu use
-      full, preserves_finite_limits, preserves_injective_objects
-pub mod GabrielPopescuAux where
-  pub from mathlib.CategoryTheory.Abelian.GrothendieckCategory.ModuleEmbedding.GabrielPopescu.IsGrothendieckAbelian.GabrielPopescuAux use
-      exists_d-comp-eq-d, kernel-ι-d-comp-d, ι-d, ι-d_assoc
-  unfoldable pub from mathlib.CategoryTheory.Abelian.GrothendieckCategory.ModuleEmbedding.GabrielPopescu.IsGrothendieckAbelian.GabrielPopescuAux use
-      d
-pub mod IsPresentable where
-  pub from mathlib.CategoryTheory.Abelian.GrothendieckCategory.ColimCoyoneda.IsGrothendieckAbelian.IsPresentable use
-      injectivity, injectivity₀, injectivity₀-Epi-f, injectivity₀-F, injectivity₀-F-map,
-      injectivity₀-F-obj, injectivity₀-g-app, injectivity₀-hf, surjectivity, surjectivity-Epi-f,
-      surjectivity-F, surjectivity-F-map, surjectivity-F-obj, surjectivity-IsIso-f, surjectivity-hf
-  unfoldable pub from mathlib.CategoryTheory.Abelian.GrothendieckCategory.ColimCoyoneda.IsGrothendieckAbelian.IsPresentable use
-      injectivity₀-f, injectivity₀-g, surjectivity-f
-
--- ── rulesets
-pub ruleset simps =
-    (mathlib.CategoryTheory.Abelian.GrothendieckCategory.ColimCoyoneda.IsGrothendieckAbelian.IsPresentable.injectivity₀-g-app,
-      mathlib.CategoryTheory.Abelian.GrothendieckCategory.EnoughInjectives.IsGrothendieckAbelian.generating_monomorphisms-larger_subobject-top)
-
-pub ruleset unmarked =
-    (mathlib.CategoryTheory.Abelian.GrothendieckCategory.Coseparator.IsGrothendieckAbelian.has_coseparator,
-      mathlib.CategoryTheory.Abelian.GrothendieckCategory.EnoughInjectives.IsGrothendieckAbelian.enough_injectives,
-      mathlib.CategoryTheory.Abelian.GrothendieckCategory.EnoughInjectives.IsGrothendieckAbelian.has_functorial_factorization_mono_rlp,
-      mathlib.CategoryTheory.Abelian.GrothendieckCategory.EnoughInjectives.IsGrothendieckAbelian.injective_z_mono_map_factorization_rlp,
-      mathlib.CategoryTheory.Abelian.GrothendieckCategory.EnoughInjectives.IsGrothendieckAbelian.mono_i_mono_map_factorization_data_rlp)

@@ -13,17 +13,3 @@ mod Prf where
   pub from mathlib.Base.Prop.Prf use out
 mod Rat where
   unfoldable pub from mathlib.Base.Rat.Fraction.Rat use Leᵖ, Ltᵖ
-
-pub El-le : {a b : ℚ} → El (Rat.Leᵖ a b) ↔ (a ≤ b)
-unfolding Rat.Leᵖ
-El-le {a} {b} = (Prf.out (≤_prop a b), prf)
-
-pub El-lt : {a b : ℚ} → El (Rat.Ltᵖ a b) ↔ (a < b)
-unfolding Rat.Ltᵖ
-El-lt {a} {b} = (Prf.out (<_prop a b), prf)
-
-pub El-eq : {a b : ℚ} → El (a ≡ᵖ b) ↔ (a ≡ b)
-unfolding ◌≡ᵖ◌
-El-eq {a} {b} = (Prf.out (ℚ_set a b), prf)
-
-pub ruleset plain = (El-le, El-lt, El-eq, plain_int)

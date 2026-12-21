@@ -8,13 +8,3 @@ public import X86.Decode.Decoder
 
 @[expose] public section
 namespace X86
-open Decode
-
-/-- The instruction that exactly these bytes surely encode. -/
-def decodeBytes (d : Dialect) (bytes : List Byte) : Option Instr := (decode d).run bytes
-
-/-- Some bytes encode `i` on every processor with this dialect. A processor may also run
-instructions whose only encodings depend on a choice. -/
-def Instr.Encodable (d : Dialect) (i : Instr) : Prop := ∃ bytes, decodeBytes d bytes = some i
-
-end X86

@@ -15,20 +15,3 @@ pub mod String where
   pub from mathlib.Core.Prelude.String use of_list
 
 pub mod String where
-  -- Returns the length of a string in Unicode code points.
-  unfoldable pub length : (b : String) → ℕ
-  length b = List.length (to_list b)
-
-  pub length-to_list : {s : String} → List.length (to_list s) ≡ length s
-  unfolding length
-  length-to_list = refl
-
-  pub length-of_list : {l : List Char} → length (of_list l) ≡ List.length l
-  length-of_list = rw (← length-to_list, to_list-of_list)
-
-  pub length-append : (s t : String) → length (s ++ t) ≡ length s + length t
-  length-append s t =
-      rw (← length-to_list, to_list-append, List.length-append, length-to_list, length-to_list)
-
--- ── rulesets
-pub ruleset simps = (String.length-of_list, String.length-append)

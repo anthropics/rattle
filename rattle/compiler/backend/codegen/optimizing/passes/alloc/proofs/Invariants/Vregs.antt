@@ -30,35 +30,3 @@ vregs-impl-VRegs-clear generics = record {
           × (now.self.old.nranges ≡ 0)
           × (id ≤ now.self.old.count)
           × ((i : ℕ)
-              → i < id
-              → (get_or now.self.old.bundles i (record { id = 0 })).id < now.self.old.count)
-          × ((i : ℕ) → i < id → Linked now.self.old.nranges (get_or now.self.old.firsts i Link.End))
-          × ((i : ℕ) → i < id → get_or now.self.old.lasts i 0 < RANGES)
-          × (now.id-end ≡ now.self.old.count)
-          × (now.self.old.files.first ≤ 32);
-}
-
-abbrev pub vregs-impl-VRegs-free_of : goal.vregs-impl-VRegs-free_of-given {0}
-vregs-impl-VRegs-free_of = record {
-  loop-left = λ now. WalkOk now.self.now now.w;
-  loop-left-measure = λ now. now.w.left;
-}
-
-abbrev pub vregs-impl-VRegs-length : goal.vregs-impl-VRegs-length-given {0}
-vregs-impl-VRegs-length = record {
-  loop-self =
-      λ now. WalkOk now.self.now now.w × (now.points + now.w.left * POINTS ≤ RANGES * POINTS);
-  loop-self-measure = λ now. now.w.left;
-}
-
-abbrev pub vregs-impl-VRegs-occupy : goal.vregs-impl-VRegs-occupy-given {0}
-vregs-impl-VRegs-occupy = record {
-  loop-self = λ now. WalkOk now.self.now now.w;
-  loop-self-measure = λ now. now.w.left;
-}
-
-abbrev pub vregs-impl-VRegs-root : goal.vregs-impl-VRegs-root-given {0}
-vregs-impl-VRegs-root = record {
-  loop-left = λ now. now.b.id < now.self.now.count;
-  loop-left-measure = λ now. now.left;
-}

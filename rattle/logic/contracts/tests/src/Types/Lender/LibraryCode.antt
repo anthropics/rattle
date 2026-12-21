@@ -23,27 +23,3 @@ split_code =
 
 abbrev pub run_with_code : Function
 run_with_code = fn [ named dyn_box_type, non_null ] unit [ unit ] λ f n nothing.
-    call nothing (function dyn_box_call_id []) [ copy f, copy n ] ⨾ return (constant unit 0) ⨾ skip
-
-abbrev pub run_code : Function
-run_code = fn [ named dyn_box_type ] unit [ non_null, unit ] λ f n nothing.
-    with_storage n (int u8) (
-      store (at n (int u8)) (constant (int u8) 1)
-      ⨾ call nothing (function 301 []) [ copy f, copy n ]
-      ⨾ skip)
-    ⨾ return (constant unit 0)
-    ⨾ skip
-
--- The twin: fn run(f: Job) { mem::forget(f) }
-abbrev pub forget_code : Function
-forget_code = fn [ named dyn_box_type ] unit [] λ _. return (constant unit 0) ⨾ skip
-
--- 0 = T, 1 = T: Drop
-abbrev pub discard_code : Function
-discard_code = generic_fn (over 2 []) [ generic 0 ] unit [ non_null, unit ] λ x place nothing.
-    with_storage place (generic 0) (
-      store (at place (generic 0)) (copy x)
-      ⨾ call nothing (method (known 1) drop_trait 0 []) [ copy place ]
-      ⨾ skip)
-    ⨾ return (constant unit 0)
-    ⨾ skip

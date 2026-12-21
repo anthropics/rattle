@@ -18,23 +18,3 @@ mod Complex where
   pub from mathlib.Analysis.SpecialFunctions.Gamma.Beta.Complex use Differentiable-one-div-gamma
 pub mod Meromorphic where
   pub from mathlib.Analysis.Meromorphic.Basic.Meromorphic use meromorphic_on
-pub mod MeromorphicNfOn where
-  pub from mathlib.Analysis.Meromorphic.NormalForm.MeromorphicNfOn use inv, meromorphic_on
-pub mod MeromorphicOn where
-  pub from mathlib.Analysis.Meromorphic.Basic.MeromorphicOn use univ
-
-pub mod MeromorphicNfOn where
-  pub gamma : MeromorphicNfOn Complex.gamma Set.univ
-  gamma = inv.0 (AnalyticOnNhd.meromorphic_nf_on
-        (Complex.AnalyticOnNhd-univ_iff_Differentiable.1 Complex.Differentiable-one-div-gamma))
-
-pub mod Meromorphic where
-  pub gamma : Meromorphic Complex.gamma
-  gamma = MeromorphicOn.univ.0 (MeromorphicNfOn.meromorphic_on MeromorphicNfOn.gamma)
-
-pub mod MeromorphicOn where
-  pub gamma : {s : Set ℂ} → MeromorphicOn Complex.gamma s
-  gamma = Meromorphic.meromorphic_on Meromorphic.gamma
-
--- ── rulesets
-pub ruleset fun_prop = (Meromorphic.gamma, MeromorphicOn.gamma)

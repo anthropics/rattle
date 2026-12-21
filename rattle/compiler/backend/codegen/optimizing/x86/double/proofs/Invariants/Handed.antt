@@ -22,26 +22,3 @@ handed-hands_vectors = record {
   loop-row = λ now.
       loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
         λ row-at. Unit;
-}
-
-abbrev pub handed-moved_from : goal.handed-moved_from-given {0}
-handed-moved_from = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub handed-next_piece : goal.handed-next_piece-given {0}
-handed-next_piece = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub handed-run_at : goal.handed-run_at-given {0}
-handed-run_at = record {
-  loop-down = λ now. Unit;
-  loop-step = λ now.
-      loops.Ranged now.step-initial (λ at. now.step-initial ≤ now.step-end → at ≤ now.step-end)
-        now.step λ step-at. Unit;
-}

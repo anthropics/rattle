@@ -10,14 +10,3 @@ mod _ (base : ℕ) where
   abbrev pub low : ℤ → ℕ
   low a = modulo a base
 
-  abbrev pub upper : ℤ → ℤ
-  upper a = floor_div a base
-
-  abbrev pub word : ℤ → (index : ℕ) → ℕ
-  word a zero = low a
-  word a (suc index) = word (upper a) index
-
-  -- What is left above this many words.
-  abbrev pub above : ℤ → (count : ℕ) → ℤ
-  above a zero = a
-  above a (suc count) = above (upper a) count

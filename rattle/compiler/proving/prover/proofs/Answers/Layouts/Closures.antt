@@ -17,21 +17,3 @@ layouts-closures-to_numbers-loop-part-preserved known =
           ∷ known.borrow-next-in-Witness-2.new =
       rw known.in-Some-next-2.is at known.next-in-Witness-2.ensures.value.lower in
     loops.counted_step part-loop part-steps grind_qf
-
-pub layouts-closures-to_numbers-loop-path-preserved :
-    goal.layouts-closures-to_numbers-loop-path-preserved-goal
-layouts-closures-to_numbers-loop-path-preserved known =
-    let path-loop = known.loop-path.invariant in
-    let path-steps : known.loop-path.path-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next-in-Witness.new =
-      rw known.in-Some-next.is at known.next-in-Witness.ensures.value.lower in
-    loops.counted_step path-loop path-steps grind_qf
-
-pub layouts-closures-to_numbers-loop-kind-preserved :
-    goal.layouts-closures-to_numbers-loop-kind-preserved-goal
-layouts-closures-to_numbers-loop-kind-preserved known =
-    let kind-loop = known.loop-kind.invariant in
-    let kind-steps : known.loop-kind.kind-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step kind-loop kind-steps grind_qf

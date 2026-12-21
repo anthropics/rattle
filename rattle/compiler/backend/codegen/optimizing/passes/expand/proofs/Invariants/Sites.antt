@@ -24,29 +24,3 @@ sites-impl-Lines-fill = record {
         λ row-at. (now.len ≤ LISTED) × (length now.self.old.keyed ≡ LISTED);
 }
 
-abbrev pub sites-impl-Lines-first_of : goal.sites-impl-Lines-first_of-given {0}
-sites-impl-Lines-first_of = record {
-  loop-low = λ now. (now.low ≤ now.high) × (now.high ≤ LISTED);
-  loop-low-measure = λ now. now.high - now.low;
-}
-
-abbrev pub sites-is_beside_move : goal.sites-is_beside_move-given {0}
-sites-is_beside_move = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
-}
-
-abbrev pub sites-is_past_gap : goal.sites-is_past_gap-given {0}
-sites-is_past_gap = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
-}
-
-abbrev pub sites-share_root : goal.sites-share_root-given {0}
-sites-share_root = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}

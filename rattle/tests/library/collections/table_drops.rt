@@ -24,28 +24,3 @@ fn main() {
     let copy = map.clone();
     say("clone");
     drop(copy);
-    say("drop");
-
-    let values: Vec<_> = map.iter_mut().collect();
-    for (key, value) in values {
-        value.0 += *key;
-    }
-    map.retain(|_, value| value.0 < 60);
-    say("retain");
-
-    let mut rest = map.clone().into_iter();
-    rest.next();
-    println!("{} to come", rest.len());
-    drop(rest);
-    say("into_iter");
-
-    map.clear();
-    say("clear");
-    map.insert(1, (1, Rc::clone(&owner)));
-    say("reuse");
-    map.drain();
-    say("drain");
-
-    let units: HashSet<()> = [(), ()].into_iter().collect();
-    println!("{}", units.clone().into_iter().count());
-}

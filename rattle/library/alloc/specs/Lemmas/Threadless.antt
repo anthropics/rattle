@@ -29,34 +29,3 @@ mod _ {relied_on : Rules} {K : Known relied_on} ⦃D : Declarations⦄ where
 
   pub in_block : (p : Pointer) (size align : ℕ) → Threadless K (block p size align)
   unfolding block may_free receipt
-  in_block _ _ _ = hlevel (by_shape, in_core)
-
-  pub in_allocation : (T : Name) (p : Pointer) (count : ℕ) → Threadless K (allocation T p count)
-  unfolding allocation
-  in_allocation _ _ _ = in_block _ _ _
-
-mod _ {relied_on : Rules} {K : Known relied_on} ⦃D : Declarations⦄ (Self : Concrete)
-    (T : Name) where
-  pub slots_own : IsSend K (core.slot-Slot-name T) → OwnsThreadless K (slots.definition Self T)
-  slots_own is_send m v _ =
-      in_both _ _
-        (in_some _ _ λ _.
-          in_both _ _ (in_places (core.slot-Slot-name T) (slots.start_of v) (unlisted m) is_send)
-            (in_either _ _ (hlevel by_shape) (in_allocation _ _ _)))
-        (hlevel by_shape)
-
-  in_shared_slots :
-      IsSync K T
-      → (size : ℕ) (κ : Lifetime) (p : Pointer) (all : List Model)
-      → Threadless K (slots.shared_slots T size κ p all)
-  in_shared_slots _ _ _ _ [] = in_true
-  in_shared_slots is_sync size κ p (m ∷ rest) =
-      in_both _ _ (slot_lends is_sync κ m p)
-        (in_shared_slots is_sync size κ (offset_by p size) rest)
-
-  pub slots_lend : IsSync K T → LendsThreadless K (slots.definition Self T)
-  slots_lend is_sync κ m _ = in_some _ _ λ z. in_both _ _ (hlevel by_shape) (
-      in_shared_slots is_sync (size_of (core.slot-Slot-name T)) κ (slots.start_of z.lower.0)
-        (unlisted m))
-
-pub ruleset in_alloc = (in_block, in_allocation)

@@ -32,36 +32,3 @@ unfoldable pub ∥∥₂_elim_prop {ℓ κ} : {A : Type ℓ} (P : ∥ A ∥₂ �
     → (x : ∥ A ∥₂) → P x
 ∥∥₂_elim_prop P propP c ∣ a ∣₂ = c a
 ∥∥₂_elim_prop {A = A} P propP c (hub f) =
-    set_hub ∥ A ∥₂ hub spoke P f λ s. ∥∥₂_elim_prop P propP c (f s)
-∥∥₂_elim_prop {A = A} P propP c (spoke s f i) =
-    prop_spoke ∥ A ∥₂ hub spoke P propP s f (λ s. ∥∥₂_elim_prop P propP c (f s)) i
-
-unfoldable pub ∥∥₂_rec {ℓ κ} : {A : Type ℓ} {B : Type κ} → IsSet B → (A → B) → ∥ A ∥₂ → B
-unfolding rec_spoke
-∥∥₂_rec setB f ∣ a ∣₂ = f a
-∥∥₂_rec {A = A} setB f (hub g) = rec_hub ∥ A ∥₂ setB g λ s. ∥∥₂_rec setB f (g s)
-∥∥₂_rec {A = A} setB f (spoke s g i) = rec_spoke ∥ A ∥₂ setB s g (λ s. ∥∥₂_rec setB f (g s)) i
-
--- with the element first, as `Logic`'s `∥∥₁_elim` and `∥∥₁_map` have it, so that A is known when f is read
-unfoldable pub ∥∥₂_rec_on {ℓ κ} : {A : Type ℓ} {B : Type κ} → ∥ A ∥₂ → IsSet B → (A → B) → B
-∥∥₂_rec_on x setB f = ∥∥₂_rec setB f x
-
-unfoldable pub ∥∥₂_rec₂ {ℓ ℓ' κ} :
-    {A : Type ℓ} {B : Type ℓ'} {C : Type κ} → IsSet C → (A → B → C) → ∥ A ∥₂ → ∥ B ∥₂ → C
-∥∥₂_rec₂ setC f = ∥∥₂_rec (Π_set λ _. setC) λ a. ∥∥₂_rec setC (f a)
-
-unfoldable pub ∥∥₂_map {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → (A → B) → ∥ A ∥₂ → ∥ B ∥₂
-∥∥₂_map f = ∥∥₂_rec ∥∥₂_set λ a. ∣ f a ∣₂
-
-unfoldable pub ∥∥₂_map_on {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → ∥ A ∥₂ → (A → B) → ∥ B ∥₂
-∥∥₂_map_on x f = ∥∥₂_map f x
-
--- a set is its own truncation
-unfoldable pub set_trunc_iso {ℓ} : {A : Type ℓ} → IsSet A → Iso A ∥ A ∥₂
-unfolding ∥∥₂_rec
-set_trunc_iso setA = record {
-  fun = λ a. ∣ a ∣₂;
-  inv = ∥∥₂_rec setA λ a. a;
-  rinv = ∥∥₂_elim_prop (λ x. ∣ ∥∥₂_rec setA (λ a. a) x ∣₂ ≡ x) (λ x. ∥∥₂_set _ _) λ a. refl;
-  linv = λ a. refl;
-}

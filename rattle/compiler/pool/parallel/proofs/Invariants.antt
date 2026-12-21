@@ -26,30 +26,3 @@ option_at read = case_at (next_case (making none) (last_case (a_field read λ it
 mod _ {A B C D : Type 0} (job : Model → A) (output : Model → B) (job' : Model → C)
     (output' : Model → D) (first second : Model) where
   still_has : (i j : ℕ)
-      → (IsNone (option_at job i first) → IsSome (option_at output j second))
-      → IsNone (option_at job' i first)
-      → IsSome (option_at output' j second)
-  still_has zero zero it = it
-  still_has zero (suc _) it = it
-  still_has (suc _) zero it = it
-  still_has (suc _) (suc _) it = it
-
-pub Stage-is_parametric : goal.Stage-is_parametric-goal
-Stage-is_parametric _ _ _ _ job output model =
-    let a = left_of (right_of model) in
-    let b = left_of (right_of (right_of model)) in
-    let same = λ (it : Model). it in
-    (λ it. record {
-      lower = record {
-        has_one =
-            still_has same same job output (right_of a) (right_of b) (number_of (left_of a))
-              (number_of (left_of b)) it.lower.has_one;
-      };
-    },
-      λ it. record {
-        lower = record {
-          has_one =
-              still_has job output same same (right_of a) (right_of b) (number_of (left_of a))
-                (number_of (left_of b)) it.lower.has_one;
-        };
-      })

@@ -12,17 +12,3 @@ pub record R : Type 0 where
   pub x : ℕ
   pub c : Base⋅.◌≡◌ {A = ℕ → ℕ} (λ x'. x) (λ x'. suc zero)
 
--- @generated S
-pub record S : Type 0 where
-  pub y : ℕ
-  pub d : Base⋅.◌≡◌ {A = ℕ → ℕ} (λ y'. y') (λ w. w)
-  pub e : Base⋅.◌≡◌ {A = ℕ} y zero
-
--- @generated mk
-abbrev pub mk : R
-mk = record { x = suc zero ; c = refl }
-
--- @generated ms
-abbrev pub ms : S
-ms = record { y = zero ; d = refl ; e = refl }
-

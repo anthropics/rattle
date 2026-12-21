@@ -11,16 +11,3 @@ from Rattle.types.specs.Formats.Items.ItemVisibility use format as format_of_Vis
 from std.List use [], ◌∷◌
 
 abbrev pub format : Format Of-Binding
-format = do
-  parent ← format_of_ItemId
-  name ← text
-  namespace ← format_of_Namespace
-  target ← format_of_Target
-  visibility ← format_of_Visibility
-  return (record {
-    parent = parent;
-    name = name;
-    namespace = namespace;
-    target = target;
-    visibility = visibility;
-  })

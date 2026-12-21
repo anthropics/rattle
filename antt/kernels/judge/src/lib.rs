@@ -20,24 +20,3 @@ mod data;
 mod door;
 mod eval;
 mod force;
-mod globals;
-mod hash;
-mod held;
-mod kan;
-mod level;
-mod limit;
-mod load;
-mod machine;
-mod native;
-#[allow(unsafe_code)]
-mod raw;
-mod reads;
-mod run;
-mod shape;
-mod subst;
-mod term;
-mod text;
-mod value;
-
-pub use door::{Door, Kernel};
-pub use native::operations;

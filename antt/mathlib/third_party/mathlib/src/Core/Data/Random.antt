@@ -34,39 +34,3 @@ pub from RandomGen use coded as RandomGen-coded
 
 abbrev pub RandomGen-range {ℓ} : {g : Type ℓ} ⦃i : RandomGen g⦄ → g → ℕ × ℕ
 RandomGen-range ⦃i⦄ a = i.range a
-
-abbrev pub RandomGen-next {ℓ} : {g : Type ℓ} ⦃i : RandomGen g⦄ → g → ℕ × g
-RandomGen-next ⦃i⦄ a = i.next a
-
-abbrev pub RandomGen-split {ℓ} : {g : Type ℓ} ⦃i : RandomGen g⦄ → g → g × g
-RandomGen-split ⦃i⦄ a = i.split a
-
--- "Standard" random number generator.
-pub record StdGen : Type 0 where
-  pub s1 : ℕ
-  pub s2 : ℕ
-
-pub mod StdGen where
-  instance abbrev pub coded : Coded StdGen
-  coded = by_fields (_ × _) (λ s. (s.s1, s.s2)) (λ t. record { s1 = t.0; s2 = t.1 }) λ _. Id.refl
-
-pub from StdGen use coded as StdGen-coded
-
--- Auxiliary function for generating random natural numbers. `gen_lo` and `gen_mag` are the
--- generator lower bound and magnitude. The parameter `n` is the "remaining" magnitude.
--- Lean keeps this opaque. The body shows only that there is such a term, and nothing unfolds it.
-pub rand_nat_aux {ℓ} :
-    {gen : Type ℓ} ⦃inst : RandomGen gen⦄ (gen_lo gen_mag : ℕ) → ℕ → ℕ × gen → ℕ × gen
-rand_nat_aux gen_lo gen_mag n a = a
-
--- Generates a random natural number in the interval [lo, hi].
-unfoldable pub rand_nat {ℓ} : {gen : Type ℓ} ⦃inst : RandomGen gen⦄ (g : gen) (lo hi : ℕ) → ℕ × gen
-rand_nat g lo hi =
-    let lo' : ℕ = if lo >ᵖ hi then hi else lo in
-    let hi' : ℕ = if lo >ᵖ hi then lo else hi in
-    let gen_mag : ℕ = (RandomGen-range g).1 - (RandomGen-range g).0 + 1 in
-    let q : ℕ = 1000 in
-    let k : ℕ = hi' - lo' + 1 in
-    let tgt_mag : ℕ = k * q in
-    let v' : ℕ = lo' + (rand_nat_aux (RandomGen-range g).0 gen_mag tgt_mag （ ℕ# 0 ， g ）).0 % k in
-    (v', (rand_nat_aux (RandomGen-range g).0 gen_mag tgt_mag （ ℕ# 0 ， g ）).1)

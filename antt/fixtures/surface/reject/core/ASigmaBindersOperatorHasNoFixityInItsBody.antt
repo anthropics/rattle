@@ -8,13 +8,3 @@ data ℕ : Type 0 where
   suc : ℕ → ℕ
 
 infix 4 ◌≡◌
-data ◌≡◌ {A : Type 0} (a : A) : A → Type 0 where
-  rfl : a ≡ a
-
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
-
-abbrev bad : (◌+◌ : ℕ → ℕ → ℕ) × suc zero ≡ zero + suc zero
-bad = ((λ a b. zero) , rfl)

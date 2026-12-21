@@ -20,24 +20,3 @@ fn in_branch(leaves: bool, pointer: &&u8) -> usize {
             }
             measure(pointer, &mut size)
         }
-    };
-    size
-}
-
-fn in_let(leaves: bool, pointer: &&u8) -> usize {
-    let mut size = 0;
-    let _byte = {
-        'found: {
-            if leaves {
-                break 'found &2u8;
-            }
-            measure(pointer, &mut size)
-        }
-    };
-    size
-}
-
-fn main() {
-    assert!(in_branch(false, &&3) == size_of::<&u8>());
-    assert!(in_let(false, &&3) == size_of::<u8>());
-}

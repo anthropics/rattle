@@ -17,22 +17,3 @@ data X : Type 0 where
 data C : Type 0 where
   c0 : C
   c : C → X → ℕ → ℕ → C
-abbrev sel : Bool → ℕ → ℕ → ℕ
-sel true a b = a
-sel false a b = b
-abbrev pick : X → ℕ → ℕ
-pick k1 n = zero
-pick (k2 u v) n = n
-abbrev iz : ℕ → Bool
-iz zero = true
-iz (suc n) = false
-abbrev w : (ℕ → Bool) → C → ℕ
-w g c0 = zero
-w g (c r x p a) = sel (g a) (pick x (sel (g p) zero (w g r))) zero
-f : (y : C) → Tag ℕ (w iz y) → C
-f y h =
-  let g : ℕ → Bool = _ in
-  let t : C = _ in
-  let s : Tag ℕ (w g t) = h in
-  let e : Same (ℕ → Bool) g iz = same in
-  t

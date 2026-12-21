@@ -17,22 +17,3 @@ abbrev pub weight : ℕ
 weight = step
 
 -- @generated Scale
-abbrev pub Scale : (x : ℕ) → ℕ
-Scale n = plus n weight
-
--- @generated Few-a
-abbrev pub Few-a : ℕ
-Few-a = one
-
--- @generated Few-b
-abbrev pub Few-b : ℕ
-Few-b = suc Few-a
-
--- @generated own
-abbrev pub own : ℕ
-own = Scale Few-b
-
--- @generated own-is
-abbrev pub own-is : Base⋅.◌≡◌ {A = ℕ} own (plus two two)
-own-is = refl
-

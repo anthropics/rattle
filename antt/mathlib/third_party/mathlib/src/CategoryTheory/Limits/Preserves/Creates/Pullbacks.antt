@@ -22,27 +22,3 @@ from mathlib.Prelude.Category use
 mod HasColimit where
   pub from mathlib.CategoryTheory.Limits.Creates.HasColimit use of_created
   pub from mathlib.CategoryTheory.Limits.HasLimits.HasColimit use of_iso
-mod HasLimit where
-  pub from mathlib.CategoryTheory.Limits.Creates.HasLimit use of_created
-  pub from mathlib.CategoryTheory.Limits.HasLimits.HasLimit use of_iso
-
-pub mod HasPullback where
-  pub of_CreatesLimit {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) {X Y S : C} (f : X ⟶⟨ 𝒞 ⟩ S) (g : Y ⟶⟨ 𝒞 ⟩ S)
-      ⦃clfg : CreatesLimit ⦃𝒥 = _⦄ (cospan f g) F⦄ ⦃pulFf : HasPullback (F $₁ f) (F $₁ g)⦄
-      → HasPullback f g
-  of_CreatesLimit F f g ⦃pulFf⦄ = recode (
-      HasLimit.of_created ⦃𝒥 = _⦄ (cospan f g) F
-        ⦃limitKF = HasLimit.of_iso ⦃𝒥 = _⦄ ⦃limitF = dec pulFf.out⦄
-          (Iso.symm (cospan_comp_iso F f g))⦄)
-
-pub mod HasPushout where
-  pub of_CreatesColimit {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) {X Y S : C} (f : S ⟶⟨ 𝒞 ⟩ X) (g : S ⟶⟨ 𝒞 ⟩ Y)
-      ⦃ccfg : CreatesColimit ⦃𝒥 = _⦄ (Limits.span f g) F⦄ ⦃pusFf : HasPushout (F $₁ f) (F $₁ g)⦄
-      → HasPushout f g
-  of_CreatesColimit F f g ⦃pusFf⦄ = recode (
-      HasColimit.of_created ⦃𝒥 = _⦄ (Limits.span f g) F
-        ⦃colKF = HasColimit.of_iso ⦃𝒥 = _⦄ ⦃colF = dec pusFf.out⦄ (span_comp_iso F f g)⦄)

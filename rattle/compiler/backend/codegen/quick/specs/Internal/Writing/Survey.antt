@@ -22,26 +22,3 @@ pub record CanWeigh (b : Builder) (lives : ℕ) : Type 0 where
 
 -- These take the outer loops, outermost first, and the end of the innermost one.
 abbrev pub first_end : List Inside → (end : ℕ) → ℕ
-first_end [] end = end
-first_end (first ∷ _) _ = first.end
-
-abbrev pub Descend : List Inside → (end : ℕ) → Type 0
-Descend [] _ = Unit
-Descend (first ∷ rest) end = (first_end rest end ≤ first.end) × Descend rest end
-
-abbrev pub IsAmong : (stop : ℕ) → List Inside → (end : ℕ) → Type 0
-IsAmong stop [] end = stop ≡ end
-IsAmong stop (first ∷ rest) end = (stop ≡ first.end) ⊎ IsAmong stop rest end
-
--- The first entry stands for the function itself.
-abbrev pub IsEntered : (stop : ℕ) → List Inside → (end : ℕ) → Type 0
-IsEntered _ [] _ = ⊥
-IsEntered stop (_ ∷ rest) end = IsAmong stop rest end
-
-pub record AreEntered (program : Program) (done : ℕ) (outer : List Inside) (end : ℕ) : Type 0 where
-  pub is_ahead : done ≤ end
-  pub descend : Descend outer end
-  pub has_all : (label start stop : ℕ)
-      → IsLoop program label start stop
-      → (start < done) × (done ≤ stop)
-      → IsEntered stop outer end

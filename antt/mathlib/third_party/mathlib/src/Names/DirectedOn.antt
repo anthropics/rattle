@@ -21,26 +21,3 @@ pub from mathlib.Order.ConditionallyCompletePartialOrder.Basic.DirectedOn use
     not_mem_of_cs_sup-lt, not_mem_of_lt-cs_inf, subset-Icc-cs_inf-cs_sup
 pub from mathlib.Order.ConditionallyCompletePartialOrder.Defs.DirectedOn use
     IsGlb-cs_inf, IsLub-cs_sup, cs_inf-le, cs_sup-le, le-cs_inf, le-cs_sup
-pub from mathlib.Order.ConditionallyCompletePartialOrder.Indexed.DirectedOn use
-    IsGlb-ci_inf-Set, IsLub-ci_sup-Set, ci_inf-Set-le, ci_sup-Set-le_iff, le-ci_inf-Set_iff,
-    le-ci_sup-Set
-pub from mathlib.Order.Directed use DirectedOn
-pub from mathlib.Order.Directed.DirectedOn use
-    Directed-val, empty, fold, fst, iff_Directed, iff_IsCodirectedOrder, iff_IsDirectedOrder, image,
-    insert, is_bot_of_is_min, is_codirected_order, is_directed_order, is_top_of_is_max, mono, mono',
-    mono_comp, of_IsCodirectedOrder, of_IsDirectedOrder, of_LinearOrder, of_inf-mem, of_sup-mem,
-    on_fun_iff, pair, pair', pi, prod, proj, range, singleton, snd, «unfold», univ, univ_iff
-pub from mathlib.Order.Interval.Set.Image.DirectedOn use
-    ge-Icc, ge-Ici, ge-Ico, le-Icc, le-Iic, le-Ioc
-pub from mathlib.Order.SupClosed.DirectedOn use InfClosed-of_IsUpperSet, SupClosed-of_IsLowerSet
-
--- ── rulesets
-pub ruleset gcongr =
-    (mathlib.Order.ConditionallyCompletePartialOrder.Basic.DirectedOn.cs_inf-le-cs_inf,
-      mathlib.Order.ConditionallyCompletePartialOrder.Basic.DirectedOn.cs_sup-le-cs_sup)
-
-pub ruleset grw_rules =
-    (mathlib.Order.ConditionallyCompletePartialOrder.Basic.DirectedOn.cs_inf-le-cs_inf,
-      mathlib.Order.ConditionallyCompletePartialOrder.Basic.DirectedOn.cs_sup-le-cs_sup)
-
-pub ruleset simps = (mathlib.Order.Directed.DirectedOn.of_LinearOrder)

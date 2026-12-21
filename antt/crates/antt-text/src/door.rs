@@ -24,29 +24,3 @@ use antt_terms::syntax::{DataId, DefId, RecordId};
 pub type Maker = fn(Limits, NativeSet) -> Box<dyn Kernel>;
 
 /// The limits by their numbers on the wire.
-const LIMITS: [Resource; 8] = [
-    Resource::StoreBytes,
-    Resource::Stack,
-    Resource::Steps,
-    Resource::Toil,
-    Resource::Body,
-    Resource::Rows,
-    Resource::Ids,
-    Resource::Memory,
-];
-
-pub fn number(item: ItemRef) -> (u8, u32) {
-    match item {
-        ItemRef::Def(d) => (0, d.0),
-        ItemRef::Data(x) => (1, x.0),
-        ItemRef::Record(r) => (2, r.0),
-    }
-}
-
-pub fn numbered(table: u8, id: u32) -> ItemRef {
-    match table {
-        0 => ItemRef::Def(DefId(id)),
-        1 => ItemRef::Data(DataId(id)),
-        _ => ItemRef::Record(RecordId(id)),
-    }
-}

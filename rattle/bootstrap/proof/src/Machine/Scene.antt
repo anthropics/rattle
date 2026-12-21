@@ -26,31 +26,3 @@ pub record Scene : Type 0 where
   pub bytes : ℕ → ℕ
   pub are_bytes : (address : ℕ) → bytes address < 256
 
-mod _ (scene : Scene) where
-  abbrev pub value_in : Word → ℕ
-  value_in = value scene.frame scene.bytes
-
-  abbrev pub CanComputeIn : Word → Type 0
-  CanComputeIn = CanCompute scene.frame scene.rights scene.bytes
-
-  abbrev pub CanRunIn : Command → Type 0
-  CanRunIn = CanRun scene.frame scene.rights scene.bytes
-
-  abbrev pub after_in : Command → ℕ → ℕ
-  after_in command = after scene.frame command scene.bytes
-
-  pub record Is (word : Word) (n : ℕ) : Type 0 where
-    pub can_compute : CanComputeIn word
-    pub has_value : value_in word ≡ n
-
-  -- An operand.
-  pub record Denotes (it : Number) (n : ℤ) : Type 0 where
-    pub low : CanComputeIn it.low
-    pub high : CanComputeIn it.high
-    pub has_value : joined (value_in it.low) (value_in it.high) ≡ modulo n (2 ^ 128)
-
-  -- A result of this many bytes.
-  pub record Gives (size : ℕ) (it : Number) (bits : ℕ) : Type 0 where
-    pub low : CanComputeIn it.low
-    pub high : 8 < size → CanComputeIn it.high
-    pub has_bits : joined (value_in it.low) (value_in it.high) % 256 ^ size ≡ bits % 256 ^ size

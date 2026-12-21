@@ -24,28 +24,3 @@ shown _ [ _ ] never = absurd never.1
 shown _ [ _, _ ] (last, (first, _)) = (last.0, last.1, first.0, first.1)
 shown _ (_ ∷ _ ∷ _ ∷ _) never = absurd (never.1).1
 
-pub ends-returns-clause-lent : needs.ends-returns-clause-lent-goal
-ends-returns-clause-lent it =
-    shown it.args.items it.unwrap.result
-      (grind only (it.get_disjoint_mut.ensures.lends, it.unwrap.ensures.value, it.end-items))
-
-overlap : (len : ℕ)
-    → ¬ (AreDisjoint (λ (it : Range ℕ). it.start ≤ it.end × it.end ≤ len) (λ it. (it.start, it.end))
-        [ record { start = 0; end = 2 }, record { start = 1; end = 1 } ] 2)
-overlap _ disjoint = (disjoint 1 _ omega refl).1 (0, _, omega, refl, omega)
-
-pub overlapping-returns-clause-refused : needs.overlapping-returns-clause-refused-goal
-overlapping-returns-clause-refused it = elim it.match-get_disjoint_mut.branch [
-    | inl way ↦
-        let checks = it.get_disjoint_mut.ensures.checks in
-        absurd (overlap (length it.args.items.old) (grind only (checks, way.in-Ok.is)))
-    | inr way ↦ way.value-is
-  ]
-
-pub overlapping-returns-clause-kept : needs.overlapping-returns-clause-kept-goal
-overlapping-returns-clause-kept it = elim it.match-get_disjoint_mut.branch [
-    | inl way ↦
-        let checks = it.get_disjoint_mut.ensures.checks in
-        absurd (overlap (length it.args.items.old) (grind only (checks, way.in-Ok.is)))
-    | inr way ↦ grind only (it.get_disjoint_mut.ensures.lends, way.in-Err.is, it.end-items)
-  ]

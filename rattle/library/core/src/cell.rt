@@ -30,35 +30,3 @@ impl<T> UnsafeCell<T> {
         UnsafeCell(value)
     }
 
-    #[inline]
-    pub const fn into_inner(self) -> T
-        ensures { result ≡ self }
-        spec rows { specs.fields.Reads 0 self-source.name result-source.name }
-    {
-        self.0
-    }
-
-    #[inline]
-    pub const fn get_mut(&mut self) -> &mut T {
-        unsafe { &mut *(&raw mut self.0) }
-    }
-
-    #[inline]
-    pub const fn get(&self) -> *mut T
-        ensures* { specs.cell.is_content Self-mir self-mir result }
-    {
-        (&raw const self.0) as *mut T
-    }
-
-    #[inline]
-    pub const fn raw_get(cell: *const Self) -> *mut T {
-        cell as *mut T
-    }
-}
-
-unsafe impl<T> crate::marker::Owns for UnsafeCell<T> {
-    ghost Value = { T };
-    ghost decode = { T-decode };
-    ghost agrees = { true };
-    ghost definition = { specs.cell.definition Self-mir T-name };
-}

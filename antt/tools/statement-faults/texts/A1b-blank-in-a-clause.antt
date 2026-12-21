@@ -7,11 +7,3 @@
 abbrev idF : (n : ℕ) → F n → ℕ
 idF n x = n
 abbrev h : ℕ → ℕ
-h zero = idF _ (mkF (suc zero))
-h (suc n) = zero
-
-reads-true : Eq ℕ (h zero) (suc zero)
-reads-true = rfl
-
-reads-false : Eq ℕ (h zero) zero
-reads-false = rfl

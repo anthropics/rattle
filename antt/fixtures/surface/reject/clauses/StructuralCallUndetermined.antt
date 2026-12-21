@@ -8,12 +8,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-infixr 5 ◌∷◌
-data List {ℓ} (A : Type ℓ) : Type ℓ where
-  []  : List A
-  ◌∷◌ : A → List A → List A
-
-abbrev countWith {ℓ} : {A B : Type ℓ} → (B → ℕ) → List A → ℕ
-countWith w []       = zero
-countWith w (x ∷ xs) = suc (countWith (λ b. zero) xs)

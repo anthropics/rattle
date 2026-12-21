@@ -16,21 +16,3 @@ from mathlib.Prelude.Base use Coded, Div, Mod
 
 pub mod First where
   instance abbrev pub EuclideanDomain-has_div {ℓ} : {R : Type ℓ} ⦃edR : EuclideanDomain R⦄ → Div R
-  EuclideanDomain-has_div = mathlib.Algebra.EuclideanDomain.Defs.EuclideanDomain.has_div
-
-  instance abbrev pub EuclideanDomain-has_mod {ℓ} : {R : Type ℓ} ⦃edR : EuclideanDomain R⦄ → Mod R
-  EuclideanDomain-has_mod = mathlib.Algebra.EuclideanDomain.Defs.EuclideanDomain.has_mod
-
-  instance abbrev pub EuclideanDomain-is_domain {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃e : EuclideanDomain R⦄ → IsDomain R
-  EuclideanDomain-is_domain R = mathlib.Algebra.EuclideanDomain.Basic.EuclideanDomain.is_domain R
-
-  instance abbrev pub IdemSemiring-to_order_bot {ℓ} : {α : Type ℓ} ⦃i : IdemSemiring α⦄ → OrderBot α
-  IdemSemiring-to_order_bot = mathlib.Algebra.Order.Kleene.IdemSemiring-to_order_bot
-
-  instance abbrev pub IdemSemiring-to_semilattice_sup {ℓ} :
-      {α : Type ℓ} ⦃i : IdemSemiring α⦄ → SemilatticeSup α
-  IdemSemiring-to_semilattice_sup = mathlib.Algebra.Order.Kleene.IdemSemiring-to_semilattice_sup
-
-  instance abbrev pub IdemSemiring-to_semiring {ℓ} : {α : Type ℓ} ⦃i : IdemSemiring α⦄ → Semiring α
-  IdemSemiring-to_semiring = mathlib.Algebra.Order.Kleene.IdemSemiring-to_semiring

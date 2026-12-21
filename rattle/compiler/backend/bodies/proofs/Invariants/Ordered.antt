@@ -23,28 +23,3 @@ ordered-fields_name_before = record {
       → All (All (TypeNamesBefore more)) now.variants
       → All (All (TypeNamesBefore more)) now.args.variants;
 }
-
-abbrev pub ordered-has_terms_in_order : goal.ordered-has_terms_in_order-given {0}
-ordered-has_terms_in_order = record {
-  loop-terms = λ now.
-      (next : ℕ) × (now.count ≤ next)
-      × (AreInOrder next now.terms → HasTermsInOrder now.args.generics.now);
-}
-
-abbrev pub ordered-methods_name_before : goal.ordered-methods_name_before-given {0}
-ordered-methods_name_before = record {
-  loop-methods = λ now.
-      (more : ℕ)
-      → now.count ≤ more
-      → All (λ (it : Method). AreBefore more it.arguments) now.methods
-      → All (λ (it : Method). AreBefore more it.arguments) now.args.methods;
-}
-
-abbrev pub ordered-types_name_before : goal.ordered-types_name_before-given {0}
-ordered-types_name_before = record {
-  loop-types = λ now.
-      (more : ℕ)
-      → now.count ≤ more
-      → All (TypeNamesBefore more) now.types
-      → All (TypeNamesBefore more) now.args.types;
-}

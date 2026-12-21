@@ -14,18 +14,3 @@ unmet = λ (j : 𝕀). box 0 j Two [] a
 
 met : Two
 met = box 0 0 Two [] a
-
-faced : (j : 𝕀) → Two
-faced = λ (j : 𝕀). box 0 j Two [⊤ ↦ (z. Two) a] a
-
-metOnAComposite : (j : 𝕀) (x : hcom 0 j (Type 0) [] Two) → hcom 0 j (Type 0) [] Two
-metOnAComposite = λ (j : 𝕀) x. box 0 0 (hcom 0 j (Type 0) [] Two) [] x
-
-facedOnAComposite : (j : 𝕀) (x : hcom 0 j (Type 0) [] Two) → hcom 0 j (Type 0) [] Two
-facedOnAComposite = λ (j : 𝕀) x. box 0 j Two [⊤ ↦ (z. hcom 0 z (Type 0) [] Two) x] (coe j 0 (z. hcom 0 z (Type 0) [] Two) x)
-
-CT : (j : 𝕀) → Type 0
-CT = λ (j : 𝕀). hcom 0 j (Type 0) [] Two
-
-byDefinition : (j : 𝕀) → CT j
-byDefinition = λ (j : 𝕀). box 0 j Two [] a

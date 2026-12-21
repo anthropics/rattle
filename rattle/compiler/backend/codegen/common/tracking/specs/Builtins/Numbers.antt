@@ -19,23 +19,3 @@ from RattleLanguage.Value use Value, has_nan
 from RattleMachine.Thread use Computation
 from RattleTrees.Tree use ◌>>=◌
 from std.Bool use false, true
-from std.Path use ◌≡◌
-
-mod _ (it : Run) where
-  -- If the value can be given to a local at all.
-  abbrev pub IsTypedIn : Word → Value → MirState → Facts
-  IsTypedIn result value now regs _ =
-      (ty : Ty)
-      → has_type it.context value ty ≡ true
-      → IsExactlyIn it now (operand regs result) value
-
-  pub record FindsNumber (scope : Scope) (taken : Taken) (from to : Code) (rvalue : Rvalue)
-      (result : Word) : Type 1 where
-    pub finds : (known : Known) (now : MirState) (next : Value → Computation)
-        → IsSettled it scope known now
-        → Finds it taken from to known now
-            (run_action (evaluate it.context known.locals rvalue) >>= next)
-            (λ _ _. Unit)
-            next
-            (λ value _. has_nan value ≡ false)
-            (IsTypedIn result)

@@ -20,24 +20,3 @@ impl From<i32> for Wrap<()> {
         Wrap(())
     }
 }
-
-fn by_sole_conversion() {
-    let _ = Wrap::<()>::try_from(1);
-}
-
-fn by_open_cast(twice: &&u8) {
-    let cast = twice as _;
-    let same = cast;
-}
-
-fn unchanged<T>(value: T) -> T {
-    value
-}
-
-fn by_later_pattern(twice: &&u8) {
-    let mut slot = None;
-    slot = Some(match slot {
-        None => unchanged(twice),
-        Some::<&u8>(once) => once,
-    });
-}

@@ -8,12 +8,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-symbol υT
-
-δT : Type 0
-δT = ℕ
-
-sealed T : Sub (Type 0) [Υ υT ↦ δT]
-
-claim : (x : T) → (P : T → Type 0) → P (coe 0 1 (i. T) x) → P x
-claim = λ x P p. p

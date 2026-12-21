@@ -22,27 +22,3 @@ from mathlib.Prelude.Algebra use
     mul_zero_class_of_semiring, pow-le-pow_left₀, pow_nonneg, ℕ↑, ∣◌∣, ⌈◌⌉₊
 from mathlib.Prelude.Base use Coded, El-encodes, dec, ℕ, -◌, ◌*◌, ◌-◌, ◌<ᵖ◌, ◌^◌, ◌∣◌
 from mathlib.Prelude.Basic use
-    DistribLattice-to_lattice, Lattice-to_semilattice_inf, LinearOrder, Nat-preorder,
-    PartialOrder-to_preorder, Preorder-to_lt, SemilatticeInf-to_partial_order,
-    distrib_lattice_of_linear_order, le_trans, lt_of_le_of_lt
-from mathlib.Prelude.Topology use at_top, ∀ᶠ
-mod Nat where
-  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use le-ceil
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul, cast-pow
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-lt, cast_nonneg'
-  pub from mathlib.Order.Filter.AtTopBot.Finite.Nat use Eventually-mul-pow-lt-factorial-sub
-
-pub mod FloorSemiring where
-  pub Eventually-mul-pow-lt-factorial-sub {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : Ring K⦄ ⦃oK : LinearOrder K⦄ ⦃sorK : IsStrictOrderedRing K⦄
-      ⦃sK : FloorSemiring K⦄ (a c : K) (d : ℕ)
-      → ∀ᶠ at_top λ (n : ℕ). a * c ^ n <ᵖ ℕ↑ ((n - d) !)
-  Eventually-mul-pow-lt-factorial-sub {K} a c d =
-      Eventually.mono {f = at_top} (Nat.Eventually-mul-pow-lt-factorial-sub ⌈ ∣ a ∣ ⌉₊ ⌈ ∣ c ∣ ⌉₊ d)
-        λ n h.
-          lt_of_le_of_lt {b = ℕ↑ {R = K} (⌈ ∣ a ∣ ⌉₊ * ⌈ ∣ c ∣ ⌉₊ ^ n)} {c = ℕ↑ ((n - d) !)}
-            (le_trans (le-abs_self (a * c ^ n)) (
-              rw (abs-mul, abs-pow, Nat.cast-mul {α = K} _, Nat.cast-pow {α = K})
-                (mul-le-mul (Nat.le-ceil _) (pow-le-pow_left₀ (abs_nonneg c) (Nat.le-ceil _) n)
-                  (pow_nonneg (abs_nonneg c) n) (Nat.cast_nonneg' _))))
-            (Nat.cast-lt.1 (dec h))

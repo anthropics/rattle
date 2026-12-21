@@ -11,15 +11,3 @@ fn main() -> u8
 {
     let size = std::env::args().nth(1).unwrap().parse().unwrap();
     let Some(stream) = cli::read_input() else {
-        return cli::CALL_FAILED
-    };
-    let mut data = Vec::zeroed(size);
-    match decompress(&stream, &mut data) {
-        Ok(len) => {
-            data.truncate(len);
-            cli::write_output(&data)
-        }
-        Err(Error::Invalid) => cli::INVALID,
-        Err(Error::TooSmall) => 3,
-    }
-}

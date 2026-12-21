@@ -15,20 +15,3 @@ code-impl-Code-set = record {
   list-measure = λ now. length now.lengths - now.symbol;
   count = λ now.
       (now.i ≤ now.count) × Tallies now.lengths.now (λ _. 0) now.next (after now.coded now.i);
-  count-measure = λ now. now.count - now.i;
-  sum = λ now.
-      Sums now.lengths.now now.self.old.used now.self.old.first now.next now.used now.first
-        now.length;
-  sum-measure = λ now. 16 - now.length;
-  sort = λ now.
-      (now.i ≤ now.count)
-      × Tallies now.lengths.now (below now.lengths.now) now.next (after now.coded now.i)
-      × Places now.lengths.now now.self.old.sorted now.self.old.words (after now.coded now.i);
-  sort-measure = λ now. now.count - now.i;
-}
-
-abbrev pub code-impl-Code-find : code-impl-Code-find-given
-code-impl-Code-find = record {
-  loop-code = λ now. (now.length ≤ 15) × (now.code < get_or now.self.now.used now.length 0);
-  loop-code-measure = λ now. now.length;
-}

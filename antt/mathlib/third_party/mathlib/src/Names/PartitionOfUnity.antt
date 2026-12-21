@@ -12,16 +12,3 @@ pub from mathlib.Topology.PartitionOfUnity.PartitionOfUnity use
     exists_IsSubordinate, exists_IsSubordinate_of_LocallyFinite,
     exists_IsSubordinate_of_LocallyFinite-T2Space, exists_pos, finsupport-subset-fintsupport,
     fun_like, inhabited, le-one, locally_finite, locally_finite', mem-finsupport,
-    mem-fintsupport_iff, nonneg, nonneg', sum-eq-one, sum-eq-one', sum-finsupport, sum-finsupport',
-    sum-finsupport-smul-eq-finsum, sum-le-one, sum-le-one', sum_nonneg
-unfoldable pub from mathlib.Topology.PartitionOfUnity.PartitionOfUnity use
-    IsSubordinateᵖ, finsupport, fintsupport
-pub mod IsSubordinate where
-  pub from mathlib.Topology.PartitionOfUnity.PartitionOfUnity.IsSubordinate use
-      Continuous-finsum-smul, fold, «unfold»
-
--- ── rulesets
-pub ruleset fun_prop = (mathlib.Topology.PartitionOfUnity.PartitionOfUnity.Continuous-finsum-smul)
-
-pub ruleset simps = (mathlib.Topology.PartitionOfUnity.PartitionOfUnity.coe-finsupport,
-    mathlib.Topology.PartitionOfUnity.PartitionOfUnity.mem-finsupport)

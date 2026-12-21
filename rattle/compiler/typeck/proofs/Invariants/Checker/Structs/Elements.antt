@@ -14,18 +14,3 @@ abbrev pub checker-structs-elements-impl-Checker-src-after_literals :
 checker-structs-elements-impl-Checker-src-after_literals = record {
   loop-begun =
       λ now. Grows now.self-initial.old.cx now.self.old.cx × HasElements now.self.old.cx now.begun;
-}
-
-abbrev pub checker-structs-elements-impl-Checker-src-tuple :
-    goal.checker-structs-elements-impl-Checker-src-tuple-given {0}
-checker-structs-elements-impl-Checker-src-tuple = record {
-  types = λ now. Grows now.self-initial.old.cx now.self.old.cx × HasTys now.self.old.cx now.types;
-}
-
-abbrev pub checker-structs-elements-impl-Checker-src-with_element_type :
-    goal.checker-structs-elements-impl-Checker-src-with_element_type-given {0}
-checker-structs-elements-impl-Checker-src-with_element_type = record {
-  loop-index = λ now. loops.Counted now.index-iterator-initial now.index-iterator λ index-index.
-      Grows now.self-initial.old.cx now.self.old.cx
-      × HasFilling now.self.old.cx Column.fields now.fields;
-}

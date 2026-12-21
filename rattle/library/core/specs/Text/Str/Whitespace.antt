@@ -31,35 +31,3 @@ mod _ (is_space : ℕ → Bool) where
       0 < length word.now
       × TrimsEnd is_space before (after ++ word.now)
       × TrimsEnd (λ c. not (is_space c)) (after ++ word.now) after
-  YieldsLastWord before none after = TrimsEnd is_space before [] × (after ≡ [])
-
--- ---- For the private parts
-
-abbrev pub is_space : (only_ascii : Bool) → ℕ → Bool
-is_space true = is_ascii_whitespace
-is_space false = is_whitespace
-
-abbrev pub is_in_word : (only_ascii : Bool) → ℕ → Bool
-is_in_word only_ascii c = not (is_space only_ascii c)
-
-abbrev pub StripsWordStart : (only_ascii : Bool) (whole rest : List ℕ) → Type 0
-StripsWordStart only_ascii = Strips (EndIs IsFirst λ c. is_in_word only_ascii c ≡ true) drop
-
-abbrev pub StripsWordEnd : (only_ascii : Bool) (whole rest : List ℕ) → Type 0
-StripsWordEnd only_ascii = Strips (EndIs IsLast λ c. is_in_word only_ascii c ≡ true) drop_last
-
--- No whitespace starts with such a byte.
-abbrev pub is_plain : (only_ascii : Bool) (byte : ℕ) → Bool
-is_plain only_ascii byte =
-    ltb 0x20 byte && (only_ascii || ltb (bit_and byte 0xdf) 0xc1 || ltb 0xc3 (bit_and byte 0xdf))
-
-abbrev pub ArePlain : (only_ascii : Bool) (bytes : List ℕ) (start end : ℕ) → Type 0
-ArePlain only_ascii bytes start end =
-    (i : ℕ) → start ≤ i → i < end → is_plain only_ascii (get_or bytes i 0) ≡ true
-
-abbrev pub IsStop : (only_ascii : Bool) (bytes : List ℕ) (position : ℕ) → Type 0
-IsStop only_ascii bytes position = is_plain only_ascii (get_or bytes position 0) ≡ false
-
-unfoldable pub stop_flags : (only_ascii : Bool) (bytes : List ℕ) (at : ℕ) → ℕ
-stop_flags only_ascii bytes at =
-    from_digits (λ k. cond (not (is_plain only_ascii (get_or bytes (at + k) 0))) 128 0) 0 8

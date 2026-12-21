@@ -16,21 +16,3 @@ data W : Type 0 where
 data D : Type 0 where
   d0 : D
   d1 : D → D
-abbrev ED : S¹ → Type 0
-ED base = D
-ED (loop i) = D
-data WB : Type 0 where
-  wb : Bool → WB
-data PB : Type 0 where
-  pb : WB → (s : S¹) → ED s → PB
-
-abbrev u : PB → Bool
-u p = elim p
-  [ pb (wb b) base d0 ↦ b
-  | pb (wb b) base (d1 n) ↦ b
-  | pb (wb true) (loop k) d0 ↦ true
-  | pb (wb false) (loop k) d0 ↦ false
-  | pb (wb true) (loop k) (d1 n) ↦ true
-  | pb (wb false) (loop k) (d1 n) ↦ false
-  ]
-

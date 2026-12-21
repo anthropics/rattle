@@ -11,15 +11,3 @@ from Rattle.specializer.specs.Lemmas.Decoding.Owing use in_place
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use refl
-
-pub decode-statements-open_statement-returns : goal.decode-statements-open_statement-returns-goal
-decode-statements-open_statement-returns known = elim known.match-statement.branch [
-  | inl way ↦ grind_qf
-  | inr (inl way) ↦ grind_qf
-  | inr (inr (inl way)) ↦ grind_qf
-  | inr (inr (inr (inl way))) ↦ grind_qf
-  | inr (inr (inr (inr (inl way)))) ↦ grind_qf
-  | inr (inr (inr (inr (inr way)))) ↦ bridge.but known.args.b.new (
-      simp (way.end-b, way.end-d, way.statement-is, way.value-is, way.statement-is_full-is)
-        (in_place known.requires (refl, refl) (declined _ _ _), refl))
-]

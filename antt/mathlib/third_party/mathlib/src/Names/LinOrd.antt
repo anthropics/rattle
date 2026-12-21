@@ -13,18 +13,3 @@ unfoldable pub from mathlib.Order.Category.LinOrd.LinOrd use dual_equiv
 pub from mathlib.Order.Defs.LinearOrder use LinOrd
 pub from mathlib.Order.Defs.LinearOrder.LinOrd use coded, of
 unfoldable pub from mathlib.Order.Defs.LinearOrder.LinOrd use
-    carrier-coded, carrier-unwrap, carrier-wrap
-pub mod Hom where
-  pub from mathlib.Order.Category.LinOrd.LinOrd.Hom use coded, ext, ext_iff, hom
-pub mod Iso where
-  pub from mathlib.Order.Category.LinOrd.LinOrd.Iso use mk-hom, mk-inv
-  unfoldable pub from mathlib.Order.Category.LinOrd.LinOrd.Iso use mk
-
--- ── rulesets
-pub ruleset simps = (mathlib.Order.Category.LinOrd.LinOrd.Iso.mk-hom,
-    mathlib.Order.Category.LinOrd.LinOrd.Iso.mk-inv,
-    mathlib.Order.Category.LinOrd.LinOrd.dual_equiv-functor,
-    mathlib.Order.Category.LinOrd.LinOrd.dual_equiv-inverse,
-    mathlib.Order.Category.LinOrd.LinOrd.forget-map, mathlib.Order.Category.LinOrd.LinOrd.hom-comp,
-    mathlib.Order.Category.LinOrd.LinOrd.hom-id, mathlib.Order.Category.LinOrd.LinOrd.of_hom-comp,
-    mathlib.Order.Category.LinOrd.LinOrd.of_hom-hom, mathlib.Order.Category.LinOrd.LinOrd.of_hom-id)

@@ -28,33 +28,3 @@ from mathlib.Prelude.Analysis use
 from mathlib.Prelude.Base use Coded, 𝟘, ◌∈◌, ◌≡◌
 from mathlib.Prelude.Basic use Finset-coded, Set, Set-has_membership
 from mathlib.Prelude.Topology use IsOpen
-from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵖ, Summableᵘ, ∏'◌, ∑'◌
-use mathlib.Topology.Algebra.InfiniteSum.Defs.Summable
-use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
-from mathlib.Topology.Algebra.InfiniteSum.UniformOn use
-    HasProdLocallyUniformlyOnᵖ, MultipliableLocallyUniformlyOn
-use mathlib.Topology.Algebra.InfiniteSum.UniformOn.MultipliableLocallyUniformlyOn
-use mathlib.Topology.Neighborhoods.IsOpen
-from std.Logic use ◌≢◌
-mod DifferentiableOn where
-  pub from mathlib.Analysis.Calculus.Deriv.Mul.DifferentiableOn use fun-finset_prod
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use «unfold»
-
-pub log_deriv-tprod-eq-tsum {ℓ} :
-    {ι : Type ℓ} ⦃cι : Coded ι⦄ {s : Set ℂ} (hs : IsOpen s) {x : ℂ} (hx : x ∈ s) {f : ι → ℂ → ℂ}
-    (hf : (i : ι) → f i x ≢ 𝟘) (hd : (i : ι) → DifferentiableOn ℂ (f i) s)
-    (hm : Summableᵘ λ (i : ι). log_deriv (f i) x) (htend : MultipliableLocallyUniformlyOn f s)
-    (hnez : ∏' (λ (i : ι). f i x) ≢ 𝟘)
-    → log_deriv (λ x. ∏' λ (i : ι). f i x) x ≡ ∑' λ (i : ι). log_deriv (f i) x
-unfolding HasProdLocallyUniformlyOnᵖ HasSumᵖ SummationFilter.unconditional
-log_deriv-tprod-eq-tsum {ι} hs {x} hx {f} hf hd hm htend hnez = Eq.comm.1 (
-    (Summable.HasSum-iff hm).0 (
-      Tendsto.congr
-        (λ b. rw (
-          log_deriv-fun-prod {s = b} {f = f} {x = x} (λ (i : ι) _. hf i)
-            λ i _.
-              DifferentiableWithinAt.differentiable_at (DifferentiableOn.unfold (hd i) x hx)
-                (IsOpen.mem-nhds hs hx)))
-        (Complex.log_deriv-Tendsto hs hx
-          (MultipliableLocallyUniformlyOn.has_prod_locally_uniformly_on htend)
-          (Eventually.of_forall λ _. DifferentiableOn.fun-finset_prod λ i _. hd i) hnez)))

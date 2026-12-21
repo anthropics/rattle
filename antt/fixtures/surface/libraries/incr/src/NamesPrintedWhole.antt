@@ -8,13 +8,3 @@
 -- such edits, held ready for the incremental oracle: a `use` line that brings an item under that name, and a definition of that name.
 -- (The header's own paths begin with `package`, which no declaration can shadow, so that they lead to the library under either edit.)
 use package.incr.NamesMidway
--- (text to add) from package.incr.NamesMidway use kept as incr
-
--- (text to add) abbrev incr : Type 1
--- (text to add) incr = Type 0
-
-abbrev viaWhere : NamesMidway.Tag
-viaWhere = NamesMidway.idT go
-  where
-    go : NamesMidway.Loop
-    go = search

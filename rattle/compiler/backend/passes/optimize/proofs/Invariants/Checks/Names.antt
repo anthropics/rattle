@@ -15,20 +15,3 @@ from RattleLanguage.Proofs.Options use All
 from RattleUsable.Conditions use Each
 from native.List use take
 from std.List use map
-from std.Path use ◌≡◌
-
-abbrev pub checks-names-are_declared : goal.checks-names-are_declared-given {0}
-checks-names-are_declared = record {
-  loop-terms = λ now.
-      (program : Program)
-      → Each (Has program.declarations) now.args.items.now.1
-      → All (HasHeadOf program) (map term_of now.terms)
-      → All (HasHeadOf program) (map term_of now.args.terms);
-}
-
-abbrev pub checks-names-function_ids : goal.checks-names-function_ids-given {0}
-checks-names-function_ids = record {
-  loop-mention = λ now.
-      loops.Counted now.mention-iterator-initial now.mention-iterator
-        λ mention-index. now.ids ≡ ids_in (of_mentions (take mention-index now.args.mentions.now));
-}

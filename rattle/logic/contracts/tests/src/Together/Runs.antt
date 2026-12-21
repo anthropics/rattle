@@ -27,32 +27,3 @@ from std.Path use refl
 abbrev e : Executable
 e = together little64
 
-abbrev turns : (thread count : ℕ) → Schedule → Schedule
-turns thread zero later = later
-turns thread (suc count) later = (thread, 0) ∷ turns thread count later
-
--- `main` spawns, the child takes the allocator's lock, and `main` sleeps behind it. The child hands
--- over and sleeps until `main` answers. Then the child finishes.
-abbrev contending_run : Schedule
-contending_run = turns 0 5 (turns 1 1 (turns 0 3 (turns 1 4 (turns 0 3 (turns 1 24 [])))))
-
-may_return :
-    EndsWith
-      (program_for e)
-      (main_call e)
-      contending_run
-      (Outcome.returned (aggregate four 0 (to_values [ a_byte 1, a_byte 0, a_byte 1, a_byte 0 ])))
-      []
-may_return = refl
-
--- An `await` that panics. Only a thread that meets another at the lock calls it.
-abbrev impatient : Program
-impatient = record (program_for e) {
-  functions = λ id.
-      cond (eqb id await_id) (some (fn [ raw_pointer ] unit [] λ _. abort user_abort ⨾ skip))
-        ((program_for e).functions id);
-}
-
-may_contend_for_the_heap :
-    EndsWith impatient (main_call e) contending_run (Outcome.aborted user_abort) []
-may_contend_for_the_heap = refl

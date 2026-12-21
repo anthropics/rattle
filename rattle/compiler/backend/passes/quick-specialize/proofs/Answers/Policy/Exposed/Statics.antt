@@ -12,16 +12,3 @@ from std.Logic use inl, inr
 pub policy-exposed-statics-picked-loop-index-preserved :
     goal.policy-exposed-statics-picked-loop-index-preserved-goal
 policy-exposed-statics-picked-loop-index-preserved known =
-    rw known.push.ensures.value
-      (each_pushed _ _ known.loop-index.invariant _ known.picked.ensures.value)
-
-pub policy-exposed-statics-raised_by-loop-part-preserved :
-    goal.policy-exposed-statics-raised_by-loop-part-preserved-goal
-policy-exposed-statics-raised_by-loop-part-preserved known =
-    elim known.after-match-question_of.branch [
-      | inl way ↦ rw way.questions-is (
-          rw way.push.ensures.value (
-            each_pushed _ _ known.loop-part.invariant _
-              (rw way.in-Some-question_of.is at known.question_of.ensures.value)))
-      | inr way ↦ grind_qf
-    ]

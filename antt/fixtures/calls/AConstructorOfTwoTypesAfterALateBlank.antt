@@ -29,34 +29,3 @@ zzsame b x r p = r
 
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-data Un : Type 0 where
-  tt : Un
-
-data Q : Type 0 where
-  c : ((a : ℕ) × ℕ) → ℕ → Q
-
-data E : Type 0 where
-  c : ((a : ℕ) × ℕ) → ℕ → E
-
-abbrev T : ℕ → Type 0
-T zero = E
-T (suc n) = Q
-
-data P : Type 0 where
-  mk : (n : ℕ) → T n → P
-
-abbrev pn : P → ℕ
-pn (mk n g) = n
-
-abbrev e0 : E
-e0 = c (zero , zero) zero
-
-abbrev f : (p : P) → T (pn p) → ℕ → ℕ
-f (mk zero g) q zero = zero
-f (mk zero g) q (suc m) = zero
-f (mk (suc a) y) (c (u , v) zero) zero = zero
-f (mk (suc a) y) (c (u , v) (suc k)) zero = zero
-f (mk (suc a) y) (c (u , v) zero) (suc m) = zero
-f (mk (suc a) y) (c (u , v) (suc k)) (suc m) = let zz00 : ZZ0 = unfold zzdd in zz0c in let zzb : P = _ in zzsame zzb (mk zero e0) (f zzb (c (u , v) k) m) zzjr

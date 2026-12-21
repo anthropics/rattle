@@ -29,34 +29,3 @@ data Bin : Type 0 where
 two : ℕ
 two = suc (suc ℕ.zero)
 
-five : Bin
-five = twicePlusOne (twice (twicePlusOne Bin.zero))
-
-double : ℕ → ℕ
-double = λ n. elim ℕ {0} (λ _. ℕ) ℕ.zero (λ m d. suc (suc d)) n
-
--- methods in declaration order: zero, twice, twicePlusOne
-toℕ : Bin → ℕ
-toℕ = λ b. elim Bin {0} (λ _. ℕ) ℕ.zero (λ b n. double n) (λ b n. suc (double n)) b
-
-data List (A : Type 0) : Type 0 where
-  nil  : List A
-  cons : A → List A → List A
-
--- an index term written with a qualified constructor
-data Vec (A : Type 0) : (n : ℕ) → Type 0 where
-  nil  : Vec A ℕ.zero
-  cons : (n : ℕ) → A → Vec A n → Vec A (suc n)
-
--- the same spellings at two sorts in one definition, each checked against its own sort
-l2 : List Bin
-l2 = List.cons five (List.cons Bin.zero List.nil)
-
-v2 : Vec ℕ two
-v2 = Vec.cons one (toℕ five) (Vec.cons ℕ.zero two Vec.nil)
-
-toList : (n : ℕ) → Vec ℕ n → List ℕ
-toList = λ n v. elim Vec {0} ℕ (λ n w. List ℕ) List.nil (λ n x xs ih. List.cons x ih) n v
-
-mixed : List ℕ
-mixed = toList two v2

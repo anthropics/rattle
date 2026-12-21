@@ -29,33 +29,3 @@ instance pub El-mere : {p : Ω} → Mere (El p)
 El-mere {p} = mere (El-prop p)
 
 pub mod Unit where
-  instance pub mere : Mere (Unit {0})
-  mere = mathlib.Base.Mere.mere Unit-prop
-
-pub from Unit use mere as Unit-mere
-
-instance pub ⊥_mere : Mere ⊥
-⊥_mere = mere ⊥_prop
-
-instance pub ∥∥₁_mere {ℓ} : {A : Type ℓ} → Mere ∥ A ∥₁
-∥∥₁_mere = mere squash₁
-
-instance pub ×_mere {ℓ κ} : {P : Type ℓ} {Q : Type κ} ⦃a : Mere P⦄ ⦃b : Mere Q⦄ → Mere (P × Q)
-×_mere ⦃a⦄ ⦃b⦄ = mere (×_prop a.prop b.prop)
-
-instance pub Π_mere {ℓ κ} :
-    {α : Type ℓ} {P : α → Type κ} ⦃a : (x : α) → Mere (P x)⦄ → Mere ((x : α) → P x)
-Π_mere ⦃a⦄ = mere (Π_prop λ x. (a x).prop)
-
-instance pub ≡_mere {ℓ} : {A : Type ℓ} {a b : A} ⦃c : Coded A⦄ → Mere (a ≡ b)
-≡_mere {a} {b} ⦃c⦄ = mere (Coded.set c a b)
-
-pub Mere-prop {ℓ} : {P : Type ℓ} ⦃m : Mere P⦄ → IsProp P
-Mere-prop ⦃m⦄ = m.prop
-
--- for `hlevel` and `grind`
-pub ruleset props = (El-prop, is_set, Coded.set, HEq.prop)
-
-pub mod Prf where
-  pub «open» {ℓ κ} : {P : Type ℓ} {C : Type κ} ⦃m : Mere C⦄ → Prf P → (P → C) → C
-  «open» ⦃m⦄ h f = rec m.prop f h

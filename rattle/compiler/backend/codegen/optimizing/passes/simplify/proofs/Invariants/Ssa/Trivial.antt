@@ -33,37 +33,3 @@ ssa-trivial-note_inputs = record {
   loop-row = λ now.
       loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
         λ row-at. (now.row-end ≤ now.f.now.ninsts) × QueuesStay now.t-initial.old now.t.old;
-}
-
-abbrev pub ssa-trivial-search : goal.ssa-trivial-search-given {0}
-ssa-trivial-search = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. QueuesStay now.t-initial.old now.t.old;
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. (now.row-end ≤ now.f.now.ninsts) × QueuesStay now.t-initial.old now.t.old;
-}
-
-abbrev pub ssa-trivial-write_block : goal.ssa-trivial-write_block-given {0}
-ssa-trivial-write_block = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at.
-          Sized now.out.old × (now.row-end ≤ now.f.now.ninsts) × IsOpen now.out.old now.args.b.id;
-}
-
-abbrev pub ssa-trivial-propose_kept : goal.ssa-trivial-propose_kept-given {0}
-ssa-trivial-propose_kept = record {
-  loop-number = λ now.
-      loops.Ranged now.number-initial
-        (λ at. now.number-initial ≤ now.number-end → at ≤ now.number-end) now.number
-        λ number-at.
-          (now.number-end ≡ now.live-initial.old.count)
-          × (now.live.old.count ≡ now.live-initial.old.count)
-          × ((g : Graph) (f : Func)
-              → EntriesFound now.live-initial.old g f
-              → EntriesFound now.live.old g f)
-          × (now.eq.old.entries ≡ now.eq-initial.old.entries)
-          × (now.eq.old.state ≡ now.eq-initial.old.state);
-}

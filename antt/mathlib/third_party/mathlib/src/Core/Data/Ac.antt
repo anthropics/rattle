@@ -18,22 +18,3 @@ pub mod Ac where
 
   pub record Context {ℓ} (α : Type ℓ) : Type (ℓ + 1) where
     pub op : α → α → α
-    pub assoc' : Std.Associative op
-    pub comm : Option (PLift⁰ (Std.Commutativeᵖ op))
-    pub idem : Option (PLift⁰ (Std.IdempotentOpᵖ op))
-    pub vars : List (Variable op)
-    pub arbitrary : α
-
-  pub mod Context where
-    pub assoc {ℓ} : {α : Type ℓ} (s : Context α) → Std.Associative s.op
-    assoc s = s.assoc'
-
-  pub record ContextInformation {ℓ} (α : Type ℓ) : Type ℓ where
-    pub is_neutral : α → ℕ → Bool
-    pub is_comm : α → Bool
-    pub is_idem : α → Bool
-
-  pub record EvalInformation {ℓ κ} (α : Type ℓ) (β : Type κ) : Type (ℓ ⊔ κ) where
-    pub arbitrary : α → β
-    pub eval_op : α → β → β → β
-    pub eval_var : α → ℕ → β

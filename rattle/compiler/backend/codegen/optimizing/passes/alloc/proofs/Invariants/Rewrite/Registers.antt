@@ -12,17 +12,3 @@ from std.Path use ◌≡◌
 
 abbrev pub rewrite-registers-impl-RewriteCx-a-M-Op-Cond-cached_in :
     (generics : _) → goal.rewrite-registers-impl-RewriteCx-a-M-Op-Cond-cached_in-given {0} generics
-rewrite-registers-impl-RewriteCx-a-M-Op-Cond-cached_in generics = record {
-  loop-rest = λ now. Unit {0};
-  loop-rest-measure = λ now. now.rest;
-}
-
-abbrev pub rewrite-registers-spread : goal.rewrite-registers-spread-given {0}
-rewrite-registers-spread = record {
-  loop-point = λ now.
-      loops.Ranged now.point-initial (λ at. now.point-initial ≤ now.point-end → at ≤ now.point-end)
-        now.point λ point-at. Unit;
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. length now.reserved.old ≡ POINTS;
-}

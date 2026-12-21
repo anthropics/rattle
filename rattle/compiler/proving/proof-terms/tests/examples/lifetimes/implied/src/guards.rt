@@ -17,21 +17,3 @@ impl Guard<'_, '_> {
 
 impl Drop for Guard<'_, '_> {
     fn drop(&mut self) {
-        self.clear();
-    }
-}
-
-#[derive(Drop)]
-struct Outer<'a, 'b>(Option<Guard<'a, 'b>>);
-
-fn end_outer(_outer: Outer<'_, '_>) {}
-
-fn in_closures(byte: u8) -> bool {
-    let mut slot = Some(&byte);
-    let guard = Guard(&mut slot);
-    let inner = move || guard.is_set();
-    let outer = move || inner();
-    let was_set = outer();
-    core::mem::drop(outer);
-    was_set
-}

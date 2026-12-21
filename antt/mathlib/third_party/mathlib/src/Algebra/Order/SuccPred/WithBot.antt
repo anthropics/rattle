@@ -28,33 +28,3 @@ use std.Logic.Iff
 pub mod WithBot where
   pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot use
       coe-nat_cast, coe-pos, one-le-coe, one-ne-bot
-  pub from mathlib.Order.SuccPred.WithBot.WithBot use succ, succ-coe
-  pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe
-
-pub mod WithBot where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃oα' : OrderBot α⦄
-      ⦃mα : AddMonoidWithOne α⦄ ⦃oα'' : SuccAddOrder α⦄ where
-    pub succ-nat_cast : (n : ℕ) → succ {α = α} (ℕ↑ n) ≡ ℕ↑ n + 𝟙
-    succ-nat_cast n = rw (← coe-nat_cast n, succ-coe, Order.succ-eq-add-one) refl
-
-    pub succ-zero : succ {α = α} 𝟘 ≡ 𝟙
-    succ-zero = rw (← Nat.cast-zero {R = WithBot α}, succ-nat_cast 0, Nat.cast-zero, zero-add) refl
-
-    pub succ-one : succ 𝟙 ≡ #⟨ α ⟩ 2
-    succ-one = rw (← Nat.cast-one {R = WithBot α}, succ-nat_cast 1, Nat.cast-one {R = α},
-        one-add-one-eq-two {R = α})
-
-    pub succ-of_nat : (n : ℕ) ⦃altn : AtLeastTwo n⦄ → succ (ℕ↑ {R = WithBot α} n) ≡ ℕ↑ n + 𝟙
-    succ-of_nat n = succ-nat_cast _
-
-  pub one-le_iff_pos {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃mα : AddMonoidWithOne α⦄
-      ⦃zloα : ZeroLeOneClass α⦄ ⦃h : NeZero {R = α} 𝟙⦄ ⦃oα' : SuccAddOrder α⦄ (a : WithBot α)
-      → 𝟙 ≤ a ↔ 𝟘 < a
-  one-le_iff_pos ⦃h⦄ a =
-      rec_bot_coe {C = λ x. 𝟙 ≤ x ↔ 𝟘 < x}
-        (λ h. absurd (one-ne-bot (le-bot_iff.0 h)), λ h. absurd (not-lt-bot h))
-        (λ y. Iff.trans one-le-coe (Iff.trans Order.one-le_iff_pos (Iff.symm coe-pos))) a
-
--- ── rulesets
-pub ruleset simps = (WithBot.succ-zero, WithBot.succ-one, WithBot.succ-of_nat)

@@ -5,9 +5,3 @@
 
 mod checks;
 
-fn main() -> u8 {
-    match std::env::args().nth(1).map(|it| it.parse::<usize>()) {
-        Some(Ok(widest)) => checks::run(widest),
-        _ => 1,
-    }
-}

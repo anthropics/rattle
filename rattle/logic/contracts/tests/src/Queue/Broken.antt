@@ -25,29 +25,3 @@ hasty_join =
           ⨾ store (at shared (named handoff_type)) (copy both)
           ⨾ entry ≔ function_pointer (function joined_child_id [ known 0, known 6 ])
           ⨾ started ≔ intrinsic spawn [ copy entry, copy shared, constant (int u64) 0 ]
-          ⨾ call nothing (method (known 5) fn_trait 0 []) [ copy b ]
-          ⨾ return (constant unit 0)
-          ⨾ skip)
-        ⨾ skip
-
--- A worker that drops each task without running it.
-abbrev pub idle_work : Function
-idle_work =
-    generic_fn (over 0 [ named_term dyn_box_type [], named_term option_type [ 0 ] ]) [ non_null ]
-      unit [ non_null, generic 1, int u32, named dyn_box_type, non_null, unit ]
-      λ work queue popped variant task place nothing.
-        queue ≔ load (field_of (at work (named work_type)) 0 0)
-        ⨾ block (
-            loop (
-              call popped (function queue_pop_id []) [ copy queue ]
-              ⨾ variant ≔ variant_of (copy popped)
-              ⨾ switch (copy variant) (arm [ 0 ] (exit 1 ⨾ skip) (otherwise skip))
-              ⨾ task ≔ extract (copy popped) 1 0
-              ⨾ with_storage place (named dyn_box_type) (
-                  store (at place (named dyn_box_type)) (copy task)
-                  ⨾ call nothing (function dyn_box_drop_id []) [ copy place ]
-                  ⨾ skip)
-              ⨾ skip)
-            ⨾ skip)
-        ⨾ return (constant unit 0)
-        ⨾ skip

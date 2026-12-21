@@ -21,26 +21,3 @@ const AT_MOST: &[(&str, u64)] = &[
 ];
 
 #[test]
-fn a_match_comes_to_its_clause_without_running_the_right_side() {
-    antt_terms::with_large_stack(|stack| {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../fixtures/surface/accept/clauses/AMatchComesToItsClauseInOneLayer.antt")
-            .canonicalize()
-            .expect("the fixture beside crates/");
-        let src = std::fs::read_to_string(&path).expect("readable");
-        let opts = antt_elab::session::CheckOptions::on(stack);
-        let checked = antt_elab::session::check_path(&path, &src, opts);
-        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-        for (name, most) in AT_MOST {
-            let d = (checked.decls.iter().find(|d| d.name == *name))
-                .unwrap_or_else(|| panic!("no declaration {name}"));
-            assert_eq!(d.status, antt_elab::session::Status::Admitted, "{d:?}");
-            let (elaboration, kernel) = (d.steps.elaboration, d.steps.kernel);
-            eprintln!("`{name}`: {elaboration} elaboration steps, {kernel} kernel steps");
-            assert!(
-                elaboration <= *most && kernel <= *most,
-                "`{name}` took {elaboration} elaboration steps and {kernel} kernel steps (bound {most} for each): a comparison probably ran `big`"
-            );
-        }
-    });
-}

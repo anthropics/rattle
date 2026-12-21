@@ -15,20 +15,3 @@ pub(super) fn skip_ascii(bytes: &[u8], start: usize) -> usize
 {
     let (len, mut position) = (bytes.len(), start);
     while len - position >= 8 && is_ascii_word(bytes, position + 8) {
-        position += 8;
-    }
-
-    let mut index = position;
-    while index < len && bytes[index] < 0x80 {
-        index += 1;
-    }
-    index
-}
-
-#[inline(always)]
-pub(super) fn is_ascii_word(bytes: &[u8], end: usize) -> bool
-    requires { (8 ≤ end) × (end ≤ length bytes.now) }
-    ensures { result ≡ true → (i : ℕ) → end - 8 ≤ i → i < end → specs.hash.get_or bytes.now i 0 < 0x80 }
-{
-    read_u64(bytes, end) & HIGH_BITS == 0
-}

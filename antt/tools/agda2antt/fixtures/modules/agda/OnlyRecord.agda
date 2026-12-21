@@ -7,11 +7,3 @@ module OnlyRecord where
 open import Base
 
 record Box : Set where
-  constructor box
-  field
-    inside : ℕ
-
-  once twice thrice : ℕ
-  once = inside
-  twice = plus inside once
-  thrice = plus inside twice

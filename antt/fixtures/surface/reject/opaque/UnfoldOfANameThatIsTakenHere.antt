@@ -28,33 +28,3 @@ in_its_signature : ℕ
 in_its_signature = zero
   where
     shut : (unfold shut in ℕ) → ℕ
-    shut n = zero
-
-in_its_block : Goal
-in_its_block = shut
-  where
-    shut : Goal
-    shut = inner
-      where
-        inner : Goal
-        inner = unfold shut in refl
-
-record Box : Type 0 where
-  shut : ℕ
-
-above_an_open : Box → Goal
-above_an_open b = inner
-  where
-    inner : Goal
-    inner = unfold shut in refl
-
-    open b use shut
-
-under_a_variable : ℕ → Goal
-under_a_variable = λ shut. unfold shut in refl
-
-on_the_line_above_the_block : Box → Goal
-unfolding shut
-on_the_line_above_the_block b = refl
-  where
-    open b use shut

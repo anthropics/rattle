@@ -31,35 +31,3 @@ mod Succ where
 pub partial_sups-add-one {ℓ κ} :
     {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeSup α⦄
     ⦃oι : LinearOrder ι⦄ ⦃addι : Add ι⦄ ⦃oneι : One ι⦄ ⦃oι' : LocallyFiniteOrderBot ι⦄
-    ⦃oι'' : SuccAddOrder ι⦄ (f : ι → α) (i : ι)
-    → ⟦ partial_sups f ⟧ (i + 𝟙) ≡ ⟦ partial_sups f ⟧ i ⊔ f (i + 𝟙)
-partial_sups-add-one f i = rw (← Order.succ-eq-add-one i) (partial_sups-succ f i)
-
--- See `partial_sups-succ` for another decomposition of `(partial_sups f) (Order.succ i)`.
-pub partial_sups-succ' {ℓ κ} :
-    {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ {α : Type κ} ⦃cα : Coded α⦄
-    ⦃lα : SemilatticeSup α⦄ ⦃oι' : LocallyFiniteOrder ι⦄ ⦃oι'' : SuccOrder ι⦄ ⦃oι''' : OrderBot ι⦄
-    (f : ι → α) (i : ι)
-    → ⟦ partial_sups f ⟧ (Order.succ i) ≡ f ⊥ₒ ⊔ ⟦ partial_sups (f ∘ Order.succ) ⟧ i
-partial_sups-succ' {α} f i =
-    Succ.rec
-      {P = λ n _. ⟦ partial_sups f ⟧ (Order.succ n) ≡ (f ⊥ₒ ⊔ ⟦ partial_sups (f ∘ Order.succ) ⟧ n)}
-      (rw (partial_sups-succ f ⊥ₒ, partial_sups-bot f, partial_sups-bot (f ∘ Order.succ)) refl)
-      (λ j _ h.
-        rw (partial_sups-succ f (Order.succ j), h, partial_sups-succ (f ∘ Order.succ) j,
-            sup_assoc {α = α})
-          refl)
-      bot-le
-
--- See `partial_sups-add-one` for another decomposition of `partial_sups f (i + 𝟙)`.
-pub partial_sups-add-one' {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeSup α⦄
-    ⦃oι : LinearOrder ι⦄ ⦃addι : Add ι⦄ ⦃oneι : One ι⦄ ⦃oι' : OrderBot ι⦄
-    ⦃oι'' : LocallyFiniteOrder ι⦄ ⦃oι''' : SuccAddOrder ι⦄ (f : ι → α) (i : ι)
-    → ⟦ partial_sups f ⟧ (i + 𝟙) ≡ f ⊥ₒ ⊔ ⟦ partial_sups (f ∘ λ (k : ι). k + 𝟙) ⟧ i
-partial_sups-add-one' {ι} f i =
-    let e : (λ (k : ι). k + 𝟙) ≡ Order.succ = fun_ext λ k. sym (Order.succ-eq-add-one k) in
-    rw (← Order.succ-eq-add-one i, e) (partial_sups-succ' f i)
-
--- ── rulesets
-pub ruleset simps = (partial_sups-add-one)

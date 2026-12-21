@@ -29,33 +29,3 @@ pub fn ladder(f: &mut Func, keys: &[u64]) {
             build::label(f),
             build::label(f),
             build::label(f),
-        );
-        branch(f, rung, words(Cond::Eq, KEY, imm(keys[k])), look, no_look);
-        build::start(f, look);
-        load(f, Width::W64, seen, at(PLACE, 8));
-        let test = words(Cond::Eq, seen, imm(k as u64));
-        build::push(f, Inst::Set { test, dst: flag });
-        jump(f, look, met);
-        build::start(f, no_look);
-        set(f, flag, imm(0));
-        jump(f, no_look, met);
-        build::start(f, met);
-        branch(f, met, words(Cond::Ne, flag, imm(0)), arm, next);
-        build::start(f, arm);
-        store(f, Width::W64, at(PLACE, 0), imm(k as u64 + 1));
-        done(f, arm);
-        build::start(f, next);
-        rung = next;
-    }
-    store(f, Width::W64, at(PLACE, 0), imm(0));
-    done(f, rung);
-}
-
-/// A ladder of twelve rungs, of which two have one key, is one switch. Eleven rungs stay tests.
-pub fn joined(r: &mut Run) {
-    ladder(&mut r.f, &[3, 9, 3, 20, 31, 40, 50, 60, 70, 80, 90, 100]);
-    let f = r.simplified(false);
-    assert!(switches(f) == 1 && branches(f) == 12);
-    ladder(&mut r.f, &[3, 9, 20, 31, 40, 50, 60, 70, 80, 90, 100]);
-    assert!(switches(r.simplified(false)) == 0);
-}

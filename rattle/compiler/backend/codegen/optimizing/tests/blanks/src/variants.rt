@@ -32,37 +32,3 @@ pub fn show(words: usize) {
         repr: Repr::default(),
         hides_niche: false,
     };
-    items.insert(choice, &Declaration::Type(definition));
-    let Ok(layouts) = Layouts::new(&function.generics, &mut &items) else {
-        return;
-    };
-    let main = ItemId::root("main");
-    if let Ok(lowered) = lower(main, &function, &layouts, &Signatures::new()) {
-        let lines = lowered.graph.instructions.iter();
-        let blank = lines.filter(|it| matches!(it, Inst::Havoc { .. })).count();
-        println!("a tag and {} words: {} left blank", words, blank);
-    }
-}
-
-/// Makes the variant with no field, and returns which it is.
-fn empty() -> PackedFunction {
-    let (choice, tag) = (Ty::Term(0), Ty::Int(IntTy::U32));
-    let mut terms = TermBuf::new();
-    terms.push(&Term::Named(ItemId::root("choice"), List::empty()));
-    let mut body = BodyBuf::new();
-    let made = Rvalue::Construct(choice, 0, List::empty());
-    body.push(&Statement::Assign(0, made));
-    body.push(&Statement::Assign(1, Rvalue::VariantOf(Operand::Copy(0))));
-    body.push(&Statement::Return(Operand::Copy(1)));
-    PackedFunction::new(&Function {
-        generics: Generics {
-            parameter_count: 0,
-            terms: terms.as_list(),
-        },
-        parameters: List::empty(),
-        result: tag,
-        variables: List::new(&[choice, tag]),
-        entry: Entry::Start,
-        body: body.as_body(),
-    })
-}

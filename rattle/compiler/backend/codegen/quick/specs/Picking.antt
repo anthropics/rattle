@@ -27,32 +27,3 @@ abbrev pub span_of : Picks → Span → Picking.Span
 span_of picks span = record {
   end = span.end;
   variable = span.variable;
-  out = span.out;
-  twin = λ position. (note_at picks position).twin;
-  aim = λ position. (note_at picks position).aim;
-}
-
-mod _ (b : Builder) where
-  abbrev pub CanPick : Plan → Picks → (more : ℕ) → Type 0
-  CanPick plan picks more =
-      CanCheck b plan × (length b.ops ≤ length picks.notes) × IsWithin plan more
-
-  abbrev pub IsSpan : Span → Type 0
-  IsSpan span = (span.start < length b.ops) × (span.out < length b.targets)
-
-  abbrev pub JumpsInside : Progress → Type 0
-  JumpsInside progress = (progress.to ≡ 2 ^ 32 - 1) ⊎ (progress.to < length b.ops)
-
-  abbrev pub OnlyAdds : (old new : Plan) → Picks → (more : ℕ) → Type 0
-  OnlyAdds old new picks more =
-      CanPick new picks more × (new.landings ≡ old.landings) × (length old.ops ≤ length new.ops)
-
-  -- What it names in `c` is there.
-  abbrev pub NamesThing : Op → Type 0
-  NamesThing op =
-      (has_third op.kind ≡ false → op.c < choices_for (totals_of b) op)
-      × (reads_needed_by b.variables op ≤ b.read_count)
-
-  abbrev pub AreNamed : Plan → (start count : ℕ) → Type 0
-  AreNamed plan start count =
-      (index : ℕ) → index < count → NamesThing ((searches_of plan).op start index)

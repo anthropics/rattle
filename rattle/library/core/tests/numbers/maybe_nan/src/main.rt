@@ -34,38 +34,3 @@ fn operators_hold(nan: MaybeNan<f64>) -> bool {
 
 fn comparisons_hold(nan: MaybeNan<f64>) -> bool {
     let zero = Score::default();
-    zero.eq(&Score(-0.0, 0.0))
-        & zero.lt(&Score(0.0, 0.5))
-        & Score(nan, 0.0).ne(&Score(nan, 0.0))
-        & nan.partial_cmp(&1.0).is_none()
-}
-
-fn casts_hold(nan: MaybeNan<f64>) -> bool {
-    let number: MaybeNan<f64> = -300.75;
-    let (narrow, largest): (MaybeNan<f32>, MaybeNan<f32>) = (number.cast(), u128::MAX.cast());
-    let (byte, signed, wide, word): (u8, i8, i128, usize) = (
-        number.cast(),
-        number.cast(),
-        narrow.cast(),
-        nan.cast(),
-    );
-    let top: u128 = largest.cast();
-    (byte == 0)
-        & (signed == -128)
-        & (wide == -300)
-        & (word == 0)
-        & (top == u128::MAX)
-        & (MaybeNan::<f64>::from(narrow) == number)
-        & (MaybeNan::<f32>::from(0.5f32) == 0.5)
-        & (share(1, 4) == 0.25)
-        & (share(u64::MAX, 1) == 18446744073709551616.0)
-}
-
-fn main() -> u8 {
-    let nan = share(0, 0);
-    if operators_hold(nan) & comparisons_hold(nan) & casts_hold(nan) {
-        0
-    } else {
-        1
-    }
-}

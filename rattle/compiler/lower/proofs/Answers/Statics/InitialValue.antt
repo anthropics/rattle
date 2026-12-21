@@ -25,29 +25,3 @@ pub statics-initial_value-run-requires-clause-folding :
     goal.statics-initial_value-run-requires-clause-folding-goal
 statics-initial_value-run-requires-clause-folding known =
     let values-loop = known.loop-values.invariant in
-    let values-holds = values-loop.holds in
-    record {
-      knows = known.requires;
-      values = omega (values-holds.0, known.variable_count.ensures.value);
-      at_most_one = (starts_empty _ _ values-holds.1).0;
-    }
-
-pub statics-initial_value-returns-clause-folds :
-    goal.statics-initial_value-returns-clause-folds-goal
-statics-initial_value-returns-clause-folds known =
-    let values-loop = known.loop-values.invariant in
-    let values-holds = values-loop.holds in
-    by_option known.in_ok-run.field-0
-      (λ buffer found.
-        rw (known.ok_or.ensures.value, found)
-          λ s sees.
-            let declared = rw sees.erasure.0 at known.variable_count.ensures.value in
-            let count : known.loop-values.for-counter ≡ length (typed s).variables =
-              omega (declared, variable_count s) in
-            let body : known.body.result ≡ s.function.body =
-              rw (← sees.erasure.0) known.body.ensures.value in
-            let empty = (starts_empty _ _ values-holds.1).1 in
-            let computes = rw found at (rw known.in_ok-run.is at known.run.ensures).folds in
-            rw (all_statements s, ← count, ← empty, ← body)
-              (computes s (rw known.lengths_in.ensures.value sees)))
-      λ missing. rw (known.ok_or.ensures.value, missing) tt

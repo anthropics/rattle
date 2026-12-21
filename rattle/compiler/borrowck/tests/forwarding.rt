@@ -32,37 +32,3 @@ fn in_range<'x, T: 'x, X: for<'a> Explains<'a, T, &'a T>>(t: T) -> &'x u8 { X::c
 fn bad_method<T, X: for<'a> Explains<'a, T, &'a T>>(t: T) -> &'static u8 { X::cast(t) }
 fn bad_supertrait<T, X: for<'a> Explains<'a, T, &'a T>>() { casts::<T, X>() }
 fn bad_dyn<T, X: for<'a> Tells<'a, T, Why = &'a T>>(x: &X) { let _wider: &dyn for<'a> Tells<'a, T> = x; }
-
-// An impl's header has to be well formed at each use, or in all of a bound's range.
-
-trait Gives<'a, T> { type Given; }
-impl<'a, T> Gives<'a, T> for u8 { type Given = &'a T; }
-impl<'a, T> Gives<'a, T> for Option<&'a T> { type Given = (); }
-trait Keeps { type Kept; }
-impl<T> Keeps for Holder<T> { type Kept = &'static T; }
-trait Lends { type Item<'a>: 'a where Self: 'a; fn lend(&self) -> Self::Item<'_>; }
-fn gives<T, X: Gives<'static, T>>(_t: T) {}
-fn keeps<X: Keeps>() {}
-fn twice<F: for<'a> Takes<&'a &'a u8>>(_f: F) {}
-fn nested<'x, F: for<'a> Fn(&&u8, &'x &'a u8)>(_f: F) {}
-fn bad_associated_type(x: &u8) { gives::<_, u8>(x) }
-fn bad_self_type(x: &u8) { gives::<_, Option<&&u8>>(x) }
-fn bad_with_no_lifetime<T>() { keeps::<Holder<T>>() }
-fn bad_outlives_itself<U>(u: U) { twice(Holder(u)) }
-fn of_nested_borrows<'x, F: for<'a> Fn(&&u8, &'x &'a u8)>(f: F) { nested(&f); nested(|_, _| {}) }
-trait Skips<'a> { fn skip(); fn skip_twice(); }
-impl<'a, T> Skips<'a> for &'a [T] { fn skip() {} fn skip_twice() { Self::skip(); Self::skip() } }
-struct Items<'a, I: Iterator>(&'a [I::Item]);
-fn drops_items<I: Iterator>(_items: Items<I>) {}
-fn of_a_supertrait<'x>(v: &'x [u8]) -> Option<&'x u8> { v.iter().rfind(|it| **it > 0) }
-fn of_a_lent_item<'x, T: Lends, F: Fn(&T::Item<'x>) -> bool>(t: &'x T, f: F) -> bool { Some(t.lend()).filter(&f).filter(|_| true).is_some() }
-
-// A bound on an open associated type has the range of the bound that it is taken from.
-
-fn count<T>(list: &T) -> usize where for<'a> &'a T: IntoIterator { list.into_iter().count() }
-fn of_an_impl<T>(list: &Vec<T>) -> usize { count::<Vec<T>>(list) }
-fn in_a_closure<T>(list: &T) -> usize where for<'a> &'a T: IntoIterator { let get = || count::<T>(list); get() }
-fn count_lent<T: Lends>(t: &T) -> usize where for<'a> T::Item<'a>: Iterator { t.lend().count() }
-fn of_a_family<T: Lends>(t: &T) -> usize where for<'a> T::Item<'a>: Iterator { count_lent(t) }
-fn passes_open<T, X: for<'a> Tells<'a, T>>() {}
-fn bad_omitted_binding<T, X: for<'a> Tells<'a, T, Why = &'a T>>() { passes_open::<T, X>() }

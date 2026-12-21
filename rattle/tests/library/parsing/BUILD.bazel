@@ -18,23 +18,3 @@ program_test(
     srcs = ["integers.rt"],
     output = "integers.stdout",
     root = "integers.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "radix",
-    srcs = ["radix.rt"],
-    output = "radix.stdout",
-    root = "radix.rt",
-    status = PANICKED,
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "utf8",
-    srcs = ["utf8.rt"],
-    interpret = False,
-    output = "utf8.stdout",
-    root = "utf8.rt",
-    deps = ["//library/std"],
-)

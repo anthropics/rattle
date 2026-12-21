@@ -30,35 +30,3 @@ mod Encodable where
   pub from mathlib.Logic.Equiv.Finset.Encodable use Fintype-Equiv-fin
 mod Equiv where
   pub from mathlib.Logic.Equiv.Basic.Equiv use pi_congr_left'
-  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
-
-pub mod DFinsupp where
-  instance abbrev pub encodable {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃zeroα : (i : ι) → Zero (α i)⦄ ⦃encι : Encodable ι⦄ ⦃encα : (i : ι) → Encodable (α i)⦄
-      ⦃inst : (i : ι) (x : α i) → Decidable (x ≢ᵖ 𝟘)⦄
-      → Encodable (Π₀ α)
-  encodable {ι} {α} =
-      let instance iencι = Encodable.decidable_eq_of_encodable ι in
-      Encodable.of_equiv (Sigma λ (s : Finset ι). (i : ↥ s) → Subtype λ (x : α i.0). x ≢ᵖ 𝟘)
-        ⦃encα = Sigma.encodable
-          ⦃encγ = λ x.
-            Encodable.of_equiv
-              ((b : Fin (Fintype.card (↥ x)))
-                → Subtype
-                    λ (x : α (⟦ Equiv.symm (Encodable.Fintype-Equiv-fin {α = ↥ x}) ⟧ b).0). x ≢ᵖ 𝟘)
-              (Equiv.pi_congr_left' (λ i. Subtype λ (x : α i.0). x ≢ᵖ 𝟘)
-                Encodable.Fintype-Equiv-fin)⦄⦄
-        sigma_finset_fun_equiv
-
-  instance pub countable {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃zeroα : (i : ι) → Zero (α i)⦄ ⦃cntι : Countable ι⦄ ⦃cntα : (i : ι) → Countable (α i)⦄
-      → Countable (Π₀ α)
-  countable {ι} {α} =
-      Encodable.countable
-        ⦃encα = encodable ⦃encι = Encodable.of_countable ι⦄
-          ⦃encα = λ i. Encodable.of_countable (α i)⦄
-          ⦃inst = λ i x. Classical.prop_decidable (x ≢ᵖ 𝟘)⦄⦄
-
-pub from DFinsupp use encodable as DFinsupp-encodable, countable as DFinsupp-countable

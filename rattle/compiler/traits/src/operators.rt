@@ -30,35 +30,3 @@ pub(crate) fn may_be_left_out(inference: &Inference, lang: LangItem, asked: &Ask
     let Some(is_right_borrowed) = is_borrowed_number(inference, right) else {
         return false;
     };
-    match lang {
-        LangItem::Shl | LangItem::ShlAssign | LangItem::Shr | LangItem::ShrAssign => true,
-        LangItem::Add
-        | LangItem::AddAssign
-        | LangItem::Sub
-        | LangItem::SubAssign
-        | LangItem::Mul
-        | LangItem::MulAssign
-        | LangItem::Div
-        | LangItem::DivAssign
-        | LangItem::Rem
-        | LangItem::RemAssign
-        | LangItem::BitAnd
-        | LangItem::BitAndAssign
-        | LangItem::BitOr
-        | LangItem::BitOrAssign
-        | LangItem::BitXor
-        | LangItem::BitXorAssign => is_left_borrowed || is_right_borrowed,
-        _ => false,
-    }
-}
-
-/// It is `None` if the type can be neither a number nor a `&` to one.
-fn is_borrowed_number(inference: &Inference, ty: Ty) -> Option<bool>
-    requires { Has inference.now.table ty }
-{
-    let (number, is_borrowed) = match (inference.head(ty), inference.children(ty).first()) {
-        (Head::Reference(Access::Shared), Some(&pointee)) => (pointee, true),
-        _ => (ty, false),
-    };
-    matches!(inference.head(number), Head::Scalar(_) | Head::Unknown(_)).then_some(is_borrowed)
-}

@@ -27,32 +27,3 @@ n2 = λ N s z. s (s z)
 abbrev n5 : Nat
 n5 = λ N s z. s (s (s (s (s z))))
 
-abbrev mul : Nat → Nat → Nat
-mul a b = λ N s z. a N (b N s) z
-
-abbrev n10 : Nat
-n10 = mul n2 n5
-
-abbrev n20 : Nat
-n20 = mul n2 n10
-
-abbrev TreeOver : Type 1 → Type 2
-TreeOver A = (T : Type 1) → (T → T → T) → (A → T) → T
-
-abbrev leafAt : {A : Type 1} → A → TreeOver A
-leafAt a = λ T n l. l a
-
-abbrev both : {A : Type 1} → TreeOver A → TreeOver A → TreeOver A
-both t u = λ T n l. n (t T n l) (u T n l)
-
-abbrev fullOver : {A : Type 1} → A → Nat → TreeOver A
-fullOver {A} a k = k (TreeOver A) (λ t. both t t) (leafAt a)
-
-abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-abbrev refl {ℓ} : {A : Type ℓ} {a : A} → Path {ℓ} A a a
-refl {a = a} = λ i. a
-
-abbrev same-tree : {A : Type 1} {a : A} → Path {2} (TreeOver A) (fullOver a n20) (fullOver a n20)
-same-tree = refl

@@ -7,12 +7,3 @@
 -- TRUE: ok
 
 abbrev f : ℕ → ℕ → ℕ → ℕ
-f zero x y = pick zero
-  where
-    pick : ℕ → ℕ
-    pick zero = x
-    pick (suc k) = y
-f (suc n) x y = f n x y
-
-ok : Id ℕ (f zero n1 zero) n1
-ok = refl

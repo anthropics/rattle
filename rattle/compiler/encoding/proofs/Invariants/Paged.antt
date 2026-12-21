@@ -34,39 +34,3 @@ paged-in_order = record {
       let done = take now.index now.args.order.now in
       (now.keys ≡ keys_in done)
       × (now.rest ≡ rows_in now.args.rows.now done)
-      × (now.args.keeps_extras ≡ true → now.extras ≡ extras_in now.args.rows.now done);
-}
-
-abbrev pub paged-impl-Finder-repeated : goal.paged-impl-Finder-repeated-given {0}
-paged-impl-Finder-repeated = record {
-  loop-row = λ now.
-      let keys = now.args.self.now.keys.keys in
-      (at key : ℕ)
-      → at + 1 < now.row
-      → get_elem? keys at ≡ Some key
-      → get_elem? keys (at + 1) ≡ Some key
-      → Contains now.repeated key;
-}
-
-abbrev pub paged-impl-Finder-shared_with : goal.paged-impl-Finder-shared_with-given {0}
-paged-impl-Finder-shared_with = record {
-  merge = λ now.
-      let these = now.args.self.now.keys.keys in
-      let those = now.args.other.now.keys.keys in
-      NeverFall these
-      → NeverFall those
-      → (here there key : ℕ) → get_elem? these here ≡ Some key
-      → get_elem? those there ≡ Some key
-      → (now.this ≤ here) × (now.that ≤ there) ⊎ Contains now.shared key;
-  merge-measure =
-      λ now. (length (words_of now.these) - now.this) + (length (words_of now.those) - now.that);
-}
-
-abbrev pub paged-impl-Pages-add : goal.paged-impl-Pages-add-given {0}
-paged-impl-Pages-add = record {
-  loop-page = λ now.
-      let table = now.args.finder.now.pages in
-      (file : List ℕ)
-      → Awaits file table now.args.self.old now.args.first now.args.end
-      → Awaits file table now.self.old now.page now.args.end;
-}

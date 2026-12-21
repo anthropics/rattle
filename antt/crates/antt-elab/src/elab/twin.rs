@@ -24,28 +24,3 @@ pub(crate) struct Wrapper {
 }
 
 /// [`Wrapper`] of `body`, if it has that form: binders, and beneath them a definition applied to some of their variables, each at most
-/// once, in the binders' order. Whether that definition is the twin of the one whose body this is, is the caller's to ask, by the two names
-/// ([`wrapper_name`]).
-pub(crate) fn wrapper_of(ts: &Terms, body: TmId) -> Option<Wrapper> {
-    let (mut at, mut lambdas) = (body, 0u32);
-    while let K::Lam(_, under) | K::ILam(_, under) | K::CLam(_, under) = ts.get(at) {
-        (at, lambdas) = (under, lambdas + 1);
-    }
-    let mut kept = Vec::new();
-    while let K::App(f, x) = ts.get(at) {
-        match ts.get(x) {
-            K::Var(Ix(i)) if i < lambdas => kept.push(lambdas - 1 - i),
-            _ => return None,
-        }
-        at = f;
-    }
-    kept.reverse();
-    match ts.get(at) {
-        K::Def(twin, _) if lambdas > 0 && kept.windows(2).all(|w| w[0] < w[1]) => Some(Wrapper {
-            twin,
-            lambdas,
-            kept,
-        }),
-        _ => None,
-    }
-}

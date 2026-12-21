@@ -20,24 +20,3 @@ pub starts_ready : (cx : Context) (it : Emitter)
     → it.local_items.all.now ≡ cx.local.now
     → it.frame ≡ None
     → AdmitsFunction cx (body_in it)
-    → IsReady it
-starts_ready _ _ started items local frame (marks, suits) = (started,
-    rw (items, local, frame)
-      (record {
-        marks = marks;
-        view = suits.view;
-        typed = suits.typed;
-        structured = suits.structured;
-        framed = tt;
-      }))
-
-pub is_in_body : (it : Emitter) (point : ℕ) (statement : Statement)
-    → IsSomeAnd
-        (get_elem? (body_in it).tables.nodes point)
-        (λ (node : Node). statement ≡ node.statement)
-    → IsInBody it statement
-is_in_body it point _ says =
-    let nodes = (body_in it).tables.nodes in
-    let (node, found, same) = is_some_and _ _ says in
-    (point, node, is_below nodes point {a = node} found, or_is nodes point node {a = node} found,
-      sym same)

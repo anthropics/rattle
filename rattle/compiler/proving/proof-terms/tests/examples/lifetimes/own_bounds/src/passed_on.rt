@@ -13,18 +13,3 @@ fn any<T: Finds>(it: &T) -> u8 {
 
 trait Searches {
     fn search<T: Finds>(it: &T) -> u8;
-}
-
-impl Searches for u8 {
-    fn search<T: Finds>(it: &T) -> u8 {
-        any(it)
-    }
-}
-
-struct Through<S>(S);
-
-impl<S: Searches> Searches for Through<S> {
-    fn search<T: Finds>(it: &T) -> u8 {
-        S::search(it)
-    }
-}

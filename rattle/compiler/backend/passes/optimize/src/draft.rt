@@ -18,22 +18,3 @@ pub struct Draft<'a> {
 }
 
 impl<'a> Draft<'a> {
-    pub fn new(declarations: &'a Declarations) -> Self
-        ensures { result.terms.0 ≡ declarations.now.items }
-    {
-        Draft {
-            terms: Terms::new(declarations),
-            locals: Table::new(),
-            parameter_count: 0,
-            result: Ty::Unit,
-        }
-    }
-
-    #[inline]
-    pub fn fresh(&mut self, ty: Ty) -> Local
-        ensures local { result ≡ length self.old.locals }
-        ensures draft { self.new ≡ record self.old { locals = self.old.locals ++ [ ty ] } }
-    {
-        self.locals.push(ty)
-    }
-}

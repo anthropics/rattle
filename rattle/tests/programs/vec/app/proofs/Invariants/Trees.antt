@@ -33,37 +33,3 @@ abbrev pub count : Forest → ℕ
 count empty = 0
 count (first _ below rest) = 1 + count below + count rest
 
-abbrev pub size : Node → ℕ
-size it = count it.children
-
-within_forest : (all : List Node) (index : ℕ) (child : Node) → IsAt all index child → size child < count (forest all)
-within_forest [] _ _ e = absurd (cc only e)
-within_forest (it ∷ rest) zero _ e =
-    subst (λ child. size child < count (forest (it ∷ rest))) (ap or_a_leaf e) omega
-within_forest (_ ∷ rest) (suc index) child e =
-    let later = within_forest rest index child e in omega only later
-
-pub child_is_smaller : {it : Node} (value : ℕ) (all : List Node) (index : ℕ) (child : Node)
-    → it ≡ node value all
-    → IsAt all index child
-    → size child < size it
-child_is_smaller _ all index child e found =
-    subst (λ whole. size child < size whole) (sym e) (within_forest all index child found)
-
-abbrev pub sum_from : ℕ → List Node → ℕ
-sum_from zero all = total (forest all)
-sum_from (suc _) [] = 0
-sum_from (suc index) (_ ∷ rest) = sum_from index rest
-
-pub sum_from-next : (all : List Node) (index : ℕ) (child : Node)
-    → IsAt all index child
-    → sum_from index all ≡ sum child + sum_from (suc index) all
-sum_from-next [] _ _ e = absurd (cc only e)
-sum_from-next (_ ∷ rest) zero _ e = λ i. sum (or_a_leaf (e i)) + total (forest rest)
-sum_from-next (_ ∷ rest) (suc index) child e = sum_from-next rest index child e
-
-pub sum_from-end : (all : List Node) (index : ℕ) → length all ≤ index → sum_from index all ≡ 0
-sum_from-end [] zero _ = refl
-sum_from-end [] (suc _) _ = refl
-sum_from-end (_ ∷ _) zero h = absurd (omega only h)
-sum_from-end (_ ∷ rest) (suc index) h = sum_from-end rest index (omega only h)

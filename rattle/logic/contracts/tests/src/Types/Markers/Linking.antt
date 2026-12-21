@@ -17,21 +17,3 @@ from std.Path use subst, ◌≡◌
 
 abbrev pub with_no_impls : Executable → Executable
 with_no_impls e = record e { rules = some [] }
-
-pub passes_unmarked : (e : Executable)
-    → some [] ≡ e.rules
-    → IsPlain e
-    → ((R : Resources) (S : Setting ⦃R = R⦄)
-        → InExecutable e ⦃R = R⦄ ⦃S = S⦄
-        → no_marks ≡ S.mark
-        → ExecutableProof e ⦃R = R⦄ ⦃S = S⦄)
-    → IsAdequate e
-passes_unmarked e listed checks proof = marked_correct e {rules = []} listed (record {
-  marked = all_tied _;
-  no_clash = λ i. (checks i).0;
-  loads = no_statics_load (program_for e) λ i. (checks i).1;
-  may_be_silent =
-      subst (λ (P : Protocol). P.Allowed []) {x = no_protocol} {y = e.protocol} (λ i. (checks i).2)
-        tt;
-  proof = λ ⦃R⦄ ⦃S⦄. proof R S;
-})

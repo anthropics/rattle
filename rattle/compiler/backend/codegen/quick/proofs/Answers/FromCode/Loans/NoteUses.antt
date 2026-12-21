@@ -18,23 +18,3 @@ from_code-loans-note_uses-at-it-requires known = grind_qf
 
 pub from_code-loans-note_uses-note_list-requires :
     goal.from_code-loans-note_uses-note_list-requires-goal
-from_code-loans-note_uses-note_list-requires known =
-    let (can, noted, _) = known.requires in
-    let old = known.args.r.old in
-    let first : OnlyNotes old known.if-reads_a.r
-        × AreNoted known.if-reads_a.r.own.last_uses (row_total old) =
-      elim (known).if-reads_a.branch [
-        | inl v11 ↦ rw v11.r-is (v11.note_use.ensures.keeps, v11.note_use.ensures.same)
-        | inr v11 ↦ rw v11.r-is (refl, noted)
-      ] in
-    let second : (known.if-reads_b.r.code ≡ old.code)
-        × AreNoted known.if-reads_b.r.own.last_uses (row_total old) =
-      elim (known).if-reads_b.branch [
-        | inl v11 ↦ rw v11.r-is (rw (v11.note_use-then-reads_b.ensures.keeps, first.0) refl,
-            rw first.0 at v11.note_use-then-reads_b.ensures.same)
-        | inr v11 ↦ rw v11.r-is (rw first.0 refl, first.1)
-      ] in
-    rw second.0 (can, known.at-it.ensures.same,
-      same_lists (op_of known.at-it.result.op)
-        ∙ sym (rw known.if-reads_list.is at known.reads_list.ensures.value),
-      second.1)

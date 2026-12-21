@@ -8,12 +8,3 @@
 -- Guards against a refusal [TypeMismatch] from recording the proof sort while ℓ was open.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-abbrev kf {ℓ} : {X : Type ℓ} → (X → ℕ) → ℕ
-kf f = zero
-abbrev kf0 : {X : Type 0} → (X → ℕ) → ℕ
-kf0 f = zero
-abbrev w : (i : 𝕀) (u : [ i = 0 ] → ℕ → ℕ) → [ i = 0 ] → ℕ
-w i u = kf u
-abbrev w0 : (i : 𝕀) (u : [ i = 0 ] → ℕ → ℕ) → [ i = 0 ] → ℕ
-w0 i u = kf0 u

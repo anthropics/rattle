@@ -28,33 +28,3 @@ fn extensions(n: usize) -> &'static [ExtensionRef] {
         let extension: ExtensionRef = Box::leak(Box::new(Named(name)));
         extension
     });
-    all.collect::<Vec<_>>().leak()
-}
-
-/// In a full registry the last extension has a place of its own. One extension more is refused.
-#[test]
-fn a_full_registry_is_made_and_one_more_is_refused() {
-    let full = NativeRegistry::new(extensions(MAX_EXTENSIONS));
-    let last = format!("e{}", MAX_EXTENSIONS - 1);
-    let set = full.select(&last).expect("a known name");
-    assert_eq!(
-        set.names(),
-        [last.as_str()],
-        "the last of a full registry, selected alone"
-    );
-
-    let Err(refusal) = std::panic::catch_unwind(|| {
-        NativeRegistry::new(extensions(MAX_EXTENSIONS + 1));
-    }) else {
-        panic!(
-            "a registry of {} extensions was made, and a set has {MAX_EXTENSIONS} places",
-            MAX_EXTENSIONS + 1
-        )
-    };
-    let words = refusal.downcast_ref::<String>().expect("a message");
-    let names = |n: usize| words.contains(&n.to_string());
-    assert!(
-        names(MAX_EXTENSIONS + 1) && names(MAX_EXTENSIONS),
-        "refused, but the words do not name both its size and the places of a set: {words}"
-    );
-}

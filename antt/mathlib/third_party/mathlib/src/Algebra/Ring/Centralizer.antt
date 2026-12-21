@@ -17,22 +17,3 @@ pub mod Set where
   unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
 
 pub mod Set where
-  pub add-mem-centralizer {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃disM : Distrib M⦄ {S : Set M} {a b : M} (ha : a ∈ centralizer S)
-      (hb : b ∈ centralizer S)
-      → a + b ∈ centralizer S
-  unfolding Unwrapᵖ centralizer ◌∈ᵖ◌
-  add-mem-centralizer {a} {b} ha hb = in_all₂ λ m hm.
-      in_eq (
-        mul-add m a b ∙ ap₂ ◌+◌ (out_eq (ha ⬝ m ⬝ hm)) (out_eq (hb ⬝ m ⬝ hm)) ∙ sym (add-mul a b m))
-
-  pub neg-mem-centralizer {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ ⦃dnM : HasDistribNeg M⦄ {S : Set M} {a : M}
-      (ha : a ∈ centralizer S)
-      → - a ∈ centralizer S
-  unfolding Unwrapᵖ centralizer ◌∈ᵖ◌
-  neg-mem-centralizer {a} ha =
-      in_all₂ λ m hm. in_eq (mul-neg m a ∙ ap (λ t. - t) (out_eq (ha ⬝ m ⬝ hm)) ∙ sym (neg-mul a m))
-
--- ── rulesets
-pub ruleset simps = (Set.neg-mem-centralizer, Set.add-mem-centralizer)

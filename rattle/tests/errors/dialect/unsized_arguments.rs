@@ -24,28 +24,3 @@ impl Melody for str {
 }
 
 struct OnStand<Sheet> {
-    sheet: Sheet,
-}
-
-impl<Tune: Melody + ?Sized> OnStand<&Tune> {
-    fn bars(&self) -> u32 {
-        self.sheet.beats().div_ceil(4)
-    }
-}
-
-fn rehearse<Tune: Melody + ?Sized>(stand: OnStand<&Tune>, times: u32) -> u32 {
-    stand.bars() * times
-}
-
-fn written_out(notes: &[Note]) -> u32 {
-    let stand = OnStand { sheet: notes };
-    stand.bars()
-}
-
-fn hummed(syllables: OnStand<&str>) -> u32 {
-    rehearse(syllables, 3)
-}
-
-fn off_the_stand(encore: Option<&[Note]>) -> u32 {
-    rehearse(encore, 2)
-}

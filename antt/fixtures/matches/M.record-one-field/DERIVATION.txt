@@ -15,19 +15,3 @@
 
 **The one step, with e in hand** (7.0's order).
 - One element says no: Box is a record, but its field is at ℕ, so it does not have one element.
-- Record at an opened place (7.2a) says no: the place (1) holds, as declared, `record { unbox = k }`, which is not bare.
-- Refute says no by T's head form. Field says no: the place is not bare.
-- **Binder** says yes: the scrutinee's side IS the live variable `x`, which is no field. The target's side is no variable. So w = `x`, on the scrutinee's side.
-- Its premises all hold:
-  - There is no cube, so there is no wall.
-  - Nothing stays.
-  - w is on the scrutinee's side, so the equation's block, `k`, is left out of Ξ and of ρ_w; its type ℕ lives before x.
-  - Box lives before x.
-  - `record { unbox = k }` lives before x, with k left out.
-- Ξ is every movable entry after x, less the block and e: `b₁`. a' = `record { unbox = k }`.
-- e has the form `Id T a w`, so the solution goes by J: `J Box (record { unbox = k }) (λ x' _. (b₂ : ℕ) → ℕ) (λ b₂. rest) x e b₁`.
-- The state afterward is `k , b₂ ⊢ ℕ`. No equation is left, so the outcome is yes. Nothing was taken apart, and nothing was opened.
-
-**9.7, the leaf.** The pattern variable k reads its slot's value, which is the field itself: the body is `k`.
-
-**Levels.** No `no_confusion` or `Below` is used, so no level is spelled out. Every motive lands in Type 0.

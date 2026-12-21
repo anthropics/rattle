@@ -32,36 +32,3 @@ real processor. -/
 def strict : Profile := fun _ => .never
 
 /-- Every `Choice` may show. Most `Quirk`s follow each processor's vendor, so this is not the union
-of the two vendors' machines. -/
-def all : Profile := fun _ => .may
-
-/-- Assumes debug traps are exact, which neither vendor promises. -/
-def withExactTraps (p : Profile) : Profile
-  | .debugTrapsInexact | .plainTrapsInexact | .systemTrapsInexact | .trapReportFree
-  | .longBreakpointFree | .disabledSlotsReported | .trapResumeFlagFree | .exitDropsHeldStep =>
-    .never
-  | d => p d
-
-/-- Assumes that fetched code is current, but for code read ahead, if no processor starts with
-prefetched code (docs/MEMORY.md 34, 37, 38). -/
-def withCurrentCode (p : Profile) : Profile
-  | .staleCode | .staleOwnCode | .streamedCodeMissed => .never
-  | d => p d
-
-/-- Assumes INVLPGB ends only after buffered stores and drops fetched code on the processors it
-concerns. AMD promises only part of it. -/
-def withOrderedShootdowns (p : Profile) : Profile
-  | .invlpgbPassesIssuer | .invlpgbPassesTarget | .invlpgbKeepsCode => .never
-  | d => p d
-
-/-- Assumes that INIT and startup signals arrive after older signals and are not dropped on the way,
-which neither vendor promises. INIT may still pass a startup signal. On AMD it also assumes that no
-message is refused and no APIC address is bad. -/
-def withOrderedStartup (p : Profile) : Profile
-  | .startupUnordered | .apicErrorsFree => .never
-  | d => p d
-
-def Le (p q : Profile) : Prop := ∀ d shown, (p d).admits shown → (q d).admits shown
-
-end Profile
-end X86

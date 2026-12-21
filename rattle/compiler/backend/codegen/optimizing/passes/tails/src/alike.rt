@@ -32,37 +32,3 @@ fn ops<M: Paired>(a: M::Op, b: M::Op) -> bool {
     agree(&p)
 }
 
-pub fn lines<M: Paired>(a: Inst<M::Op>, b: Inst<M::Op>) -> bool {
-    match (a, b) {
-        (Inst::Op { op }, Inst::Op { op: other }) => ops::<M>(op, other),
-        (Inst::Move { dst, src }, Inst::Move { dst: to, src: from }) => {
-            same(dst, to) && same(src, from)
-        }
-        (Inst::Call { callee }, Inst::Call { callee: other }) => callee.id == other.id,
-        (Inst::Havoc { dst }, Inst::Havoc { dst: to }) => same(dst, to),
-        (Inst::Address { dst, at }, Inst::Address { dst: to, at: byte }) => {
-            dst.n == to.n && at == byte
-        }
-        _ => false,
-    }
-}
-
-pub fn ends<M: Paired>(a: Term<M::Cond>, b: Term<M::Cond>) -> bool {
-    match (a, b) {
-        (Term::Ret, Term::Ret) | (Term::Trap, Term::Trap) => true,
-        (Term::Jmp { to }, Term::Jmp { to: other }) => to.id == other.id,
-        (
-            Term::Jcc { cond, yes, no },
-            Term::Jcc {
-                cond: other,
-                yes: taken,
-                no: passed,
-            },
-        ) if yes.id == taken.id && no.id == passed.id => {
-            let mut p = Pairs::new();
-            M::pair_conds(&mut p, cond, other);
-            agree(&p)
-        }
-        _ => false,
-    }
-}

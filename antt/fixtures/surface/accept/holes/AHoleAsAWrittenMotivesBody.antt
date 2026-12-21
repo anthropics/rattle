@@ -9,13 +9,3 @@
 -- A hole as the WHOLE motive: AHoleAsTheWholeWrittenMotive.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev flat : ℕ → ℕ
-flat x = elim x as (λ _. ?) [ zero ↦ zero | suc n ↦ zero ]
-
-abbrev nested : ℕ → ℕ
-nested x = elim x as (λ _. ?) [ zero ↦ zero | suc zero ↦ zero | suc (suc n) ↦ zero ]
-
-abbrev «use» : ℕ
-«use» = suc (flat zero)

@@ -26,30 +26,3 @@ operator_levels = [
   [ "==", "!=", "<", "<=", ">", ">=" ],  -- COMPARISON
   [ "|" ],
   [ "^" ],
-  [ "&" ],
-  [ "<<", ">>" ],
-  [ "+", "-" ],
-  [ "*", "/", "%" ],
-  [ "as" ],  -- CAST
-]
-
--- The grammar names these levels by the code's constants.
-named_levels : [ ASSIGNMENT, RANGE, COMPARISON, CAST, PREFIX ] ≡ [ 1, 2, 5, 12, 13 ]
-named_levels = refl
-
-abbrev pub find_level : (number : ℕ) → List (List TokenKind) → TokenKind → ℕ
-find_level number [] kind = 0
-find_level number (row ∷ tighter) kind =
-    if any (same_kind kind) row then number else find_level (number + 1) tighter kind
-
--- It counts from 1, and is 0 for a token that is no operator.
-unfoldable pub precedence : TokenKind → ℕ
-precedence = find_level 1 (map (map spelled) operator_levels)
-
-abbrev pub at_operator : (lowest : ℕ) → Test
-at_operator lowest text = leb lowest (precedence (next_token text))
-
--- As at the second `<` of `a < b < c`.
-abbrev pub at_second_comparison : (tightness : ℕ) → Test
-at_second_comparison tightness text =
-    tightness == COMPARISON && precedence (next_token text) == COMPARISON

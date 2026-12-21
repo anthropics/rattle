@@ -14,19 +14,3 @@ seven = record {
   dyn-Cell = record {
     value = unhidden {𝓁} (unsigned_source {𝓁} u8).decode;
     get-total_if = λ _ _. Lift {0, 𝓁} ⊥;
-    get-allows = λ _ _ _. Unit;
-    set-total_if = λ _ _ _. Lift {0, 𝓁} ⊥;
-    set-allows = λ _ _ _ _. Unit;
-    is-large = tt;
-  };
-}
-
-abbrev pub hidden-give_twin {𝓁} : hidden-give_twin-given {𝓁}
-hidden-give_twin = record {
-  dyn-Twin = record {
-    value = unhidden {𝓁} (unsigned_source {𝓁} u8).decode;
-    twin-total_if = λ _ _. Lift {0, 𝓁} ⊥;
-    twin-allows = λ _ _ _. Unit;
-    is-large = tt;
-  };
-}

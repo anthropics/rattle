@@ -23,28 +23,3 @@ first X f = Param⋅.first _
 -- @generated firstOf
 abbrev pub firstOf : (X : Type 0) → (f : X → X) → (x : Pair (X → X)) → (x' : X) → X
 firstOf X f q = (q).fst
-
--- @generated heads
-abbrev pub heads : (X : Type 0) → (f : X → X) → {n : ℕ} → {B : Type 0} → (x : Vec (X → X) B (suc n)) → Pair (X → X)
-heads X f = Param⋅.heads (X → X)
-
--- @generated length
-abbrev pub length : (X : Type 0) → (f : X → X) → (x : List (X → X)) → ℕ
-length X f = Param⋅.length (X → X)
-
--- @generated r
-abbrev pub r : (X : Type 0) → (f : X → X) → Pair (X → X)
-r X f = record { fst = f ; snd = f }
-
--- @generated swap
-abbrev pub swap : (X : Type 0) → (f : X → X) → (x : Pair (X → X)) → Pair (X → X)
-swap X f = Param⋅.swap _
-
--- @generated vv
-abbrev pub vv : (X : Type 0) → (f : X → X) → Vec (X → X) ℕ (suc zero)
-vv X f = cons {n = zero} f zero nil
-
--- @generated ys
-abbrev pub ys : (X : Type 0) → (f : X → X) → List (X → X)
-ys X f = ◌∷◌ f []
-

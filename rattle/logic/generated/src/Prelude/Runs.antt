@@ -11,15 +11,3 @@ from RattleOwnership.Source {𝓁} use SourceType
 from std.List use List
 from std.Logic use Lift
 
-abbrev pub terminates :
-    ⦃R : Resources⦄ ⦃S : Setting⦄ {parameters : List SourceType} {result : SourceType}
-    → SourceRun parameters result
-    → Type (𝓁 + 2)
-terminates run = Lift {0, 𝓁 + 2} (Terminates run)
-
-abbrev pub performs_only :
-    ⦃R : Resources⦄ ⦃S : Setting⦄ {parameters : List SourceType} {result : SourceType}
-    → Limit parameters
-    → SourceRun parameters result
-    → Type (𝓁 + 2)
-performs_only allows run = Lift {𝓁, 𝓁 + 2} (PerformsOnly allows run)

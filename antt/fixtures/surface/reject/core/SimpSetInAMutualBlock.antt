@@ -19,24 +19,3 @@ abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
 refl {a = a} = λ _. a
 
-abbrev ap {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
-ap f p = λ i. f (p i)
-
-abbrev +-zero : (n : ℕ) → n + zero ≡ n
-+-zero zero = refl
-+-zero (suc n) = ap suc (+-zero n)
-
-abbrev +-suc : (n k : ℕ) → n + suc k ≡ suc (n + k)
-+-suc zero k = refl
-+-suc (suc n) k = ap suc (+-suc n k)
-
-abbrev mutual
-  even : ℕ → ℕ
-  even zero = zero
-  even (suc n) = odd n
-
-  odd : ℕ → ℕ
-  odd zero = suc zero
-  odd (suc n) = even n
-
-  ruleset S = (+-zero, +-suc)

@@ -13,17 +13,3 @@ data Eq {A : Type 0} (x : A) : (x' : A) → Type 0 where
 
 dd : ℕ → ℕ
 dd n = n
-
-abbrev K1 : ℕ → ℕ → ℕ
-K1 a b = a
-
-abbrev eqv : (a b : ℕ) → Eq a b → ℕ
-eqv a b p = a
-
-data W1 (c : ℕ) : Type 0 where
-  w0 : W1 c
-  w1 : W1 c → W1 c
-
-abbrev hh : (c : ℕ) → W1 c → (ℕ → ℕ → ℕ) → ℕ
-hh c w0 g = c
-hh c (w1 r) g = let d : ℕ → ℕ → ℕ = λ z z2. z2 in let b : ℕ = _ in elim c [ zero ↦ hh (K1 c (eqv b c rfl)) r d | suc k ↦ zero ]

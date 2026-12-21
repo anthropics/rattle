@@ -11,15 +11,3 @@ from RattleLinuxInputs.Inputs use Inputs
 from RattleOwnership.Model use left_of, right_of
 from RattleStatements.Io.Models use strings_are
 from std.Path use ap, refl, ◌∙◌, ◌≡◌
-
-pub are_the_inputs : (inputs : Inputs) (run : Run)
-    → started_in run ≡ started_with inputs
-    → (arguments_in run ≡ inputs.arguments) × (environment_in run ≡ inputs.environment)
-are_the_inputs inputs _ e = (ap (λ m. strings_in (left_of m)) e ∙ strings_are inputs.arguments,
-    ap (λ m. strings_in (right_of m)) e ∙ strings_are inputs.environment)
-
--- So in a claim the two names mean just what they say, whatever the encoding.
-pub in_a_claim : (inputs : Inputs)
-    → let run = only_started (started_with inputs) in
-      (arguments_in run ≡ inputs.arguments) × (environment_in run ≡ inputs.environment)
-in_a_claim inputs = are_the_inputs inputs (only_started (started_with inputs)) refl

@@ -16,20 +16,3 @@ up : ℕ → UpS
 up = λ n. record {lower = n; pad = λ X. record {}}
 
 down : UpS → ℕ
-down = λ x. x.lower
-
-rt1 : (P : ℕ → Type 0) → (n : ℕ) → P n → P (down (up n))
-rt1 = λ P n p. p
-
-rt2 : (P : UpS → Type 0) → (x : UpS) → P x → P (up (down x))
-rt2 = λ P x p. p
-
--- level-polymorphic: from α to α ⊔ (β + 1), which covers every closed target level above the source
-LiftS {α β} : Type α → Type (α ⊔ (β + 1))
-LiftS = λ A. {lower : A; pad : (X : Type β) → {}}
-
-upS {α β} : (A : Type α) → A → LiftS {α, β} A
-upS = λ A a. record {lower = a; pad = λ X. record {}}
-
-rt2S {α β} : (A : Type α) → (P : LiftS {α, β} A → Type 0) → (x : LiftS {α, β} A) → P x → P (upS {α, β} A (x.lower))
-rt2S = λ A P x p. p

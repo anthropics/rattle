@@ -7,11 +7,3 @@ load("//tests:defs.bzl", "OVERFLOWED", "program_test")
 [
     program_test(
         name = src.removesuffix(".rt"),
-        srcs = [src],
-        # Their types are too deep for a proof.
-        proved = False,
-        root = src,
-        status = OVERFLOWED,
-    )
-    for src in glob(["*.rt"])
-]

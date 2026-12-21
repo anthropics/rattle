@@ -16,20 +16,3 @@ F (suc n) = ℕ
 
 abbrev dbl : ℕ → ℕ
 dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev «use» : (n : ℕ) → F n → ℕ
-«use» zero g = g zero
-«use» (suc n) y = dbl y
-
-data D : (n : ℕ) → F n → Type 0 where
-  mk : (n : ℕ) (x : F n) → D n x
-
-data E : (n : ℕ) → F n → ℕ → Type 0 where
-  mkE : (n : ℕ) (x : F n) (m : ℕ) → E n x m
-
-abbrev pick : (n : ℕ) → {H : F n} → (m : ℕ) → (E n H m → ℕ) → ℕ
-pick n {H = H} m f = «use» n H
-
-abbrev good : ℕ
-good = let k : ℕ = _ in let r : ℕ = pick (dbl k) k (λ (z : E (suc (suc zero)) zero (suc zero)). zero) in let e2 : Eq ℕ r zero = rfl in zero

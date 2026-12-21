@@ -16,20 +16,3 @@ use cubical.Cubical.Hits.RPn.Base.OplusStar
 -- Bool by V's endpoint rule.)
 abbrev pub ∣p∣ :
     (n : Nat)
-    → (x : RP record { n = n }) → (y : (cov⁻¹ record { n = n } x).0) → (i' : 𝕀)
-    → PathP {0}
-        (λ x'. ∥◌∥₁ {0} (
-          ◌≃◌ {0, 0}
-            (ua {0} {A = Typ {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) (cov⁻¹ record { n = n } x)}
-              {B = Bool}
-              (OplusStar.equivʳ (cov⁻¹ record { n = n } x) y)
-              x')
-            Bool))
-        (str {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) (cov⁻¹ record { n = n } x))
-        (∣◌∣₁ (
-          id_equiv {0} (
-            ua {0} {A = Typ {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) (cov⁻¹ record { n = n } x)}
-              {B = Bool}
-              (OplusStar.equivʳ (cov⁻¹ record { n = n } x) y)
-              1)))
-∣p∣ n x y i' = RP-∣p∣ (cov⁻¹ record { n = n } x) y

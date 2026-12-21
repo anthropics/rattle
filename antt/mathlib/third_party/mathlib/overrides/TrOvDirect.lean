@@ -14,18 +14,3 @@ elab "equation% " m:ident k:num : term => do
 
 theorem TrOv.SimpleGraph.Walk.drop.match_1.eq_2.{u_1, u_2} : equation% SimpleGraph.Walk.drop.match_1 2 := by
   intro V G u motive v p h₁ h₂ h₃ h
-  cases p
-  · exact (h rfl HEq.rfl).elim
-  · rfl
-
-theorem TrOv.FirstOrder.Language.BoundedFormula.toPrenexImp.match_1.eq_3.{u_1, u_2, u_3, u_4} :
-    equation% FirstOrder.Language.BoundedFormula.toPrenexImp.match_1 3 := by
-  intro L α motive x φ ψ h₁ h₂ h₃ n₁ n₂
-  rcases φ with _ | _ | _ | ⟨_ | _ | _ | _ | _ | _ | _ | ⟨c, d⟩ | _, b⟩ | _ <;>
-    first | rfl | exact (n₂ _ rfl).elim | cases d <;> first | rfl | cases b <;> first | rfl | exact (n₁ _ rfl).elim
-
-theorem TrOv.FirstOrder.Language.BoundedFormula.toPrenexImpRight.match_1.eq_3.{u_1, u_2, u_3, u_4} :
-    equation% FirstOrder.Language.BoundedFormula.toPrenexImpRight.match_1 3 := by
-  intro L α motive x φ ψ h₁ h₂ h₃ n₁ n₂
-  rcases ψ with _ | _ | _ | ⟨_ | _ | _ | _ | _ | _ | _ | ⟨c, d⟩ | _, b⟩ | _ <;>
-    first | rfl | exact (n₂ _ rfl).elim | cases d <;> first | rfl | cases b <;> first | rfl | exact (n₁ _ rfl).elim

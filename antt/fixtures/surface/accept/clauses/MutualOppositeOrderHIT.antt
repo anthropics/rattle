@@ -20,24 +20,3 @@ data C : Type 0 where
   node : C → C
   seg : (n : ℕ) (j : 𝕀) → C [ j = 0 ↦ pt n | j = 1 ↦ pt n ]
 mutual
-  data NodeH : Type 0 where
-    lf : ℕ → NodeH
-    np : (k : ℕ) (i : 𝕀) → NodeH [ i = 0 ↦ lf k | i = 1 ↦ lf k ]
-  data ChainH : Type 0 where
-    cc : NodeH → ChainH
-    lk : (k : ℕ) (i j : 𝕀) → ChainH [ i = 0 ↦ cc (np k j) | i = 1 ↦ cc (np k j) | j = 0 ↦ cc (lf k) | j = 1 ↦ cc (lf k) ]
-abbrev mutual
-  fb : ChainH → C → ℕ
-  fb (cc x) y = fa x y
-  fb (lk k i j) (pt n) = add k n
-  fb (lk k i j) (node c) = fb (lk k i j) c
-  fb (lk k i j) (seg n j') = add k n
-  fa : NodeH → C → ℕ
-  fa (lf k) (pt n) = add k n
-  fa (lf k) (node c) = fa (lf k) c
-  fa (lf k) (seg n j) = add k n
-  fa (np k i) (pt n) = add k n
-  fa (np k i) (node c) = fa (np k i) c
-  fa (np k i) (seg n j) = add k n
-abbrev test : ℕ
-test = add (fb (cc (lf (suc zero))) (node (pt (suc zero)))) (add (fb (lk (suc zero) 0 1) (pt zero)) (fa (np zero 1) (seg (suc (suc zero)) 0)))

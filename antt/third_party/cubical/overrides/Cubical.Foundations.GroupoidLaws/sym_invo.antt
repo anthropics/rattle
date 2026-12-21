@@ -10,14 +10,3 @@ abbrev sym_invo-sym_refl {ℓ} :
     → (x : A)
     → ◌≡◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} x x}
         (refl {ℓ} {A = A} {x = x})
-        (◌⁻¹ {ℓ} {A = A} {x = x} {y = x} (refl {ℓ} {A = A} {x = x}))
-sym_invo-sym_refl x = λ m i. hcom 0 m x [ i = 0 ↦ _. x | i = 1 ↦ _. x ]
-
-abbrev pub sym_invo {ℓ} :
-    {A : Type ℓ}
-    → {x : A} → {y : A} → (p : ◌≡◌ {ℓ} {A = A} x y)
-    → ◌≡◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} x y} p
-        (◌⁻¹ {ℓ} {A = A} {x = y} {y = x} (◌⁻¹ {ℓ} {A = A} {x = x} {y = y} p))
-sym_invo {A = A} {x = x} {y = y} p =
-    J (λ y p. ◌≡◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} x y} p (◌⁻¹ (◌⁻¹ p)))
-      (◌∙◌ (sym_invo-sym_refl x) (cong (λ s. ◌⁻¹ s) (sym_invo-sym_refl x))) p

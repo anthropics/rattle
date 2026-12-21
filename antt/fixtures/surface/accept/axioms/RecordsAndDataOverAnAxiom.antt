@@ -17,22 +17,3 @@ data ℕ : Type 0 where
 
 axiom Carrier : Type 0
 
-axiom point : Carrier
-
-data Chain : Type 0 where
-  end : Chain
-  link : Carrier → Chain → Chain
-
-record Pointed : Type 0 where
-  here : Carrier
-  rest : Chain
-
-abbrev length : Chain → ℕ
-length end = zero
-length (link c cs) = suc (length cs)
-
-abbrev one : Pointed
-one = record { here = point ; rest = link point end }
-
-abbrev first : Id Carrier one.here point
-first = refl

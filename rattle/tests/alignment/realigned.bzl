@@ -19,24 +19,3 @@ $TEST_TMPDIR/program {widest}
         realign = tools[1].short_path,
         widest = ctx.attr.widest,
         name = ctx.attr.crate.label.name.split(".")[0],
-        limits = " ".join(limit_words(ctx)),
-        image = " ".join(["--image " + file.short_path for file in images]),
-        own = " ".join([file.short_path for file in objects if file.owner == ctx.attr.crate.label]),
-        others = " ".join([file.short_path for file in objects if file.owner != ctx.attr.crate.label]),
-    )
-
-    script = ctx.actions.declare_file(ctx.label.name + ".sh")
-    ctx.actions.write(script, text, is_executable = True)
-    return [DefaultInfo(executable = script, runfiles = ctx.runfiles(tools + images + objects))]
-
-realigned_test = rule(
-    implementation = _realigned_test_impl,
-    attrs = LIMIT_ATTRIBUTES | {
-        "crate": attr.label(providers = [CrateInfo]),
-        "image": attr.label(executable = True, cfg = "target"),
-        "widest": attr.string(),
-        "_rattle": attr.label(default = "//bazel:rattle", executable = True, cfg = "target"),
-        "_realign": attr.label(default = "//tests/alignment/realign", executable = True, cfg = "target"),
-    },
-    test = True,
-)

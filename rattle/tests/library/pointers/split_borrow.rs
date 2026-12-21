@@ -11,16 +11,3 @@ fn report(cell: &RefCell<(u32, (u32, u8))>) {
 fn main() {
     let cell = RefCell::new((1, (2, 3)));
     let (mut first, rest) = RefMut::map_split(cell.borrow_mut(), |it| (&mut it.0, &mut it.1));
-    let (mut second, mut third) = RefMut::map_split(rest, |it| (&mut it.0, &mut it.1));
-    std::mem::swap(&mut *first, &mut *second);
-    report(&cell);
-
-    drop(first);
-    drop(second);
-    *third += 1;
-    report(&cell);
-
-    drop(third);
-    report(&cell);
-    println!("{:?}", cell.borrow());
-}

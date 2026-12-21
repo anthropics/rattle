@@ -12,16 +12,3 @@ data Bool : Type 0 where
 
 data Eq : ℕ → ℕ → Type 0 where
   rfl : (k : ℕ) → Eq k k
-
-abbrev ap : (ℕ → ℕ) → ℕ → ℕ
-ap f x = f x
-
-abbrev s7 : (n : ℕ) → Eq zero n → ℕ → Bool → ℕ → ℕ
-s7 n (rfl _) k true a = a
-s7 n (rfl _) zero false a = a
-s7 n (rfl _) (suc k) false a = ap (s7 n (rfl _) k false) (suc a)
-
-abbrev s4 : (n : ℕ) → Eq zero n → ℕ → ℕ → ℕ → ℕ
-s4 n (rfl _) zero zero a = a
-s4 n (rfl _) zero (suc j) a = ap (s4 n (rfl _) zero j) (suc a)
-s4 n (rfl _) (suc k) j a = ap (s4 n (rfl _) k (suc j)) a

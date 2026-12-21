@@ -25,29 +25,3 @@ Traverses rises low high from speed enter exit =
 
 pub record Crosses (low high from speed : Float) (span : Span) (i : ℕ) : Type 1 where
   pub enter : ℝ
-  pub exit : ℝ
-  pub lasts : Lasts span i enter exit
-  pub way :
-      real low ≤ real high
-      → Traverses (lt nought speed) (real low) (real high) (real from) (real speed) enter exit
-
-abbrev pub IsSlab : (low high from inverse : Floats) → Span → Type 1
-IsSlab low high from inverse span =
-    (i : ℕ) (speed : Float)
-    → IsPlace (low i)
-    → IsPlace (high i)
-    → IsPlace (from i)
-    → Inverts speed (inverse i)
-    → Crosses (low i) (high i) (from i) speed span i
-
-abbrev pub Faces : (rises : Bool) (low high stop normal above : Float) → Type 0
-Faces rises low high stop normal above =
-    IsPlace low
-    → IsPlace high
-    → IsPlace stop
-    → Near 𝟙 𝟘 normal (cond rises (neg 𝟙) 𝟙)
-      × Near (whole 6) (ε / 72) above (height rises (real low) (real high) (real stop))
-
-abbrev pub IsFace : (low high stop speed : Floats) → blocks-Face → Type 0
-IsFace low high stop speed it =
-    (i : ℕ) → Faces (lt nought (speed i)) (low i) (high i) (stop i) (it.normal i) (it.height i)

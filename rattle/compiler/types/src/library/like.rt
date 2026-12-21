@@ -32,36 +32,3 @@ impl<'a> Model for Like<'a> {
 impl<'a> Like<'a> {
     #[inline]
     pub(super) fn new(item: &'a Item, extra: u8) -> Self
-        ensures { result ≡ widened item.now extra }
-    {
-        Like { item, extra }
-    }
-
-    #[inline]
-    pub(super) fn sort(&self) -> Sort
-        ensures { result ≡ sort_of self.now.kind }
-    {
-        Sort::of(self.item)
-    }
-
-    #[inline]
-    pub(super) fn parameter_count(&self) -> usize
-        ensures { result ≡ length self.now.generics.parameters }
-    {
-        self.item.generics().parameter_count() as usize + self.extra as usize
-    }
-
-    pub(super) fn path(&self) -> &'a [u8] {
-        self.item.path().as_str().as_bytes()
-    }
-
-    pub(super) fn with_id(&self, id: ItemId) -> Option<Item>
-        ensures { result ≡ Some (renamed self.now id) }
-    {
-        if self.extra == 0 {
-            self.item.with_id(id)
-        } else {
-            self.item.widened(self.extra)?.with_id(id)
-        }
-    }
-}

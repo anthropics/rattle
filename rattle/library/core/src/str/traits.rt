@@ -17,21 +17,3 @@ impl PartialEq for &str {
     #[inline]
     fn eq(&self, other: &Self) -> bool {
         are_equal(self.bytes, other.bytes)
-    }
-}
-
-impl Eq for &str {}
-
-impl PartialOrd for &str {
-    #[inline]
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(order(self.bytes, other.bytes))
-    }
-}
-
-impl Ord for &str {
-    #[inline]
-    fn cmp(&self, other: &Self) -> Ordering {
-        order(self.bytes, other.bytes)
-    }
-}

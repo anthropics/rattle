@@ -28,33 +28,3 @@ use arguments::{Arguments, Level, Step};
 use pool::Pool;
 use std::io::Write;
 use std::process::ExitCode;
-
-/// An error is the text to print.
-#[unconfined]
-pub fn compile(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String> {
-    match arguments.step {
-        Step::Interface => steps::interface(arguments, pool),
-        Step::CodegenInterface => steps::codegen_interface(arguments, pool),
-        Step::Shims => steps::shims(arguments, pool),
-        Step::Mir => steps::mir(arguments, pool),
-        Step::Object => match arguments.level() {
-            Level::Baseline => steps::object(arguments, pool),
-            _ => Err(String::from("error: the bootstrap compiler needs `--baseline`")),
-        },
-        Step::Imports => steps::imports(arguments, pool),
-        Step::Link => steps::link(arguments, pool),
-        _ => Err(String::from("error: the bootstrap compiler doesn't have this step")),
-    }
-}
-
-#[unconfined]
-pub fn finish(outcome: Result<(), String>) -> ExitCode {
-    match outcome {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(report) => {
-            // If the report can't be printed, the status is all that is left to say so.
-            let _ = std::io::stderr().write_all(format!("{report}\n").as_bytes());
-            ExitCode::FAILURE
-        }
-    }
-}

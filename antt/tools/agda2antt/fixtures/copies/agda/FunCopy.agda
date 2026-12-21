@@ -28,32 +28,3 @@ module Defs (N : Set) where
 
 module User (N : Set) (okS : ℕ → Set) (M : Str okS) where
   open Defs N
-
-  use : ℕ → okS zero
-  use n = Sem.semOf M n
-
-  module S2 = Sem
-
-  use2 : {okS′ : ℕ → Set} → Str okS′ → ℕ → okS′ zero
-  use2 M′ n = S2.twice M′ (admOf n)
-
-Const : ℕ → Set
-Const _ = ℕ
-
-five seven : ℕ
-five  = suc (suc (suc (suc (suc zero))))
-seven = suc (suc five)
-
-module I = User Bool Const (str five)
-
--- the applying module's own structure
-use-it : I.use zero ≡ five
-use-it = refl
-
--- another structure, given where the copy's hidden okS stands
-use2-it : I.use2 {okS′ = Const} (str seven) zero ≡ seven
-use2-it = refl
-
--- a copy called directly: the instance holds 'str five', the call passes 'str seven'
-copy-it : I.S2.twice {okS = Const} (str seven) five ≡ seven
-copy-it = refl

@@ -7,11 +7,3 @@
 -- application of the function (matches §9.7): `x : T₃ 3` does not fit `T₃ 4`.
 -- twin: accept/ALiteralIsTheFormThatItAbbreviates.antt; its `tower`; broken: one `suc` more in the call
 from Prim.Native.Nat use ℕ, zero, suc
-
-data T₃ : ℕ → Type 0 where
-  c₃ : T₃ 3
-  d₃ : T₃ 3 → T₃ 3
-
-abbrev tower : (n : ℕ) → T₃ n → ℕ
-tower n c₃ = 0
-tower n (d₃ x) = suc (tower (suc (suc (suc (suc zero)))) x)

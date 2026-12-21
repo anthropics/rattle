@@ -16,20 +16,3 @@ impl Weighs for Garden {
             Tree::Leaf(weight) => weight,
             Tree::Fork(_) => 0,
         }
-    }
-}
-
-pub fn fork(branches: Branches) -> Tree {
-    Tree::Fork(branches)
-}
-
-pub fn clear(chain: &mut Chain) {
-    chain.value = 0;
-    if let Some(next) = &mut chain.next {
-        clear(next);
-    }
-}
-
-pub fn twins(_one: &Tree, _other: &Tree)
-    requires { _one.now ≡ _other.now }
-{}

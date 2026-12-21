@@ -34,39 +34,3 @@ abbrev takes : BinaryOp → Ty → Bool
 takes op τ = is_integer τ || elim op [
   | Mir.add _ ↦ is_float τ
   | Mir.sub _ ↦ is_float τ
-  | Mir.mul _ ↦ is_float τ
-  | Mir.div _ ↦ is_float τ
-  | Mir.bit_and ↦ same τ bool
-  | Mir.bit_or ↦ same τ bool
-  | Mir.bit_xor ↦ same τ bool
-  | Mir.rem _ ↦ is_float τ
-  | Mir.shl _ ↦ false
-  | Mir.shr _ ↦ false
-  | _ ↦ is_float τ || same τ bool || same τ char
-]
-
-abbrev pub check_operands : Items → Expr → Result Unit
-check_operands _ (literal _ (bytes _)) = done
-check_operands _ (literal τ value) =
-    require (is_some (literal_bits τ value)) "a literal doesn't fit"
-check_operands items (apply τ how operands) = do
-  let all_are = λ (is_allowed : Ty → Bool).
-      require {S = Unit} (all is_allowed (map type_of (from_many operands))) "no such operator"
-  let first_is_place : Result Unit =
-      require (all is_place (take 1 (from_many operands))) "not a place"
-  let is_not_drop = λ (id : Id).
-      require {S = Unit}
-        ((item items id).is_final || not ((item items id).parent == lang items "drop"))
-        "`drop` is named"
-  elim how [
-    | unary Mir.neg ↦ all_are is_signed
-    | unary _ ↦ all_are λ σ. is_integer σ || same σ bool
-    | binary op ↦ all_are (takes op)
-    | assign (some op) ↦ first_is_place >> all_are (takes op)
-    | assign none ↦ first_is_place
-    | written to_raw ↦ first_is_place
-    | call id _ ↦ is_not_drop id
-    | to_pointer id _ ↦ is_not_drop id
-    | _ ↦ done
-  ]
-check_operands _ _ = done

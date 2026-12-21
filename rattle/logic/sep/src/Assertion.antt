@@ -32,37 +32,3 @@ mod _ ⦃R : Resources⦄ where
   choosing₀ Φ x = choosing₁ _ (record { lower = x })
 
   pub for_each₀ :
-      {X : Type 𝓁} {Φ : X → Assertion} {Q : Assertion} → ((x : X) → Φ x ⊢ Q) → exists₀ Φ ⊢ Q
-  unfolding exists₀
-  for_each₀ e = for_each₁ λ x. e x.lower
-
-  -- A fact costs nothing.
-  pub learned₁ : {P : Assertion} (fact : Type (𝓁 + 1)) → P ⊢ truth₁ fact → P ⊢ given₁ fact P
-  unfolding exists₁
-  learned₁ fact e = record {
-    at_view = λ V. record { apply = λ r h. ∥∥₁_map ((e.at_view V).apply r h) λ t. (t.0, h) };
-  }
-
-  pub merely : {fact : Type (𝓁 + 1)} {P : Assertion} → ∥ fact ∥₁ → P ⊢ given₁ fact P
-  unfolding exists₁
-  merely m = record { at_view = λ V. record { apply = λ r h. ∥∥₁_map m λ x. (x, h) } }
-
-  -- ---- Views
-
-  pub at_upd : (P : Assertion) (V : View) → upd P at V ⊢ upd (P at V)
-  unfolding ◌at◌ upd
-  at_upd P V = record { at_view = λ _. base_refl _ }
-
-  pub seen_nothing : emp ⊢ seen no_accesses
-  unfolding seen
-  seen_nothing = record { at_view = λ V. record { apply = λ _ _. ∣ record { lower = ⊆_least } ∣₁ } }
-
-  pub seen_less : {V W : View} → V ⊆ W → seen W ⊢ seen V
-  unfolding seen
-  seen_less l = record {
-    at_view = λ _. record { apply = λ _ h. ∥∥₁_map h λ t. record { lower = ⊆_trans l t.lower } };
-  }
-
-  pub everywhere_objective : (P : Base) → Objective (everywhere P)
-  unfolding everywhere
-  everywhere_objective P = record { moves = λ _ _. base_refl _ }

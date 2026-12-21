@@ -26,30 +26,3 @@ data W (n : N) : Type 0 where
   mk : W n
 
 data WR (r : R) : Type 0 where
-  mkR : WR r
-
-data WB (b : B) : Type 0 where
-  mkB : WB b
-
-abbrev One : Type 0
-One = Unit {0}
-
-abbrev Vu : B → Type 0
-Vu tr = One
-Vu fa = N
-
-data WU (u : One) : Type 0 where
-  mkU : WU u
-
-abbrev shU : (u : One) → WU u
-shU u = mkU
-
-abbrev wb : (b : B) → WB b
-wb b = mkB
-
-abbrev f : {T : Type 0} → T → {u : One} → WU u → T
-f t w = t
-
-abbrev test : N → (k : (b : B) → Vu b) → (N → N) × WB tr
-test ze k = let b : B = _ in (f (λ x. x) {u = k b} mkU , wb b)
-test (su n') k = let b : B = _ in (f (λ x. x) {u = k b} mkU , wb b)

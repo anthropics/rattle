@@ -9,13 +9,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc  : ℕ → ℕ
-
-abbrev mutual
-  f : ℕ → ℕ
-  f zero    = zero
-  f (suc n) = g n
-  g : ℕ → ℕ
-  g zero    = zero
-  g (suc n) = f n
-  k : ℕ → ℕ
-  k n = n

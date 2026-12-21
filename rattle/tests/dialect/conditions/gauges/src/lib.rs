@@ -23,28 +23,3 @@ pub enum Fault {
     Leaking(u8),
 }
 
-#[derive(Default)]
-#[non_exhaustive]
-#[repr(transparent)]
-pub struct Reading {
-    pub level: u16,
-}
-
-impl Reading {
-    #[must_use = "it is all that this does"]
-    #[track_caller]
-    pub fn to_string(&self) -> u16 {
-        self.level
-    }
-}
-
-impl fmt::Display for Reading {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        core::write!(f, "level {}", self.level)
-    }
-}
-
-#[doc(hidden)]
-pub fn level_in(boxed: Box<Reading>) -> u16 {
-    (*boxed).to_string()
-}

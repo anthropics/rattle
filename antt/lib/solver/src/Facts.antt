@@ -15,19 +15,3 @@ pub ◌&◌ {ℓ μ ν} :
 h & k = record { out = (h.out, k) }
 
 -- The goal names the search, so that a call says `found`. A literal of this type serves as well.
-pub record Found {A : Type 0} (e : A) : Type 0 where
-  pub value : A
-
-abbrev pub found : {A : Type 0} {e : A} → Found e
-found {e} = record { value = e }
-
--- No term has this type.
-pub data NotByTheseFacts : Type 0 where
-
-abbrev pub Passes : Bool → Type 0
-Passes true = Unit
-Passes false = NotByTheseFacts
-
-pub of_Passes : (b : Bool) → Passes b → Holds b
-of_Passes true t = t
-of_Passes false t = elim t [ ]

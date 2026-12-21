@@ -20,25 +20,3 @@ from std.Path use ◌≡◌
 
 mod _ {ℓ} {K : Type ℓ} ⦃c : Field K⦄ ⦃z : CharZero K⦄ where
   halves : (x : K) → x / # 2 + x / # 2 ≡ x
-  halves x = ring (reify atoms) tt
-
-  inverses : (x y : K) (n : ℕ) → (x * y ^ n) ⁻¹ * # 3 ≡ # 6 / x / (# 2 * y ^ n)
-  inverses x y n = ring (reify atoms) tt
-
-  leading : (x : K) → # 1 / (# 2 * x + # 2) ≡ (x + 𝟙) ⁻¹ / # 2
-  leading x = ring (reify atoms) tt
-
-  cleared : (x y : K) → x ≢ 𝟘 → y ≢ 𝟘 → # 1 / x + # 1 / y ≡ (x + y) / (x * y)
-  cleared x y h k = field (reify atoms) tt search
-
-halves_ℚ : (x : ℚ) → x / # 2 + x / # 2 ≡ x
-halves_ℚ x = ring (reify atoms) tt
-
-difference_ℚ : (x y : ℚ) → (x + y) * (x - y) ≡ x ^ 2 - y ^ 2
-difference_ℚ x y = ring (reify atoms) tt
-
-closed_ℚ : ◌≡◌ {A = ℚ} (# 1 / # 2 + # 1 / # 3) (# 5 / # 6)
-closed_ℚ = ring (reify atoms) tt
-
-cleared_ℚ : (x : ℚ) → x ≢ 𝟘 → x + # 1 ≢ 𝟘 → # 1 / (x * (x + # 1)) ≡ x ⁻¹ - # 1 / (x + # 1)
-cleared_ℚ x h k = field (reify atoms) tt search

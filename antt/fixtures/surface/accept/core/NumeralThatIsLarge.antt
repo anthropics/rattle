@@ -16,21 +16,3 @@ f zero k = k
 f (suc n) k = f n 70000
 
 abbrev g : ℕ → ℕ
-g n = go n
-  where
-    go : ℕ → ℕ
-    go m = 70000
-
--- and where an implicit's solution, a signature and a clause's body are walked
-abbrev idn : {A : Type 0} → A → A
-idn x = x
-
-abbrev through : ℕ
-through = idn 70000
-
-abbrev same : Id ℕ 70000 70000
-same = refl
-
-abbrev h : ℕ → ℕ
-h zero = 70000
-h (suc n) = h n

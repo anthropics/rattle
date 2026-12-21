@@ -23,27 +23,3 @@ impl<'a> Bytes<'a> for Good<'a> {
         let Good(all) = self;
         all
     }
-}
-
-struct ShortLived<'a>(Deep<'a, u8>);
-
-impl<'a> Bytes<'static> for ShortLived<'a> {
-    type All = Deep<'a, u8>;
-
-    fn all(self) -> Deep<'a, u8> {
-        let ShortLived(all) = self;
-        all
-    }
-}
-
-fn through_a_bound<'a, B: Bytes<'a>>(bytes: B) -> B::All {
-    bytes.all()
-}
-
-fn kept<'a>(good: Good<'a>) -> Deep<'a, u8> {
-    through_a_bound(good)
-}
-
-fn kept_too_long<'a>(good: Good<'a>) -> Deep<'static, u8> {
-    through_a_bound(good)
-}

@@ -25,29 +25,3 @@ SameDatum (a_function x) (a_function y) = Lift {0, 𝓁} (x ≡ y)
 SameDatum (a_value x) (a_value y) = Lift {0, 𝓁} (x ≡ y)
 SameDatum (a_witness x) (a_witness y) = Lift {0, 𝓁} (x ≡ y)
 SameDatum (a_token x) (a_token y) = Lift {0, 𝓁} (x ≡ y)
-SameDatum (a_fold x) (a_fold y) = Lift {0, 𝓁} (x ≡ y)
-SameDatum (a_cost x) (a_cost y) = Lift {0, 𝓁} (x ≡ y)
-SameDatum (a_relation x) (a_relation y) = Lift {0, 𝓁} (x ≡ y)
-SameDatum (a_call_shape x) (a_call_shape y) = Lift {0, 𝓁} (x ≡ y)
-SameDatum (a_dropping x) (a_dropping y) = Lift {0, 𝓁} (x ≡ y)
-SameDatum (a_predicate P) (a_predicate Q) = (π : Ends) (m : Model) → P π m ≃ Q π m
-SameDatum (a_clause P) (a_clause Q) = (a : Alive × Depth) (π : Ends) (m : Model) → P a π m ≃ Q a π m
-SameDatum (a_limit P) (a_limit Q) =
-    (a : Alive × Depth) (π : Ends) (m : Model) (o : Builtin) → P a π m o ≃ Q a π m o
-SameDatum (a_claim P) (a_claim Q) = (m : Model) → P m ≃ Q m
-SameDatum (some_types A) (some_types B) = Lift {0, 𝓁} ((n : ℕ) → A n ≃ B n)
-SameDatum (a_mark x) (a_mark y) = Lift {0, 𝓁} (x ≡ y)
-SameDatum _ _ = Lift {0, 𝓁} ⊥
-
-abbrev pub SameName : Name → Name → Type 𝓁
-SameName (item c i a) (item d j b) = (c ≡ d) × (i ≡ j) × SameName a b
-SameName (elastic c i a) (elastic d j b) = (c ≡ d) × (i ≡ j) × SameName a b
-SameName nothing nothing = Unit {𝓁}
-SameName (args a b) (args c d) = SameName a c × SameName b d
-SameName (region α) (region β) = Lift {0, 𝓁} (α ≡ β)
-SameName (fixed a) (fixed b) = SameName a b
-SameName (contra a) (contra b) = SameName a b
-SameName (datum x) (datum y) = SameDatum x y
-SameName (bound α β) (bound γ δ) = Lift {0, 𝓁} ((α ≡ γ) × (β ≡ δ))
-SameName (every f) (every g) = (κ : Lifetime) → SameName (f κ) (g κ)
-SameName _ _ = Lift {0, 𝓁} ⊥

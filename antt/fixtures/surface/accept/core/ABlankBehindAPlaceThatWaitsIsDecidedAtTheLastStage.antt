@@ -22,26 +22,3 @@ decided size choose =
   zero
 
 -- So it is at the end of a clause.
-in_a_clause : (size : (A : Type 0) → Box A → ℕ) (choose : (c : ℕ) → Box (F c)) → ℕ → ℕ
-in_a_clause size choose zero =
-  let c : ℕ = _ in
-  let e : Id ℕ (size (F c) (choose c)) (size (F (suc zero)) (choose (suc zero))) = refl in
-  c
-in_a_clause size choose (suc n) = n
-
-abbrev G : ℕ → Type 0
-G zero = Box ℕ
-G (suc n) = Id (Box ℕ) none none
-
--- And before a call that waits for the blank has its last word: it takes `h`, as it does where `c` is written.
-abbrev before_a_call : (size : (A : Type 0) → Box A → ℕ) (choose : (c : ℕ) → Box (F c)) (p : Id (Box ℕ) none none) (mk : (c : ℕ) → G c)
-  → Id (Box ℕ) none none
-before_a_call size choose p mk =
-  let c : ℕ = _ in
-  let e : Id ℕ (size (F c) (choose c)) (size (F (suc zero)) (choose (suc zero))) = refl in
-  let k : G c → Id (Box ℕ) none none = λ h. assumption in
-  k (mk c)
-
-takes_it : (size : (A : Type 0) → Box A → ℕ) (choose : (c : ℕ) → Box (F c)) (p : Id (Box ℕ) none none) (mk : (c : ℕ) → G c)
-  → Id (Id (Box ℕ) none none) (before_a_call size choose p mk) (mk (suc zero))
-takes_it size choose p mk = refl

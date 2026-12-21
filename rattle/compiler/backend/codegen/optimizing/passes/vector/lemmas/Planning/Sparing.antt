@@ -28,32 +28,3 @@ told later (Inst.Move d (Operand.Reg p)) = either (later p.id)
     either true = refl
     either false = refl
 told later Inst.Nop = refl
-told later (Inst.Move d (Operand.Imm n)) = refl
-told later (Inst.Bin op s d a b) = refl
-told later (Inst.Div op s d a b) = refl
-told later (Inst.Un op s d a) = refl
-told later (Inst.Zext w d a) = refl
-told later (Inst.Sext w s d a) = refl
-told later (Inst.AssumeFits w d a) = refl
-told later (Inst.AssumeIs d a w) = refl
-told later (Inst.Set y d) = refl
-told later (Inst.Select y d a b) = refl
-told later (Inst.Lea d a) = refl
-told later (Inst.Copy d a n apart) = refl
-told later (Inst.Bulk d a n most) = refl
-told later (Inst.Lanes op w d a b) = refl
-told later (Inst.Address d w) = refl
-told later (Inst.FloatBin op y d a b) = refl
-told later (Inst.FloatNeg y d a) = refl
-told later (Inst.IntToFloat y s d a) = refl
-told later (Inst.FloatToInt y s d a) = refl
-told later (Inst.Three y d a s c₃) = refl
-told later (Inst.Block y hi d a s c₃) = refl
-told later (Inst.FloatToFloat y d a) = refl
-told later (Inst.Call g args results) = refl
-told later (Inst.Havoc d) = refl
-
-pub tells : (f : Func) (t : Turn) (row : ℕ) (x : Option Touch)
-    → x ≡ touch_of (row_at f t row)
-    → Tells (row_of f t row) x
-tells f t row x is = rw is (told (writes_after f t row) (row_at f t row))

@@ -26,31 +26,3 @@ pub(crate) fn find_readers(all: &[Located<'_>], summaries: &mut Summaries) -> Ve
                 found.push(ty.id());
                 has_grown = true;
             }
-        }
-    }
-    found
-}
-
-fn reader_in<'a>(located: Located<'a>, summaries: &Summaries) -> Option<DataRef<'a>> {
-    match located.item.kind() {
-        KindRef::Impl(it) => {
-            let ty = described_type(it)?;
-            for member in &ghost_members(Some(located.syntax)) {
-                if member.name == "reads_ends" {
-                    return Some(ty);
-                }
-            }
-        }
-        KindRef::Type(ty) if is_its_fields(ty) => {
-            for head in &heads_in_fields(ty) {
-                if let HeadRef::Named(held) = head
-                    && summaries.reads_ends(held.id())
-                {
-                    return Some(ty);
-                }
-            }
-        }
-        _ => {}
-    }
-    None
-}

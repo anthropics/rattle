@@ -20,24 +20,3 @@ from mathlib.Instances.Parts.Data use extended_naturals, rings
 from mathlib.Prelude.Base use Coded, in_eq, refl, ◌≡◌, ⟦◌⟧
 from mathlib.RingTheory.Multiplicity use
     emultiplicity, emultiplicity-mul, emultiplicity-zero_right, emultiplicity_of_one_right,
-    min-le-emultiplicity-add
-from mathlib.RingTheory.Valuation.Basic use AddValuation, AddValuation-fun_like-coe
-use mathlib.RingTheory.Valuation.Basic.AddValuation
-
--- `multiplicity` of a prime in an integral domain as an additive valuation to `ℕ∞`.
-unfoldable pub multiplicity_add_valuation {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ {p : R} (hp : Prime p)
-    → AddValuation R ℕ∞
-multiplicity_add_valuation {p} hp =
-    AddValuation.of (emultiplicity p) (in_eq (emultiplicity-zero_right p))
-      (in_eq (emultiplicity_of_one_right (Prime.not-IsUnit hp))) (λ x x'. min-le-emultiplicity-add)
-      λ x x'. in_eq (emultiplicity-mul hp)
-
-pub multiplicity-AddValuation_apply {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ {p : R} {hp : Prime p} {r : R}
-    → ⟦ multiplicity_add_valuation hp ⟧ r ≡ emultiplicity p r
-unfolding AddValuation AddValuation.of DFunLike.coe multiplicity_add_valuation
-multiplicity-AddValuation_apply = refl
-
--- ── rulesets
-pub ruleset simps = (multiplicity-AddValuation_apply)

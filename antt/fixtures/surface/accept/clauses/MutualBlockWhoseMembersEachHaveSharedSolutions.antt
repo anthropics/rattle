@@ -18,22 +18,3 @@ dup a = λ P p. p a a
 
 abbrev k2 {ℓ} : {A : Type ℓ} → ℕ → A → ℕ
 k2 n a = n
-
-mutual
-  data T : Type 0 where
-    leaf : T
-    node : F → T
-
-  data F : Type 0 where
-    fnil : F
-    fcons : T → F → F
-
-mod _ (p1 p2 p3 p4 p5 p6 p7 p8 : ℕ) where
-  abbrev mutual
-    sT : (A : Type 0) (a : A) → T → ℕ
-    sT A a leaf = k2 zero (dup (dup (dup (dup (dup (dup (dup (dup (dup (dup (a)))))))))))
-    sT A a (node f) = sF A a f
-
-    sF : (A : Type 0) (a : A) → F → ℕ
-    sF A a fnil = k2 zero (dup (dup (dup (dup (dup (dup (dup (dup (dup (a))))))))))
-    sF A a (fcons t f) = sT A a t

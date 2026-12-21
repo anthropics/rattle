@@ -31,35 +31,3 @@ pub trait ExpectInTable {
 impl ExpectInTable for Table {
     fn head(&self, ty: Ty) -> Head
         panics_only_if { ⊤ }
-    {
-        expect_type(self, ty);
-        self.head_at(ty)
-    }
-
-    fn children(&self, ty: Ty) -> &[Ty]
-        panics_only_if { ⊤ }
-    {
-        expect_type(self, ty);
-        self.children_at(ty)
-    }
-
-    fn lifetimes(&self, ty: Ty) -> &[Lifetime]
-        panics_only_if { ⊤ }
-    {
-        expect_type(self, ty);
-        self.lifetimes_at(ty)
-    }
-}
-
-pub trait ExpectInInterner {
-    fn intern(&mut self, head: Head, lifetimes: &[Lifetime], children: &[Ty]) -> Ty;
-}
-
-impl ExpectInInterner for Interner {
-    fn intern(&mut self, head: Head, lifetimes: &[Lifetime], children: &[Ty]) -> Ty
-        panics_only_if { ⊤ }
-    {
-        self.try_add(head, lifetimes, children)
-            .expect("a type isn't in its table")
-    }
-}

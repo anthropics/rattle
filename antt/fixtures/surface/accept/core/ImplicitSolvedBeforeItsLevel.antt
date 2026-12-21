@@ -11,15 +11,3 @@
 -- Type 0"; the guard asks it about the full zonk instead.
 data Unit : Type 0 where
   tt : Unit
-
-abbrev id {ℓ} : {A : Type ℓ} → A → A
-id x = x
-
-abbrev app {ℓ} : {A B : Type ℓ} → (A → B) → A → B
-app f a = f a
-
-abbrev k {ℓ} : {A : Type ℓ} → A → A
-k x = x
-
-abbrev test : Unit
-test = k (app id tt)

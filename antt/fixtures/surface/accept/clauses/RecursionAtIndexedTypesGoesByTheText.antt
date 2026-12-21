@@ -20,24 +20,3 @@ on_the_path : (n : ℕ) (r : B n) (i : 𝕀) → Id ℕ (length (suc (suc n)) (p
 on_the_path n r i = refl
 
 -- An earlier argument is matched first, so that it is not taken apart inside the path.
-data Vec : ℕ → Type 0 where
-  vnil : Vec zero
-  vcons : {n : ℕ} → ℕ → Vec n → Vec (suc n)
-
-first : {n : ℕ} → Vec n → B n → ℕ
-first vnil nil = zero
-first (vcons x v) (cons r) = let dropped = first v r in x
-first (vcons x (vcons y v)) (p r i) = let dropped = first v r in x
-
--- Beside a call that keeps its constructor, a call is read as written: `value (lit b)` is the second part.
-data Ex : ℕ → Type 0 where
-  lit : (n : ℕ) → Ex n
-  both : {n m : ℕ} → Ex n → Ex m → Ex zero
-  tag : {n : ℕ} → ℕ → Ex n → Ex n
-
-value : {k : ℕ} → Ex k → ℕ
-value (lit n) = n
-value (both (lit c) (lit b)) = value (lit b)
-value (both x y) = zero
-value (tag zero u) = value u
-value (tag (suc x) u) = suc (value (tag x u))

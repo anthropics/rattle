@@ -30,34 +30,3 @@ pub fn without_identity<'a>(binder: &'a str) -> &'a str {
     match binder.split_once('.') {
         Some((name, _)) => name,
         None => binder,
-    }
-}
-
-/// The item whose parameters this one starts with, and how many of them.
-fn around<'a>(item: ItemRef<'a>) -> Option<(ItemRef<'a>, u32)> {
-    let function = match item.kind() {
-        _ if item.path().is_of_closure() => function_of_closure(item.path().as_str())?,
-        KindRef::Type(it) if let Origin::Coroutine(id) = it.get().origin() => id,
-        KindRef::Impl(it) if let Origin::Coroutine(id) = it.get().origin() => id,
-        KindRef::Function(it) => {
-            let owner = match it.owner() {
-                OwnerRef::Trait(of, _) | OwnerRef::Final(of) => of.item(),
-                OwnerRef::Impl(of) => of.item(),
-                OwnerRef::Module => return None,
-            };
-            return Some((owner, item.generics().inherited()));
-        }
-        _ => return None,
-    };
-    let outer = item.items().find(item.items().get().in_mir(function))?;
-    Some((outer, outer.generics().parameters().len() as u32))
-}
-
-fn function_of_closure(path: &str) -> Option<ItemId> {
-    let (krate, below) = path.split_once("::closure-")?.0.split_once("::")?;
-    let mut id = ItemId::root(krate);
-    for name in below.split("::") {
-        id = id.child(name);
-    }
-    Some(id)
-}

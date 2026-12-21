@@ -18,23 +18,3 @@ mod _ ⦃R : Resources⦄ where
 
   abbrev pub machine_fresh : Machine → Assertion
   machine_fresh M =
-      fresh M.bytes none
-      ∗ fresh M.accesses false
-      ∗ M.snapshots.unused 0
-      ∗ fresh M.blocks unmade
-      ∗ fresh M.exposures false
-      ∗ fresh M.locals []
-      ∗ fresh M.log []
-      ∗ fresh M.owed []
-      ∗ fresh M.setbacks false
-      ∗ fresh M.addresses tt
-      ∗ fresh M.promises none
-      ∗ fresh M.sleeps none
-      ∗ fresh M.waits none
-      ∗ M.retired.unused 0
-      ∗ fresh M.credits none
-      ∗ fresh M.horizons false
-      ∗ fresh M.running tt
-      ∗ fresh M.stakes vacant
-      ∗ fresh M.receipts tt
-      ∗ fresh M.closing false

@@ -22,27 +22,3 @@ late zero zero = zero
 late zero (suc m) = m
 late (suc n) zero = n
 late (suc n) (suc m) = let c : ℕ = _ in let r : ℕ = late (idw c (suc (suc n))) m in let w : Eq ℕ c zero = rfl in r
-
-abbrev early : ℕ → ℕ → ℕ
-early zero zero = zero
-early zero (suc m) = m
-early (suc n) zero = n
-early (suc n) (suc m) = let c : ℕ = _ in let w : Eq ℕ c zero = rfl in let r : ℕ = early (idw c (suc (suc n))) m in r
-
-abbrev outer : ℕ → ℕ
-outer a = inner a a where
-  inner : ℕ → ℕ → ℕ
-  inner zero zero = zero
-  inner zero (suc m) = m
-  inner (suc n) zero = n
-  inner (suc n) (suc m) = let c : ℕ = _ in let r : ℕ = inner (idw c (suc (suc n))) m in let w : Eq ℕ c zero = rfl in r
-
--- 2 2, then 3 1, then 4 0, which is 3
-abbrev lateIs : Eq ℕ (late (suc (suc zero)) (suc (suc zero))) (suc (suc (suc zero)))
-lateIs = rfl
-
-abbrev earlyIs : Eq ℕ (early (suc (suc zero)) (suc (suc zero))) (suc (suc (suc zero)))
-earlyIs = rfl
-
-abbrev outerIs : Eq ℕ (outer (suc (suc zero))) (suc (suc (suc zero)))
-outerIs = rfl

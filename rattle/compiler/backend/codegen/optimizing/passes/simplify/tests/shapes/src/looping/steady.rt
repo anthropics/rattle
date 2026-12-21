@@ -29,33 +29,3 @@ fn sums_row(f: &mut Func, moves: bool) {
     jump(f, entry, round);
     build::start(f, round);
     bin(
-        f,
-        BinOp::Mul,
-        index,
-        reg(if moves { left } else { ROW }),
-        imm(24),
-    );
-    let addr = Addr {
-        base: Base::Reg { reg: PLACE },
-        index: Index::Scaled {
-            reg: index,
-            scale: Scale::X1,
-        },
-        disp: 0,
-    };
-    load(f, Width::W64, word, addr);
-    bin(f, BinOp::Mul, sum, reg(sum), reg(sum));
-    bin(f, BinOp::Xor, sum, reg(sum), reg(word));
-    bin(f, BinOp::Sub, left, reg(left), imm(1));
-    branch(f, round, words(Cond::Ne, left, imm(0)), round, after);
-    build::start(f, after);
-    give(f, after, reg(sum));
-}
-
-pub fn cases(r: &mut Run) {
-    let (mut g, mut d, mut l) = (zeroed::<Graph>(), zeroed::<Dom>(), zeroed::<Loops>());
-    sums_row(&mut r.f, false);
-    assert!(loop_loads(r.simplified(true), &mut g, &mut d, &mut l, 0) == 0);
-    sums_row(&mut r.f, true);
-    assert!(loop_loads(r.simplified(true), &mut g, &mut d, &mut l, 0) > 0);
-}

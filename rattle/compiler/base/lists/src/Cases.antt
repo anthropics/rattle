@@ -34,38 +34,3 @@ same_or_not _ _ = omega
 pub below_or_beyond : (a b : ℕ) → (a < b) ⊎ (b ≤ a)
 below_or_beyond _ _ = omega
 
-pub both_true : (a b : Bool) → (a && b) ≡ true → (a ≡ true) × (b ≡ true)
-both_true true _ p = (refl, p)
-both_true false _ never = absurd (true≢false (sym never))
-
-pub either_true : (a b : Bool) → (a || b) ≡ true → (a ≡ true) ⊎ (b ≡ true)
-either_true true _ _ = inl refl
-either_true false _ p = inr p
-
-pub unless_true : (test : Bool) → ¬ (test ≡ true) → test ≡ false
-unless_true true never = absurd (never refl)
-unless_true false _ = refl
-
-mod _ {A : Type 0} where
-  pub same_some : {a b : A} → some a ≡ some b → a ≡ b
-  same_some p = cc only p
-
-  pub same_found : {it : Option A} {a b : A} → it ≡ some a → it ≡ some b → a ≡ b
-  same_found p q = same_some (sym p ∙ q)
-
-  pub not_none : {a : A} → ¬ (none ≡ some a)
-  not_none p = absurd (cc only p)
-
-  pub none_or_some : (it : Option A) → (it ≡ none) ⊎ ((a : A) × (it ≡ some a))
-  none_or_some none = inl refl
-  none_or_some (some a) = inr (a, refl)
-
-  pub is_there : (it : Option A) → is_some it ≡ true → (a : A) × (it ≡ some a)
-  is_there (some a) _ = (a, refl)
-  is_there none never = absurd (true≢false (sym never))
-
-  pub guarded : (test : Bool) (it : Option A) (a : A)
-      → cond test it none ≡ some a
-      → (test ≡ true) × (it ≡ some a)
-  guarded true _ _ found = (refl, found)
-  guarded false _ _ never = absurd (not_none never)

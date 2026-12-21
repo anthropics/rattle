@@ -5,10 +5,3 @@
 
 mod recursion;
 
-use recursion::descend;
-use std::thread;
-
-fn main() -> u8 {
-    let (first, second) = thread::join(|| descend(600_000), || descend(600_000));
-    first + second
-}

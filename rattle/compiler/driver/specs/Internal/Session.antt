@@ -12,17 +12,3 @@ from Rattle.parallel.types use shards-Shards as Shards
 from Rattle.std.specs.Collections.Hashed use Map
 from Rattle.std_lemmas.specs.Maps use values
 from Rattle.std_lemmas.specs.Owners use arc_value
-from RattleLemmas.Quantifiers use All
-from std.List use List
-from std.Option use some as Some
-from std.Path use ◌≡◌
-
-abbrev pub HasBatches : Table Key Value → List Batch → Type 0
-HasBatches inputs = All λ (batch : Batch). HasBatch inputs (batch).id
-
-pub record HasInputs (inputs : Table Key Value) (batches : Batches) (batch_of : Shards (Map ℕ ℕ))
-    : Type 0 where
-  pub shared : AreInputs inputs IsShared
-  pub files : All (λ file. HasBatches inputs file.batches) (values batches.files)
-  pub built_ins : (id : ℕ) → batches.built_ins ≡ Some id → HasBatch inputs id
-  pub owners : AreInputs inputs (IsOwner batch_of)

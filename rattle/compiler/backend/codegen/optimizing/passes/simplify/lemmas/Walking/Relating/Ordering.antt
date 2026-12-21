@@ -18,23 +18,3 @@ from std.Path use ◌∙◌
 pub more_calls : (at calls more : ℕ) (step : Step Order Waiting Bool)
     → calls ≤ more
     → Descends order_levels at calls step
-    → Descends order_levels at more step
-more_calls at calls more (Step.Done _) le h = tt
-more_calls at calls more (Step.Tail _) le h = h
-more_calls at calls more (Step.Call _ _) le h = (h.0, h.1, omega h.2)
-
-pub resumed : (waiting : Waiting) (q : Question) (holds : Bool)
-    → CanResume (lifted ordering) waiting q holds
-    → Wants q waiting.order waiting.wanted
-      × (Passes holds → Follows q waiting.order waiting.wanted waiting.on)
-resumed waiting q holds how =
-    let (same, task, wants, follows) = how.awaits.lower in
-    let (kept, ordered) = rw same at how.returned.lower in
-    rw (kept, task) (wants, λ t. follows (ordered t))
-
-pub goes_on : (waiting : Waiting) (q : Question) (holds : Bool) (step : Step Order Waiting Bool)
-    → Goes ordering q waiting.order q step
-    → GoesOn (lifted ordering) waiting q holds q step
-goes_on waiting q holds step goes how =
-    let kept = how.returned.lower.0 ∙ how.awaits.lower.0 in
-    rw (← kept, ← how.awaits.lower.1) (goes_lifted ordering q waiting.order q step goes)

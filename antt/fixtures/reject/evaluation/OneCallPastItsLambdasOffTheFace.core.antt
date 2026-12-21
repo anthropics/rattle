@@ -7,12 +7,3 @@ data T : Type 0 where
   a : T
   b : T
 
-then : Path T a b → 𝕀 → T → T
-then = λ q (r : 𝕀). let c : T → T = λ u. q @ r in c
-
-thm : (p : Path T a b) (i : 𝕀) (x : T) (Q : T → Type 0) → Q a → T
-thm = λ p (i : 𝕀) x Q q.
-  let f : Path T a b → 𝕀 → T → T = then in
-  let on : [i = 0] → Q (f p i x) = λ [i = 0]. q in
-  let off : Q (f p i x) = q in
-  a

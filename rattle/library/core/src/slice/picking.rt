@@ -26,30 +26,3 @@ impl<'a, T> RefSlice<'a, T> {
 }
 
 impl<'a, T> MutSlice<'a, T> {
-    #[inline]
-    pub const unsafe fn split_at_mut_unchecked(self, middle: usize) -> (&'a mut [T], &'a mut [T])
-        requires { middle ≤ length self.old }
-        ensures front { result.0.old ≡ take middle self.old }
-        ensures rest { result.1.old ≡ drop middle self.old }
-        ensures writes_back { self.new ≡ result.0.new ++ result.1.new }
-    {
-        self.split_at_mut(middle)
-    }
-
-    #[inline]
-    pub unsafe fn get_unchecked_mut<I: SliceIndex<Self>>(self, index: I) -> I::Output
-        requires { I-SliceIndex.fits index self }
-        ensures { I-SliceIndex.picks index self result }
-    {
-        pick(index, self)
-    }
-}
-
-/// A direct call would reborrow a `&mut [T]`, which is then another slice to the contract.
-#[inline]
-fn pick<I: SliceIndex<S>, S>(index: I, slice: S) -> I::Output
-    requires { I-SliceIndex.fits index slice }
-    ensures { I-SliceIndex.picks index slice result }
-{
-    index.index(slice)
-}

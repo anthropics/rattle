@@ -11,16 +11,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc  : ℕ → ℕ
 
-data W : Type 0 where
-  leaf : W
-  node : (ℕ → W) → W
-  p    : (f : ℕ → W) (i : 𝕀) → W [ i = 0 ↦ node f | i = 1 ↦ node (λ n. f (suc n)) ]
-  grid : (ℕ → ℕ → W) → W
-  q    : (h : ℕ → ℕ → W) (i : 𝕀) → W [ i = 0 ↦ grid (λ m. λ n. h n m) | i = 1 ↦ grid (λ m n. h m n) ]
-
-data T : ℕ → Type 0 where
-  tnode : ((n : ℕ) → T n) → T zero
-  tedge : (g : (n : ℕ) → T n) (i : 𝕀) → T zero [ i = 0 ↦ tnode g | i = 1 ↦ tnode (λ n. g n) ]
-
-abbrev twisted : (f : ℕ → W) → W
-twisted f = p f 1

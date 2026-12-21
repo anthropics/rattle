@@ -31,35 +31,3 @@ impl Display for Greeting {
 
 fn greet(out: &mut dyn Write) -> fmt::Result {
     write!(out, "{:>6}{:?}", Word("hello"), 1)
-}
-
-struct Lines<'a> {
-    out: &'a mut dyn Write,
-    count: usize,
-}
-
-impl<'a> Lines<'a> {
-    fn new(out: &'a mut dyn Write) -> Self {
-        Lines { out, count: 0 }
-    }
-
-    fn add(&mut self, line: &dyn Display) -> fmt::Result {
-        self.count += 1;
-        writeln!(self.out, "{}: {line}", self.count)
-    }
-}
-
-fn main() {
-    let mut text = String::from("[");
-    greet(&mut text).unwrap();
-    greet(&mut Loud(&mut text)).unwrap();
-    write!(text, "{Greeting}]").unwrap();
-    println!("{text} {Greeting} {:#?}", Some(format_args!("{Greeting}\n{Greeting}")));
-
-    let mut listed = String::new();
-    let mut loud = Loud(&mut listed);
-    let mut lines = Lines::new(&mut loud);
-    lines.add(&Greeting).unwrap();
-    lines.add(&7).unwrap();
-    print!("{listed}");
-}

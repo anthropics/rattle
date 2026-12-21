@@ -33,37 +33,3 @@ impl<'a> Builder<'a> {
 
     fn note_const_range(
         &mut self,
-        entry: Entry<'a>,
-        name: &str,
-        index: u32,
-    ) -> Result<(), Unsupported> {
-        let parameter = Instance::parameter(index, &[]);
-        let (x, limit) = (
-            self.exprs,
-            self.function.generics().const_limit(index as usize),
-        );
-        if self
-            .position_of_need(&Need::Fits(parameter.clone(), limit))
-            .is_none()
-        {
-            return Ok(());
-        }
-
-        let value = Typed::fixed(self.constant(&parameter));
-        let (claim, proof) = match limit {
-            Some(limit) => {
-                let sides = [value, Typed::fixed(self.as_power(limit))];
-                (
-                    Typed::apply(x, x.library("NaturalLess"), &sides),
-                    self.is_below(&parameter, limit),
-                )
-            }
-            None => (
-                self.in_range(Scalar::Int(IntTy::Usize), value),
-                self.is_usize(&parameter)?,
-            ),
-        };
-        self.add_fact(entry, &format!("generics-{name}"), claim, proof);
-        Ok(())
-    }
-}

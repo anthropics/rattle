@@ -20,24 +20,3 @@ abbrev F : ℕ → Type 0
 F zero = ℕ → ℕ
 F (suc n) = ℕ
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev len : (n : ℕ) → F n → ℕ
-len zero g = g zero
-len (suc n) y = dbl y
-
-data Bx (n : ℕ) : Type 0 where
-  bx : (x : F n) → Vec ℕ (len n x) → Bx n
-
-data P : Type 0 where
-  mk : (n : ℕ) → Bx n → P
-
-abbrev idf : ℕ → ℕ
-idf k = k
-
-abbrev f : (p : P) → ℕ → ℕ
-f (mk zero z) k = zero
-f (mk (suc a) (bx x v)) zero = x
-f (mk (suc a) (bx x v)) (suc k) = f (mk zero (bx idf nil)) k

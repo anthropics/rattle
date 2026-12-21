@@ -8,12 +8,3 @@ struct Token<T>(*mut T);
 impl<T> Copy for Token<fn(T)> {}
 
 impl<T> Clone for Token<fn(T)> {
-    fn clone(&self) -> Self {
-        loop {}
-    }
-}
-
-#[derive(Clone, Copy)]
-struct Wrapper(Token<fn(&u8)>);
-
-fn lose(token: Token<fn(&u8)>) {}

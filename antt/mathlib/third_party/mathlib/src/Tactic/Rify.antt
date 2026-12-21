@@ -10,14 +10,3 @@ from mathlib.Base.Real.Cut use Real-coded
 from mathlib.Basic.Real.Basic use
     Real-field, Real-has_le, Real-has_lt, Real-has_rat_cast, Real-is_strict_ordered_ring,
     Real-linear_order, ℝ
-from mathlib.Batteries.Classes.RatCast use ℚ↑
-use mathlib.Data.Rat.Cast.Order.Rat
-from mathlib.Prelude.Base use ℚ_coded, ◌<◌, ◌↔◌, ◌≤◌
-use std.Logic.Iff
-
-pub mod Rify where
-  pub rat_cast-le : (a b : ℚ) → a ≤ b ↔ ℚ↑ {R = ℝ} a ≤ ℚ↑ b
-  rat_cast-le a b = simp Rat.cast-le Iff.rfl
-
-  pub rat_cast-lt : (a b : ℚ) → a < b ↔ ℚ↑ {R = ℝ} a < ℚ↑ b
-  rat_cast-lt a b = simp Rat.cast-lt Iff.rfl

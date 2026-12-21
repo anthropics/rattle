@@ -17,21 +17,3 @@ closures-kept-kept_captures-loop-variant-preserved known =
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
     loops.counted_step variant-loop variant-steps grind_qf
-
-pub closures-kept-with_kept-loop-capture-preserved :
-    goal.closures-kept-with_kept-loop-capture-preserved-goal
-closures-kept-with_kept-loop-capture-preserved known =
-    let capture-loop = known.loop-capture.invariant in
-    let capture-steps : known.loop-capture.capture-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step capture-loop capture-steps grind_qf
-
-pub closures-kept-with_kept-loop-capture-2-preserved :
-    goal.closures-kept-with_kept-loop-capture-2-preserved-goal
-closures-kept-with_kept-loop-capture-2-preserved known =
-    let capture-2-loop = known.loop-capture-2.invariant in
-    let capture-2-steps : known.loop-capture-2.capture-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next.is at known.next-2.ensures.value.lower in
-    loops.counted_step capture-2-loop capture-2-steps grind_qf

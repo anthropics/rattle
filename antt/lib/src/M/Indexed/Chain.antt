@@ -31,35 +31,3 @@ hold_at i t zero = tt
 hold_at i t (suc n) = (t.0, λ p. (t.1 p).0 n)
 
 abbrev pub hold_coh : (i : I) (t : F M i) (n : ℕ) → cut n i (hold_at i t (suc n)) ≡ hold_at i t n
-hold_coh i t zero = refl
-hold_coh i t (suc n) = λ j. (t.0, λ p. (t.1 p).1 n j)
-
-abbrev pub hold : (i : I) → F M i → M i
-hold i t = (hold_at i t, hold_coh i t)
-
-mod _ {κ} {C : I → Type κ} (c : (i : I) → C i → F C i) where
-  abbrev pub co_at : (n : ℕ) (i : I) → C i → Ch n i
-  co_at zero i x = tt
-  co_at (suc n) i x = ((c i x).0, λ p. co_at n (next i (c i x).0 p) ((c i x).1 p))
-
-  abbrev pub co_coh : (n : ℕ) (i : I) (x : C i) → cut n i (co_at (suc n) i x) ≡ co_at n i x
-  co_coh zero i x = refl
-  co_coh (suc n) i x = λ j. ((c i x).0, λ p. co_coh n (next i (c i x).0 p) ((c i x).1 p) j)
-
-  abbrev pub corec : (i : I) → C i → M i
-  corec i x = (λ n. co_at n i x, λ n. co_coh n i x)
-
-  abbrev cu_at : (i : I) (x : C i) (n : ℕ) → co_at n i x ≡ hold_at i (fmap corec i (c i x)) n
-  cu_at i x zero = refl
-  cu_at i x (suc n) = refl
-
-  cu_coh : (i : I) (x : C i) (n : ℕ)
-      → PathP
-          (λ j. cut n i (cu_at i x (suc n) j) ≡ cu_at i x n j)
-          (co_coh n i x)
-          (hold_coh i (fmap corec i (c i x)) n)
-  cu_coh i x zero = λ j. refl
-  cu_coh i x (suc n) = λ j. co_coh (suc n) i x
-
-  pub corec-hold : (i : I) (x : C i) → corec i x ≡ hold i (fmap corec i (c i x))
-  corec-hold i x = λ j. (λ n. cu_at i x n j, λ n. cu_coh i x n j)

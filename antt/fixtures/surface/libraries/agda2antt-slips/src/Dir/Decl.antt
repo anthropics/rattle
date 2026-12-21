@@ -11,16 +11,3 @@ use agda2antt-slips.Dir.Inner as Dir⋅Inner
 -- @generated Dir
 pub record Dir : Type 0 where
   pub size : ℕ
-
--- @generated pick
-abbrev pub pick : (x : Dir) → ℕ
-pick d = (d).size
-
--- @generated twice
-abbrev pub twice : ℕ
-twice = Dir⋅Inner.pick (suc (suc zero))
-
--- @generated twice-is
-abbrev pub twice-is : Base⋅.◌≡◌ {A = ℕ} twice (suc (suc zero))
-twice-is = refl
-

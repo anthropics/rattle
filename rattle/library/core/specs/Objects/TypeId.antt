@@ -10,14 +10,3 @@ from std.Bool use Bool
 
 -- An id is its witness.
 abbrev pub Id : Type 0
-Id = Concrete
-
-abbrev pub id_in : Model → Id
-id_in = concrete_in
-
-abbrev pub is_same : Id → Id → Bool
-is_same = same_type
-
-abbrev pub type_of : Id → Concrete
-type_of (witness_of _ (next_arg c _)) = c
-type_of other = other

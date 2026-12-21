@@ -12,16 +12,3 @@ fn main() {
             let (mut back, mut back_exact) = (items.rchunks(3), items.rchunks_exact(3));
             print!("{:?} {:?} ", windows.nth(index), windows.next());
             print!("{:?} {:?} ", chunks.nth(index), chunks.next());
-            print!("{:?} {:?} ", exact.nth(index), exact.next());
-            print!("{:?} {:?} ", back.nth(index), back.next());
-            print!("{:?} {:?} ", back_exact.nth(index), back_exact.next());
-            print!("{} {} {} {} ", windows.len(), chunks.len(), exact.len(), back.len());
-            println!("{:?} {:?}", exact.remainder(), back_exact.remainder());
-        }
-        print!("{} {:?} ", items.windows(3).count(), items.windows(3).last());
-        print!("{} {:?} ", items.chunks(3).count(), items.chunks(3).last());
-        print!("{} {:?} ", items.chunks_exact(3).count(), items.chunks_exact(3).last());
-        print!("{} {:?} ", items.rchunks(3).count(), items.rchunks(3).last());
-        println!("{} {:?}", items.rchunks_exact(3).count(), items.rchunks_exact(3).last());
-    }
-}

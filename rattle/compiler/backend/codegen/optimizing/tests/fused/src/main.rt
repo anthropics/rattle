@@ -33,38 +33,3 @@ fn show(name: &str, format: Format, count: u32) {
 
 fn mul_add(lane: Ty, count: u32) -> PackedFunction {
     let fused = Rvalue::MulAdd(Mode::AnyNan, lane, Copy(0), Copy(1), Copy(2));
-    let mut body = BodyBuf::new();
-    body.push(&Statement::Vector(3, VectorOp::EachLane(fused)));
-    body.push(&Statement::Return(Copy(3)));
-    let mut terms = TermBuf::new();
-    terms.push(&Term::FixedSimd(lane, count));
-
-    PackedFunction::new(&Function {
-        generics: Generics {
-            parameter_count: 0,
-            terms: terms.as_list(),
-        },
-        parameters: List::new(&[VECTOR, VECTOR, VECTOR]),
-        result: VECTOR,
-        variables: List::new(&[VECTOR]),
-        entry: Entry::Start,
-        body: body.as_body(),
-    })
-}
-
-/// The width of each `vfmadd231ps` and `vfmadd231pd` in the code.
-fn widths(function: &Function<'_>) -> Option<Vec<u32>> {
-    let items = ItemMap::new(CompilationConfig::default());
-    let layouts = Layouts::new(&function.generics, &mut &items).ok()?;
-    let (id, signatures) = (ItemId::root("tested"), Signatures::new());
-    let mut worker = Worker::fresh()?;
-    let compiled = worker.compile(id, function, &layouts, &signatures).ok()?;
-
-    let mut found = Vec::new();
-    for start in compiled.code.bytes().windows(4) {
-        if start[0] == 0xC4 && start[1] % 32 == 2 && start[3] == 0xB8 {
-            found.push(if start[2] & 4 == 0 { 128 } else { 256 });
-        }
-    }
-    Some(found)
-}

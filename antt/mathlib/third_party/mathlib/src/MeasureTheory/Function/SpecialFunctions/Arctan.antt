@@ -19,23 +19,3 @@ pub mod Measurable where
 
 pub mod Real where
   pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan.Real use arctan
-
-  pub mod Continuous where
-    pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan.Real.Continuous use arctan
-
-mod Root where
-  pub mod Continuous where
-    pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Continuous use measurable
-
-pub mod Real where
-  pub Measurable-arctan : Measurable arctan
-  Measurable-arctan = Root.Continuous.measurable Real.Continuous.arctan
-
-pub mod Measurable where
-  pub arctan {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {f : α → ℝ} (hf : Measurable f)
-      → Measurable λ (x : α). Real.arctan (f x)
-  arctan hf = comp Real.Measurable-arctan hf
-
--- ── rulesets
-pub ruleset fun_prop = (Measurable.arctan)

@@ -8,13 +8,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-data Vv (n : ℕ) : Type 0 where
-  mk : Vv n
-
-abbrev c0 : ℕ → ℕ
-c0 n = zero
-
-abbrev f : ℕ → ℕ → ℕ
-f zero y = y
-f (suc m) y = let w : Vv zero → ℕ = λ (r : Vv (c0 (f (suc (suc m)) y))). y in w mk

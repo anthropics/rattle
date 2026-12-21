@@ -13,17 +13,3 @@ from cubical.Cubical.Foundations.Equiv use equiv_ctr
 abbrev pub ctr_p {ℓ ℓ₁ ℓ₂} :
     (A : Type ℓ)
     → {A' : Type ℓ₁} → {B : A' → Type ℓ₂} → (e : ◌≃◌ {ℓ, ℓ₁} A A') → (x : (x : A') × B x)
-    → PB {ℓ, ℓ₁, ℓ₂} A {A' = A'} {B = B} e x
-        (equiv_fun {ℓ, ℓ₁} {A = A} {B = A'} e (equiv_ctr {ℓ, ℓ₁} A {B = A'} e x.0).0)
-        {y = x.0}
-        (snd {ℓ, ℓ₁, ℓ₂} A {A' = A'} {B = B} e x)
-        (ctr_b {ℓ, ℓ₁, ℓ₂} A {A' = A'} {B = B} e x)
-        x.1
-ctr_p A {A' = A'} {B = B} e x = λ a.
-    com 1 0 (i. B (rev_f {A = A'} (λ k. (equiv_ctr {ℓ, ℓ₁} A {B = A'} e x.0).1 k) i a))
-      (ctr_b {ℓ, ℓ₁, ℓ₂} A {A' = A'} {B = B} e x)
-      [
-        | a = 0 ↦ _. ctr_b {ℓ, ℓ₁, ℓ₂} A {A' = A'} {B = B} e x
-        | a = 1 ↦ i.
-            coe 0 i (j. B (rev {A = A'} (λ k. (equiv_ctr {ℓ, ℓ₁} A {B = A'} e x.0).1 k) j)) x.1
-      ]

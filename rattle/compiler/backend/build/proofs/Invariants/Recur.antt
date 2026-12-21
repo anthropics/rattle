@@ -9,13 +9,3 @@ from Rattle.recurred.specs.Recurred use IsPassedOver
 from RattleMirOptimizer.Operands use EachBy
 from std.Path use ◌≡◌
 
-abbrev pub recur-crates : goal.recur-crates-given {0}
-recur-crates = record {
-  loop-it = λ now.
-      Yielded now.it-iterator-initial now.it-iterator λ done. EachBy IsPassedOver done now.all;
-}
-
-abbrev pub recur-copies : goal.recur-copies-given {0}
-recur-copies = record {
-  loop-it = λ now. Yielded now.it-iterator-initial now.it-iterator λ done. now.all ≡ done;
-}

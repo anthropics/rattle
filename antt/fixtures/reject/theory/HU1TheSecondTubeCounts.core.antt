@@ -9,13 +9,3 @@
 
 F {α} : (i j : 𝕀) (φ : 𝔽) (b : (z : 𝕀) → [z = i ∨ φ] → Type α) → Type α
 F = λ (i j : 𝕀) (φ : 𝔽) b. hcom i j (Type α) [φ ↦ z. b z *] (b i *)
-
-claim {α} : (i j r r' k : 𝕀) (φ : 𝔽) (b : (z : 𝕀) → [z = i ∨ φ] → Type α) (t0 t1 : 𝕀 → F {α} i j φ b)
-  (t1' : (y : 𝕀) → Sub (F {α} i j φ b) [y = r ↦ t1 r])
-  (c : Sub (F {α} i j φ b) [k = 0 ∨ k = 1 ↦ [k = 0 ↦ t0 r | k = 1 ↦ t1 r]])
-  (P : F {α} i j φ b → Type 0)
-  → P (hcom r r' (F {α} i j φ b) [k = 0 ↦ y. t0 y | k = 1 ↦ y. t1 y]
-        (out_s c))
-  → P (hcom r r' (F {α} i j φ b) [k = 0 ↦ y. t0 y | k = 1 ↦ y. out_s (t1' y)]
-        (out_s c))
-claim = λ (i j r r' k : 𝕀) (φ : 𝔽) b t0 t1 t1' c P p. p

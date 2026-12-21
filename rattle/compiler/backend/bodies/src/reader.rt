@@ -24,29 +24,3 @@ pub fn as_reader(function: &Function<'_>) -> Option<Reader>
 {
     let mut body = function.body.clone();
     let Statement::ReadConstant(0, GenericArg::Known(witness), trait_id, index) = body.next()?
-    else {
-        return None;
-    };
-    let Statement::Return(Operand::Copy(0)) = body.next()? else {
-        return None;
-    };
-    let Entry::Start = &function.entry else {
-        return None;
-    };
-    if !body.is_empty() || function.parameters.len() != 0 {
-        return None;
-    }
-
-    let mut variables = function.variables.clone();
-    let ty = variables.next()?;
-    let Ty::RawPointer = variables.next()? else {
-        return None;
-    };
-    Some(Reader {
-        ty,
-        result: function.result,
-        witness,
-        trait_id,
-        index,
-    })
-}

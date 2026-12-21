@@ -6,11 +6,3 @@
 -- before the tree goes on, from its own text and the function's type (matches §9.7).
 data Bool : Type 0 where
   true false : Bool
-
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-
-abbrev E : S¹ → Type 0
-E base = _
-E (loop i) = Bool

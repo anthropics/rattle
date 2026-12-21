@@ -32,37 +32,3 @@ mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
       → star (∏∈ s f) ≡ ∏∈ s λ x. star (f x)
   star-prod s f =
       sym (star_mul_aut_apply _)
-      ∙ map-prod star_mul_aut f s
-      ∙ ap (∏∈ s) (fun_ext λ x. star_mul_aut_apply (f x))
-
-  pub star-sum {κ} :
-      ⦃mR : AddCommMonoid R⦄ ⦃mR' : StarAddMonoid R⦄ {α : Type κ} ⦃cα : Coded α⦄ (s : Finset α)
-      (f : α → R)
-      → star (∑∈ s f) ≡ ∑∈ s λ x. star (f x)
-  star-sum s f =
-      sym (star_add_equiv_apply _)
-      ∙ map-sum star_add_equiv f s
-      ∙ ap (∑∈ s) (fun_ext λ x. star_add_equiv_apply (f x))
-
-pub mod IsSelfAdjoint where
-  pub sum {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃mR : AddCommMonoid R⦄
-      ⦃mR' : StarAddMonoid R⦄ (s : Finset ι) {x : ι → R} (h : (i : ι) → i ∈ s → IsSelfAdjoint (x i))
-      → IsSelfAdjoint (∑∈ s x)
-  unfolding IsSelfAdjointᵖ
-  sum s {x} h = in_eq (star-sum s x ∙ Finset.sum_congr refl λ i hi. out_eq (h i hi))
-
-mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {M : Type μ} ⦃cM : Coded M⦄
-    ⦃zeroM : Zero M⦄ where
-  pub star-finsupp_sum : ⦃mR : AddCommMonoid R⦄ ⦃mR' : StarAddMonoid R⦄ (s : ι →₀ M) (f : ι → M → R)
-      → star (Finsupp.sum s f) ≡ Finsupp.sum s λ i m. star f i m
-  unfolding Finsupp.sum
-  star-finsupp_sum s f = star-sum _ _
-
-  pub star-finsupp_prod : ⦃mR : CommMonoid R⦄ ⦃smR : StarMul R⦄ (s : ι →₀ M) (f : ι → M → R)
-      → star (Finsupp.prod s f) ≡ Finsupp.prod s λ i m. star f i m
-  unfolding Finsupp.prod
-  star-finsupp_prod s f = star-prod _ _
-
--- ── rulesets
-pub ruleset simps = (star-prod, star-finsupp_prod, star-sum, star-finsupp_sum)

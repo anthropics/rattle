@@ -25,30 +25,3 @@ abbrev mutual
   table_marks (table_constant _) = [ 0 ]
   table_marks (function_constant _ terms) = cond (eqb (length terms) 0) [] [ 0 ]
   table_marks (aggregate_constant _ _ fields) = marks_in fields
-  table_marks (repeat_constant _ _ element) = table_marks element
-  table_marks _ = []
-
-  pub marks_in : Constants → List ℕ
-  marks_in no_constants = []
-  marks_in (next_constant first rest) = table_marks first ++ marks_in rest
-
-abbrev pub holds_table : Constant → Bool
-holds_table it = not (eqb (length (table_marks it)) 0)
-
--- These are the statics that have the holes.
-pub record AreHolders (holes : List Hole) (ids : List ℕ) : Type 0 where
-  pub has_each : (hole : Hole) → IsIn hole holes → IsIn hole.id ids
-  pub has_only : (id : ℕ) → IsIn id ids → (hole : Hole) × IsIn hole holes × (hole.id ≡ id)
-
-pub record HasAdded (id : ℕ) (old new : List ℕ) : Type 0 where
-  pub either : ((new ≡ old) × IsIn id old) ⊎ (new ≡ old ++ [ id ])
-
--- The start code runs the holders' recipes, and perhaps the copies' before them.
-pub record StartsHolders (copies holders ids : List ℕ) : Type 0 where
-  pub order : (ids ≡ holders) ⊎ (ids ≡ copies ++ holders)
-
-pub record FillsObjects (copies holders : List ℕ) (objects : List Object) (ids : List ℕ)
-    (holes : List Hole) : Type 0 where
-  pub has_holes : holes ≡ holes_of (definitions_of objects)
-  pub are_holders : AreHolders holes holders
-  pub starts : StartsHolders copies holders ids

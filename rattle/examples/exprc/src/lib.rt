@@ -17,21 +17,3 @@ mod link;
 use evaluate::evaluate;
 use expr::Expr;
 use link::link;
-
-ghost { from Rattle.exprc.specs.Process use Prints };
-ghost { use Rattle.exprc.specs.Twins as twin };
-
-/// What a compiled program should print.
-pub fn interpret(expr: &Expr) -> String
-    ensures { result ≡ twin.interpret expr.now }
-{
-    let mut text = expr.eval().cast_signed().to_string();
-    text.push('\n');
-    text
-}
-
-pub fn compile(expr: Expr) -> Vec<u8>
-    ensures { Prints result (twin.interpret expr) }
-{
-    link(&evaluate(expr))
-}

@@ -21,26 +21,3 @@ fn writes_a_short_borrow<'a>(value: &'a dyn Any, byte: &'a u8) {
 
 fn names_a_short_borrow<'a>(_byte: &'a u8) -> TypeId {
     TypeId::of::<Option<&'a u8>>()
-}
-
-fn borrows_twice(value: &mut dyn Any) {
-    let first = value.downcast_mut::<u8>().unwrap();
-    let second = value.downcast_mut::<u8>().unwrap();
-    *first = *second;
-}
-
-trait Part {}
-
-trait Holds<'a> {}
-
-fn names_a_dyn_that_borrows<'a>(_part: &(dyn Part + 'a)) -> TypeId {
-    TypeId::of::<Box<dyn Part + 'a>>()
-}
-
-fn names_a_short_argument<'a>(_byte: &'a u8) -> TypeId {
-    TypeId::of::<Box<dyn Holds<'a> + 'static>>()
-}
-
-fn names_a_short_item<'a>(_byte: &'a u8) -> TypeId {
-    TypeId::of::<Box<dyn Iterator<Item = &'a u8> + 'static>>()
-}

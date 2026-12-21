@@ -20,24 +20,3 @@ mod Root where
 
 pub mod Associated where
   mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃dnM : HasDistribNeg M⦄ where
-    pub neg_left : {a b : M} (h : a ~ᵤ b) → - a ~ᵤ b
-    unfolding Associatedᵖ
-    neg_left h = obtain (out_ex h) λ u' hu. in_ex (- u') (
-        in_eq (
-          rw (Units.val-neg u', neg-mul, mul-neg, mathlib.Algebra.Group.DivInvMonoid.neg-neg)
-            (out_eq hu)))
-
-    pub neg_right : {a b : M} (h : a ~ᵤ b) → a ~ᵤ - b
-    neg_right h = search (neg_left, symm)
-
-    pub neg-neg : {a b : M} (h : a ~ᵤ b) → - a ~ᵤ - b
-    neg-neg h = search (neg_right, neg_left)
-
-    pub neg_left_iff : {a b : M} → - a ~ᵤ b ↔ a ~ᵤ b
-    neg_left_iff = grind (neg_left, Root.neg-neg)
-
-    pub neg_right_iff : {a b : M} → a ~ᵤ - b ↔ a ~ᵤ b
-    neg_right_iff = grind (neg_right, Root.neg-neg)
-
--- ── rulesets
-pub ruleset simps = (Associated.neg_right_iff, Associated.neg_left_iff)

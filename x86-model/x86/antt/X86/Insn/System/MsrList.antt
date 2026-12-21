@@ -31,36 +31,3 @@ Transfer = (i : Nat) → Sem ((index : Bits 32) → Sem Unit)
 
 unfoldable pub save : (read : Bits 32 → Sem (Bits 64)) → Transfer
 save read = λ i. do
-  maybe (void (entry rdi AccessKind.write i))
-  pure λ index. do v ← read index; store (← entry rdi AccessKind.write i) v
-
-unfoldable pub restore : (write : Bits 32 → Bits 64 → Sem Unit) → Transfer
-restore write = λ i. do v ← load 64 (← entry rdi AccessKind.read i); pure λ index. write index v
-
-unfoldable pub named : (index : Bits 64) → Sem (Bits 32)
-named index = do gpIf (index &&& high32 != 0 # 64); pure (Bits.zext 32 index)
-
-unfoldable pub prepare : (t : Transfer) (i : Nat) → Sem (Sem Unit)
-prepare t i = do
-  index ← load 64 (← entry rsi AccessKind.read i)
-  maybe (void (named index))
-  finish ← t i
-  pure do finish (← named index); setGpr rcx (Bits.setBit (← gpr rcx) i false); commitProgress
-
--- The tables may be read ahead of the registers.
-unfoldable pub runAhead : (t : Transfer) (ready : List (Sem Unit)) → List Nat → Sem Unit
-runAhead t ready [] = Sem.forM id ready
-runAhead t ready (i ∷ rest) = do
-  waiting ← anyUpTo (List.length ready)
-  Sem.forM id (List.take (List.length ready - waiting) ready)
-  next ← prepare t i
-  runAhead t (List.drop (List.length ready - waiting) ready ++ [ next ]) rest
-
--- An interrupt or trap may come after any entry.
-unfoldable pub run : (t : Transfer) → Sem Unit
-run t = do
-  gpIf (Bits.slice ((← gpr rsi) ||| (← gpr rdi)) 0 3 != 0 # 3)
-  let todo = List.filter (Bits.bit (← gpr rcx)) (List.range 64)
-  left ← anyUpTo (List.length todo - 1)
-  runAhead t [] (List.take (List.length todo - left) todo)
-  when (left != 0 || (! List.isEmpty todo && (← anyBool))) do maybe setResumeFlag; restart

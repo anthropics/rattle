@@ -9,14 +9,3 @@ use X86.Proofs.Encode.GetsRow.{Gets-Row-urdmsr, Gets-Row-uwrmsr}
 use X86.Proofs.Encode.Yields.{Gets-pure as pure, Gets-skip, Gets-step as step}
 use X86.Proofs.Encode.Tactic.{done, vector}
 use X86.Decode.Map.Map7
-use X86.Encode.Encoder
-use X86.Base.Prelude.{compareNat}
-use X86.Proofs.Encode.Tactic.{◌⸬◌}
-
-pub encodes-map7Lines : Every (Covers Encoder.forms) Map7.map7Lines
-unfolding tables
-encodes-map7Lines = gets (λ _ a. Gets-skip _ (Gets-checkMsrImmW (refl, step _ Undoes-rmGpr (λ _. step _ Undoes-unsigned (λ _. pure _ (done (vector _) a refl)) refl) refl)) refl) refl
-    ⸬ gets (λ _ a. Gets-skip _ (Gets-checkMsrImmW (refl, step _ Undoes-rmGpr (λ _. step _ Undoes-unsigned (λ _. pure _ (done (vector _) a refl)) refl) refl)) refl) refl
-    ⸬ gets (λ _ a. step _ Undoes-rmGpr (λ _. Gets-Row-uwrmsr _ (λ _. done (vector _) a refl)) refl) refl
-    ⸬ gets (λ _ a. step _ Undoes-rmGpr (λ _. Gets-Row-urdmsr _ (λ _. done (vector _) a refl)) refl) refl
-    ⸬ Every-nil

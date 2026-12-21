@@ -12,16 +12,3 @@ pub record Declaration : Type 0 where
   pub symbol : Symbol
   -- A symbol holds only a hash, so this is what tells two items apart if their hashes collide.
   pub name : Text
-  -- All that another crate may have compiled in, such as a signature or a struct's fields.
-  pub interface : Bytes
-
-pub record Definition : Type 0 where
-  pub declaration : Declaration
-  pub contents : Contents
-
-pub record Object : Type 0 where
-  pub definitions : List Definition
-  pub imports : List Declaration
-
-abbrev pub symbol_of : Definition → Symbol
-symbol_of definition = definition.declaration.symbol

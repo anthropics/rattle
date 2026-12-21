@@ -20,24 +20,3 @@ fn main() -> io::Result<()> {
     let mut all = String::new();
     println!("{} {all}", reader.read_to_string(&mut all)?);
     println!("{}", (&reader).read(&mut [0; 4])?);
-
-    // This is more than a pipe holds.
-    let (reader, mut writer) = io::pipe()?;
-    let sender = thread::spawn(move || {
-        for index in 0..50000 {
-            writeln!(writer, "line {index}").unwrap();
-        }
-    });
-    let (mut count, mut last) = (0, String::new());
-    for line in BufReader::new(reader).lines() {
-        last = line?;
-        count += 1;
-    }
-    let _ = sender.join();
-    println!("{count} {last}");
-
-    let (reader, mut writer) = io::pipe()?;
-    drop(OwnedFd::from(reader));
-    println!("{:?}", writer.write(b"lost").map_err(|error| error.kind()));
-    writer.flush()
-}

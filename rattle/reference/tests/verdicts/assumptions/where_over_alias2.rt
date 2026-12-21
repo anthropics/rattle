@@ -8,12 +8,3 @@ trait A {
     type X: B<u8>;
 }
 fn g<S: B<T>, T>() -> Option<T> { None }
-fn h<T: A>()
-where
-    T::X: B<u16>,
-{
-    let x = g::<T::X, _>();
-    let _ = x.is_some();
-    let _: Option<u8> = x;
-}
-fn main() -> u8 { 0 }

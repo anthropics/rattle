@@ -6,11 +6,3 @@ GCC 15's compiler (`cc1 -O2`), the assembler and the linker each run on the mode
 
 | Program | Steps |
 |---|---|
-| `cc1` | 203 million |
-| `as` | 4 million |
-| `ld` | 24 million |
-| `rays` | 2 million |
-
-It takes about 14 minutes.
-
-Not on the model: `sha256sum`. `run.sh` starts the three tools in place of the `gcc` driver.

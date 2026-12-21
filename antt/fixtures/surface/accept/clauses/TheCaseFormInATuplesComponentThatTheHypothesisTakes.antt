@@ -10,14 +10,3 @@ data ℕ : Type 0 where
 data Eq (A : Type 0) (a : A) : A → Type 0 where
   rfl : Eq A a a
 
-infixl 20 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + m = m
-suc n + m = suc (n + m)
-
-abbrev f : ℕ × ℕ → ℕ
-f (zero , n) = n
-f (suc m , n) = elim n [ zero ↦ zero | suc (k → hk) ↦ suc (hk + f (m , suc k)) ]
-
-abbrev t : Eq ℕ (f (suc zero , suc (suc zero))) (suc (suc (suc (suc (suc zero)))))
-t = rfl

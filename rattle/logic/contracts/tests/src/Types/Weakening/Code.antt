@@ -16,20 +16,3 @@ from RattleLanguage.Syntax use
     skip, store, table_pointer, u8, unit, with_storage, ◌⨾◌
 from RattleMachineTests.Build use at, fn, generic_fn, over, ◌≔◌
 from std.List use [], ◌∷◌
-
-abbrev pub seven_code : Function
-seven_code = fn [] (int u8) [] (return (constant (int u8) 7) ⨾ skip)
-
-abbrev pub main_code : Function
-main_code =
-    generic_fn (over 0 [ impl_term drop_for_u8_id [] ]) [] (int u8)
-      [ non_null, non_null, unit, int u8 ]
-      λ x table nothing result.
-        with_storage x (int u8) (
-          store (at x (int u8)) (constant (int u8) 1)
-          ⨾ table ≔ table_pointer 0
-          ⨾ call nothing (method (from_table (copy table)) drop_trait 0 []) [ copy x ]
-          ⨾ skip)
-        ⨾ call result (function 900 []) []
-        ⨾ return (copy result)
-        ⨾ skip

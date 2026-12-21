@@ -8,12 +8,3 @@ from Rattle.resolve.crate.given {𝓁} use inferred-known-impl-FactTable-a-inser
 from Rattle.resolve.specs.Inferred use Describes
 from Rattle.resolve.specs.Rounds use IsFor
 from RattleLemmas.Quantifiers use All
-
-abbrev pub inferred-known-impl-FactTable-a-insert_all :
-    inferred-known-impl-FactTable-a-insert_all-given {0}
-inferred-known-impl-FactTable-a-insert_all = record {
-  loop-facts = λ now.
-      let first = now.args.self.old in
-      IsFor first.items.now first.total now.self.old
-      × All (Describes first.items.now first.total) now.facts-iterator;
-}

@@ -15,19 +15,3 @@ from std.Logic use inl, inr
 pub data ThreadStep (program : Program) : Thread → Thread → Type 0 where
   chooses :
       (arity : Arity) (next : Choice arity → Computation) (callers : List Caller)
-      (choice : Choice arity)
-      → ThreadStep program
-          (at_node (choose arity next) callers)
-          (at_node (root (next choice)) callers)
-  reserves : (room : Room) (next : Unit {0} → Computation) (callers : List Caller)
-      → ThreadStep program
-          (at_node (op (inl (reserve room)) next) callers)
-          (at_node (root (next tt)) callers)
-  calls : (invocation : Invocation) (next : Caller) (callers : List Caller)
-      → ThreadStep program
-          (at_node (op (inr invocation) next) callers)
-          (at_node (root (enter program invocation)) (next ∷ callers))
-  returns : (value : Value) (caller : Caller) (callers : List Caller)
-      → ThreadStep program
-          (at_node (ret value) (caller ∷ callers))
-          (at_node (root (caller value)) callers)

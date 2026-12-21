@@ -27,31 +27,3 @@ pub mod Function {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq
       dite (i ≡ᵖ i₀) (λ h. Eq.mpr (in_eq (ap (λ (x : ι). ⟨ M x ⟩) (out_eq h))) x) λ h. f (i, h)
 
   mod _ {κ} {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄ (i₀ : ι)
-      (f : (j : Subtype λ (i : ι). i ≢ᵖ i₀) → M j.0) (x : M i₀) where
-    pub subtype_ne_lift_self : subtype_ne_lift i₀ f x i₀ ≡ x
-    unfolding Eq.mpr subtype_ne_lift
-    subtype_ne_lift_self =
-        dite-eq_left in_refl {t = λ x'. Eq.mpr (in_eq (ap (λ (x : ι). ⟨ M x ⟩) (out_eq x'))) x}
-          {e = λ x'. f (i₀, x')}
-        ∙ Eq.rec_refl U U-coded ⟨ M i₀ ⟩ (λ x _. x.carrier) x in_refl
-
-    pub subtype_ne_lift_of_neq : (i : ι) (h : i ≭ i₀) → subtype_ne_lift i₀ f x i ≡ f (i, h)
-    unfolding subtype_ne_lift
-    subtype_ne_lift_of_neq i h =
-        dite-eq_right (out_not h)
-          {t = λ x'.
-            Eq.mpr
-              (mathlib.Base.Steps.in_eq
-                (std.Path.ap (λ x''. ⟨◌⟩ (M x'')) (mathlib.Base.Steps.out_eq x')))
-              x}
-          {e = λ x'. f (i, x')}
-
-  pub subtype_ne_lift-restriction {κ} :
-      {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄ (φ : (i : ι) → M i) (i₀ : ι)
-      → subtype_ne_lift i₀ (λ i. φ i.0) (φ i₀) ≡ φ
-  subtype_ne_lift-restriction φ i₀ = fun_ext λ i.
-      by_em (i ≡ i₀) (λ h. rw (← h) (simp subtype_ne_lift_self))
-        λ h. rw (subtype_ne_lift_of_neq _ _ _ _ (enc h))
-
--- ── rulesets
-pub ruleset simps = (Function.subtype_ne_lift_self, Function.subtype_ne_lift-restriction)

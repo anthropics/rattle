@@ -15,20 +15,3 @@ impl<V> Model for Boxed<V> {
     ghost Boxed = {
         λ contents. contents
     };
-}
-
-impl<V: Drop> Boxed<V> {
-    pub(crate) fn new(value: V) -> Self
-        ensures { result ≡ value }
-    {
-        Boxed {
-            contents: Box::new(value),
-        }
-    }
-
-    pub(crate) fn contents(&self) -> &V
-        ensures { result.now ≡ self.now }
-    {
-        &self.contents
-    }
-}

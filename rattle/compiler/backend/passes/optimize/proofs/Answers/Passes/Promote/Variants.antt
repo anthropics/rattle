@@ -15,20 +15,3 @@ pub passes-promote-variants-all_variants-loop-variant-preserved :
 passes-promote-variants-all_variants-loop-variant-preserved known =
     loops.ranged_at (known.loop-variant.variant + 1) (grind usual)
       (record { starts = omega; stays = grind_qf; holds = grind (usual, common_steps) })
-
-pub passes-promote-variants-filter-loop-index-preserved :
-    goal.passes-promote-variants-filter-loop-index-preserved-goal
-passes-promote-variants-filter-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          filters_next known.args.variants.now known.args.keys.now known.loop-index.kept
-            known.args.wanted known.is_listed.result known.loop-index.index
-            known.item-variant.ensures.value known.push_if.ensures.value grind_qf index-holds;
-    })
-
-pub passes-promote-variants-filter-returns : goal.passes-promote-variants-filter-returns-goal
-passes-promote-variants-filter-returns known = grind (usual, common_steps)

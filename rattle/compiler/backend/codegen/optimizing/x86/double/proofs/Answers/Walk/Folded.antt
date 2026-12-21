@@ -35,39 +35,3 @@ walk-folded-long_vector-returns known =
     adds_with known.args.tables.old known.args.tables.new known.borrow-whole-2.new _
       known.args.dst.n known.whole-low.result known.whole-high.result known.requires
       known.whole-high.ensures.value.0 known.set_after.ensures.value
-      λ l.
-        Added.long_vector_from known.args.by known.args.dst known.args.first known.args.mem
-          (rw known.in-Some.is at known.loaded_long-b.ensures.value).upper l
-          (rw known.in-Some.is at known.loaded_long-b.ensures.value).next
-          (rw known.in-Some.is at known.loaded_long-b.ensures.value).low
-          (rw known.in-Some.is at known.loaded_long-b.ensures.value).high
-          (rw known.after_of-a.ensures.value at known.whole-low.ensures.value.1)
-          (rw known.after_of-a.ensures.value at known.whole-high.ensures.value.1)
-
-pub walk-folded-long_widen-returns : goal.walk-folded-long_widen-returns-goal
-unfolding view_of
-walk-folded-long_widen-returns known = elim known.if-signed.branch [
-  | inl way ↦
-      extended_by known.args.tables.old known.args.tables.new _ _ known.args.dst.n
-        known.in-Some.field-0 known.requires way.extend.ensures.value
-        λ q. rw way.if-signed.is (
-          Added.extend_from known.args.from known.args.dst known.args.mem q.below
-            (rw known.in-Some.is at known.loaded-of.ensures.value) q.first q.second)
-  | inr way ↦
-      widened_by known.args.tables.old known.args.tables.new known.args.from _ known.args.dst.n
-        known.in-Some.field-0 known.requires way.widen.ensures.value
-        λ q. rw way.if-signed.is (
-          Added.widen_from known.args.from known.args.dst known.args.mem q.below
-            (rw known.in-Some.is at known.loaded-of.ensures.value) q.first q.second)
-]
-
-pub walk-folded-vector-returns : goal.walk-folded-vector-returns-goal
-unfolding view_of
-walk-folded-vector-returns known =
-    adds_with known.args.tables.old known.args.tables.new known.borrow-whole.new _ known.args.dst.n
-      known.whole-value.result unknown known.requires known.whole-value.ensures.value.0
-      known.set_after.ensures.value
-      λ l.
-        Added.vector_from known.args.by known.args.dst known.args.first known.args.mem l
-          (rw known.in-Some.is at known.loaded-b.ensures.value)
-          (rw known.after_of-a.ensures.value at known.whole-value.ensures.value.1)

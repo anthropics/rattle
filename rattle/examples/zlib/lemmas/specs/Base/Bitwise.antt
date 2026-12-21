@@ -18,23 +18,3 @@ or_shifted a k = mul-two-pow-bit_or k a
 
 pub or_above : (b a k : ℕ) → b < 2 ^ k → bit_or b (a * 2 ^ k) ≡ a * 2 ^ k + b
 or_above b a k h = bit_or_comm b (a * 2 ^ k) ∙ or_shifted a k b h
-
--- It works on the high parts and the low parts apart.
-pub or_block : (k a b r s : ℕ)
-    → r < 2 ^ k
-    → s < 2 ^ k
-    → bit_or (a * 2 ^ k + r) (b * 2 ^ k + s) ≡ bit_or a b * 2 ^ k + bit_or r s
-or_block k a b r s hr hs =
-    sym (div-add-mod' _ (2 ^ k))
-    ∙ ap₂ (λ (x y : ℕ). x * 2 ^ k + y)
-        (bit_or-div-two-pow k _ _ ∙ ap₂ bit_or (shr_high a k r hr) (shr_high b k s hs))
-        (bit_or-mod-two-pow k _ _ ∙ ap₂ bit_or (mod_low a k r hr) (mod_low b k s hs))
-
--- `low | high << n`
-pub placed : (low high n k w : ℕ)
-    → low < 2 ^ n
-    → high < 2 ^ k
-    → k + n ≤ w
-    → bit_or low (high * 2 ^ n % 2 ^ w) ≡ high * 2 ^ n + low
-placed low high n k w small fits room =
-    ap (bit_or low) (shl_whole high k n w fits room) ∙ or_above low high n small

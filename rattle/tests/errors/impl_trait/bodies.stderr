@@ -19,23 +19,3 @@ error: a borrowed value doesn't live long enough
    |
 21 | fn borrows_a_local(number: u8) -> impl Fn() -> u8 {
    |                                                   ^
-
-error: a lifetime may not live long enough
-  --> bodies.rt:25:1
-   |
-25 | fn lasts_too_long(number: &u8) -> impl Copy + 'static {
-   | ^
-
-error: a lifetime may not live long enough
-  --> bodies.rt:33:1
-   |
-33 | fn lacks_it_at_these_lifetimes(_: &u8) -> impl Same<&u8, &'static u8> {
-   | ^
-
-error: `u8` doesn't implement `Marked`
-  --> bodies.rt:39:25
-   |
-39 | fn lacks_its_trait() -> impl Marked {
-   |                         ^^^^^^^^^^^
-
-found 6 errors

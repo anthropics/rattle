@@ -20,25 +20,3 @@ pub enum Route {
     Step(Option<Box<Route>>),
 }
 
-pub fn east() -> (Dir, u8)
-    ensures { result ≡ (types.E, types.E-Constant) }
-{
-    (Dir::E, E)
-}
-
-pub fn cost(dir: Dir) -> u8
-    ensures { result ≡ specs.cost dir }
-{
-    match dir {
-        Dir::E => 0,
-        Dir::N(steps) => steps,
-        Dir::W => N,
-    }
-}
-
-pub fn empty() -> Route
-    ensures variant { result ≡ types.Route.END }
-    ensures value { types.END-Constant ≡ 9 }
-{
-    Route::END
-}

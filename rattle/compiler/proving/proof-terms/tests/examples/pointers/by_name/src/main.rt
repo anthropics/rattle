@@ -30,34 +30,3 @@ where
     FnOnce::call_once(run, (twice,))
 }
 
-fn lends(run: fn(&(u8, u8)) -> &u8, pair: (u8, u8)) -> u8
-where
-    fn(&(u8, u8)) -> &u8: Unconditional,
-{
-    *Fn::call(&run, (&pair,))
-}
-
-fn changes(run: fn(&mut u8, u8)) -> u8
-where
-    fn(&mut u8, u8): Unconditional,
-{
-    let mut counter = 10;
-    Fn::call(&run, (&mut counter, 5));
-    counter
-}
-
-/// The caller picks the contract, and the call has it.
-fn as_picked(run: fn(u8) -> u8) -> u8
-    requires { run-fn.pre run 3 }
-    ensures { run-fn.post run 3 result }
-{
-    Fn::call(&run, (3,))
-}
-
-fn main() -> u8 {
-    doubling()(0)
-        .wrapping_add(as_picked(double))
-        .wrapping_add(each_way(double))
-        .wrapping_add(lends(first, (13, 1)))
-        .wrapping_add(changes(bump))
-}

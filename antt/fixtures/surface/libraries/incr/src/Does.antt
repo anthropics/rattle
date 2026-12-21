@@ -9,14 +9,3 @@ from incr.Base use ℕ, suc, one, two, Path
 abbrev ◌>>=◌ : ℕ → (ℕ → ℕ) → ℕ
 ◌>>=◌ m f = f m
 
-abbrev ◌>>◌ : ℕ → ℕ → ℕ
-◌>>◌ m n = n
-
-abbrev ran : Path ℕ two (do
-  x ← one
-  two
-  suc x)
-ran = λ i. two
-
-abbrev aside : ℕ
-aside = suc two

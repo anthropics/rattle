@@ -7,12 +7,3 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 fn main() {
-    let pause = Duration::from_millis(30);
-    let start = Instant::now();
-    let mut waits = 0;
-    while start.elapsed() < pause {
-        thread::park_timeout(pause);
-        waits += 1;
-    }
-    println!("{} {}", waits < 10, start.elapsed() < Duration::from_secs(10));
-}

@@ -35,39 +35,3 @@ Passed b b' h from to =
     × (scene_of b' ≡ scene_of b)
     × SumsOk b' h
     × (ls : List Line) × Added b.e b'.e ls
-    × (Fine b'.e
-        → (σ : Scene) → σ ≡ scene_of b
-        → (μ : Moment σ) (ρin ρ : Regs) (m : Mem) → Reached b h from σ μ ρin ρ m
-        → (ρ' : Regs) × (m' : Mem) × (straight μ.area ls ρ m ≡ some (ρ', m'))
-          × Below (regs_of b.e) ρ ρ'
-          × Reached b' h to σ μ ρin ρ' m')
-
-abbrev pub Unbegun : Body → Held → Type 0
-Unbegun b h =
-    Set b
-    × SumsOk b h
-    × (b.waiting ≡ Option.none)
-    × (b.sums ≡ h.lanes)
-    × (b.e.ok ≡ true → (nth : ℕ) → nth < nsums_of b → Opened (scene_of b) b.tips nth)
-    × (Whole (out_of b.e) → b.trip.all.id < regs_of b.e)
-
--- The words may stand at the file i of the moment, not at its first, where every sum may count a
--- turn twice.
-abbrev pub Rowed : Body → Body → Held → Type 0
-Rowed b b' h =
-    Set b'
-    × (scene_of b' ≡ scene_of b)
-    × SumsOk b' h
-    × (ls : List Line) × Added b.e b'.e ls
-    × (Fine b'.e
-        → Tipped b' h
-          × ((σ : Scene)
-              → σ ≡ scene_of b
-              → (μ : Moment σ) (ρ₀ ρ : Regs) (i : ℕ) → i ≤ turns σ
-              → (i ≡ 0) ⊎ Idems σ.p.roles
-              → Knows σ μ b.groups ρ
-              → Summed σ h ρ₀ (μ.F i) ρ
-              → (ρ' : Regs) × (m' : Mem) × (straight μ.area ls ρ μ.m₀ ≡ some (ρ', m'))
-                × Below (σ.trip.all.id + 1) ρ ρ'
-                × Painted (loop σ) μ.area μ.m₀ (turns σ) μ.F (len_of σ.f σ.t) m'
-                × Summed σ h ρ₀ (μ.F (turns σ)) ρ'))

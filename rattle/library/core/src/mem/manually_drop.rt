@@ -31,35 +31,3 @@ impl<T: Default> Default for ManuallyDrop<T> {
     ghost is_default = { λ it. T-Default.is_default it.value };
 
     fn default() -> Self {
-        ManuallyDrop { value: T::default() }
-    }
-}
-
-/// The compiler doesn't drop its field. The bound is so that nobody loses a linear value by mistake.
-unsafe impl<#[may_dangle] T: Drop> Drop for ManuallyDrop<T> {
-    const fn drop(&mut self);
-
-    #[inline]
-    const fn drops_nothing() -> bool {
-        true
-    }
-}
-
-impl<T> Deref for ManuallyDrop<T> {
-    type Target = T;
-
-    ghost deref_gives = { λ it target. target ≡ it.value };
-
-    fn deref(&self) -> &T {
-        &self.value
-    }
-}
-
-impl<T> DerefMut for ManuallyDrop<T> {
-    ghost deref_mut_gives = { λ it target. target ≡ it.value };
-    ghost writes_back = { λ _ value after. after ≡ record { value = value } };
-
-    fn deref_mut(&mut self) -> &mut T {
-        &mut self.value
-    }
-}

@@ -23,28 +23,3 @@ pub mod ByteArray where
       {a b : ByteArray} → (append a b).data'.to_list ≡ a.data'.to_list ++ b.data'.to_list
   to_list-data-append' = refl
 
-  pub ext : {x y : ByteArray} → x.data' ≡ y.data' → x ≡ y
-  ext h i = record { data' = h i }
-
-pub mod List where
-  to_list-data-to_byte_array-to_list-push :
-      {xs : Array UInt8} {x : UInt8} → (Array.push xs x).to_list ≡ xs.to_list ++ x ∷ []
-  to_list-data-to_byte_array-to_list-push = concat-eq-append
-
-  pub to_list-data-to_byte_array : {l : List UInt8} → (to_byte_array l).data'.to_list ≡ l
-  to_list-data-to_byte_array {l} = go l ByteArray.empty
-    where
-      go : (a : List UInt8) (b : ByteArray)
-          → (to_byte_array-loop a b).data'.to_list ≡ b.data'.to_list ++ a
-      go [] b = sym (append-nil _)
-      go (x ∷ a) b =
-          go a (ByteArray.push b x)
-          ∙ rw (to_list-data-to_byte_array-to_list-push, append_assoc) refl
-
-  to_byte_array-append'-ext : {x y : Array UInt8} → x.to_list ≡ y.to_list → x ≡ y
-  to_byte_array-append'-ext h i = record { to_list = h i }
-
-  pub to_byte_array-append' : {l l' : List UInt8}
-      → to_byte_array (l ++ l') ≡ ByteArray.append (to_byte_array l) (to_byte_array l')
-  to_byte_array-append' =
-      ByteArray.ext (to_byte_array-append'-ext (simp to_list-data-to_byte_array))

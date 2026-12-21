@@ -12,17 +12,3 @@ data Bool : Type 0 where
 
 data Eq (A : Type 0) (a : A) : A → Type 0 where
   rfl : Eq A a a
-
-abbrev H : ℕ → Type 0
-H zero = ℕ
-H (suc n) = Bool
-
-abbrev Q : ℕ → Type 0
-Q zero = ℕ → ℕ
-Q (suc n) = ℕ
-
-abbrev k : ℕ
-k = let n : ℕ = zero in let x : H n = zero in let y : ℕ = x in let g : Q y = (λ j. j) in let q : Eq ℕ n zero = rfl in g zero
-
-abbrev h : ℕ
-h = let n : ℕ = _ in let x : H n = zero in let y : ℕ = x in let g : Q y = (λ j. j) in let q : Eq ℕ n zero = rfl in g zero

@@ -21,26 +21,3 @@ vacating-room-add_items = record {
       → Includes program now.args.items.old
       → Includes program now.items.old;
 }
-
-abbrev pub vacating-room-items_of : goal.vacating-room-items_of-given {0}
-vacating-room-items_of = record {
-  loop-unit = λ now. loops.Counted now.unit-iterator-initial now.unit-iterator λ unit-index.
-      (program : Declarations)
-      → program.limits ≡ now.limits
-      → AreDeclared program (declarations_in now.units.now)
-      → Includes program now.items;
-}
-
-abbrev pub vacating-room-measure : goal.vacating-room-measure-given {0}
-vacating-room-measure = record {
-  loop-unit = λ now. loops.Counted now.unit-iterator-initial now.unit-iterator λ unit-index.
-      Measures now.items.now (is_gone now.waiting.now) 0 0
-        (declarations_in (take unit-index now.units.now)) now.hidden.count now.hidden.room;
-}
-
-abbrev pub vacating-room-measure_all : goal.vacating-room-measure_all-given {0}
-vacating-room-measure_all = record {
-  loop-named = λ now. loops.Counted now.named-iterator-initial now.named-iterator λ named-index.
-      Measures now.items.now (is_gone now.waiting.now) now.args.before.count now.args.before.room
-        (take named-index now.declarations.now) now.hidden.count now.hidden.room;
-}

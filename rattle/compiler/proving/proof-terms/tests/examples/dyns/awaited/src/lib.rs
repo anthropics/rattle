@@ -35,39 +35,3 @@ impl Store for Layer {
 
 pub async fn through_layers() -> u8 {
     let mut store: Box<dyn Store> = Box::new(Layer(Box::new(1u8)));
-    let value = 2;
-    store.put(&value).await;
-    *store.get().await
-}
-
-pub fn boxed<'a>(store: &'a dyn Store) -> Pin<Box<dyn Future<Output = &'a u8> + 'a>> {
-    Box::pin(store.get())
-}
-
-pub trait Gives<T> {
-    async fn get(&self) -> T;
-}
-
-pub struct Holds<T>(Box<dyn Gives<T>>, u8);
-
-pub fn beside<T>(holds: &Holds<T>) -> u8 {
-    holds.1
-}
-
-pub trait Stream {
-    type Item;
-
-    async fn next(&mut self) -> Option<Self::Item>;
-}
-
-pub async fn first<T>(stream: &mut dyn Stream<Item = T>) -> Option<T> {
-    stream.next().await
-}
-
-fn cancel<S: Store>(store: &S) {
-    let _future = store.get();
-}
-
-pub fn passed_for_a_bound() {
-    cancel(&1u8)
-}

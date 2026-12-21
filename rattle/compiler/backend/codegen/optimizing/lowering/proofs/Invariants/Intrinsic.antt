@@ -18,22 +18,3 @@ from std.List use map
 from std.Path use ◌≡◌
 
 abbrev pub intrinsic-widening_mul : goal.intrinsic-widening_mul-given {0}
-intrinsic-widening_mul = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. record {
-          main :
-              Computes now.args.out.old now.out.old (λ _. true)
-                λ regs.
-                  let words = map (operand regs) now.args.words.now in
-                  Long.add_all now.args.int (halves_in regs now.total) (drop index-at words)
-                  ≡ Long.add_all now.args.int
-                      (Long.product now.args.int (get_or words 0 0) (get_or words 1 0))
-                      (drop 2 words);
-          exists :
-              Grows now.args.out.old now.out.old
-              × HasLong now.out.old now.total
-              × AreAfter now.args.out.old now.total;
-        };
-}

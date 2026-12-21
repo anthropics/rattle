@@ -21,25 +21,3 @@ U1 : 𝕀 → Type 1
 U1 = λ (j : 𝕀). hcom 0 1 (Type 1) [j = 0 ↦ z. Type 0] (Type 0)
 
 tyBox : (j : 𝕀) → U1 j
-tyBox = λ (j : 𝕀). box 0 1 (Type 0) [j = 0 ↦ (z. Type 0) ℕ] ℕ
-
-capIsNat : (j : 𝕀) → Path (Type 0) (cap 0 1 (Type 0) [j = 0 ↦ z. Type 0] (tyBox j)) ℕ
-capIsNat = λ (j : 𝕀). ⟨_⟩ ℕ
-
--- coe along the line of composites-of-universes whose tube is on the line variable
-moved : U1 1
-moved = coe 0 1 (x. U1 x) ℕ
-
-MovedCap : Type 0
-MovedCap = cap 0 1 (Type 0) [1 = 0 ↦ z. []] moved
-
--- an element of the transported type's cap: we only ask that it is a type
-OverMovedCap : Type 0
-OverMovedCap = MovedCap → MovedCap
-
--- along a constant line of such composites: a box of types stays a box of types
-along : (j : 𝕀) → U1 j
-along = λ (j : 𝕀). coe 0 1 (x. U1 j) (tyBox j)
-
-AlongCap : (j : 𝕀) → Type 0
-AlongCap = λ (j : 𝕀). cap 0 1 (Type 0) [j = 0 ↦ z. Type 0] (along j)

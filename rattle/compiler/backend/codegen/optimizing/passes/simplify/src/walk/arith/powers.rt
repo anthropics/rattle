@@ -24,29 +24,3 @@ pub fn is_beside(n: u64) -> bool
     ensures { T result → BesidePower n }
 {
     if n < 15 || n >= 1 << 31 {
-        return false;
-    }
-    if u64::count_ones(n + 1) == 1 {
-        return true;
-    }
-    u64::count_ones(n - 1) == 1
-}
-
-/// A product by 1 more or 1 less than a power of two is a shift and a sum or a difference.
-pub fn beside(w: &mut Walk, dest: Dest, s: Size, a: Operand, n: u64) -> Operand
-    requires {
-        WalkOk w.old × Aimed (out_of w.old) dest × Live (out_of w.old) a × (n < P s) × BesidePower n
-    }
-    ensures {
-        Valued w.old w.new dest (Holding a) (word_of (On s BinOp.Mul a (Operand.Imm n))) result
-    }
-{
-    if u64::count_ones(n + 1) == 1 {
-        let by = u64::trailing_zeros(n + 1) as u64;
-        let up = plain(w, Dest::Fresh, BinOp::Shl, s, a, imm(by));
-        return plain(w, dest, BinOp::Sub, s, up, a);
-    }
-    let by = u64::trailing_zeros(n - 1) as u64;
-    let up = plain(w, Dest::Fresh, BinOp::Shl, s, a, imm(by));
-    plain(w, dest, BinOp::Add, s, up, a)
-}

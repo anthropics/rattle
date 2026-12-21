@@ -11,16 +11,3 @@ fn run<F: Future + Drop>(mut future: F) -> F::Output
     requires { F-Future.reaches future future Poll.Pending }
     ensures { (last : F) × F-Future.reaches future last (Poll.Ready result) }
 {
-    let mut context = Context::from_waker(Waker::noop());
-    loop {
-        if let Poll::Ready(output) = F::poll(&pin mut future, &mut context) {
-            return output;
-        }
-    }
-}
-
-fn main() -> u8
-    ensures { result ≡ 42 }
-{
-    run(delayed(second(1, 42)))
-}

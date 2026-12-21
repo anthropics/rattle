@@ -16,21 +16,3 @@ min_absorb_l_max-negsuc zero y = λ x. min (negsuc zero) (max (negsuc zero) (neg
 min_absorb_l_max-negsuc (suc x) zero =
     λ x'. min (negsuc (suc x)) (max (negsuc (suc x)) (negsuc zero))
 min_absorb_l_max-negsuc (suc x) (suc y) =
-    ◌∙◌ {0} {A = ℤ} {x = min (pred_ℤ (negsuc x)) (pred_ℤ (max (negsuc x) (negsuc y)))}
-      {y = pred_ℤ (min (negsuc x) (max (negsuc x) (negsuc y)))} {z = pred_ℤ (negsuc x)}
-      (λ i. rev {A = ℤ} (λ k. pred_dist_min (negsuc x) (max (negsuc x) (negsuc y)) k) i)
-      (λ i. pred_ℤ (min_absorb_l_max-negsuc x y i))
-
-abbrev pub min_absorb_l_max : (x : ℤ) → (y : ℤ) → ◌≡◌ {0} {A = ℤ} (min x (max x y)) x
-min_absorb_l_max (pos zero) (pos y) = λ x. min (pos zero) (max (pos zero) (pos y))
-min_absorb_l_max (pos (suc x)) (pos zero) = λ i. suc_ℤ (min_idem (pos x) i)
-min_absorb_l_max (pos (suc x)) (pos (suc y)) =
-    ◌∙◌ {0} {A = ℤ} {x = min (suc_ℤ (pos x)) (suc_ℤ (max (pos x) (pos y)))}
-      {y = suc_ℤ (min (pos x) (max (pos x) (pos y)))} {z = suc_ℤ (pos x)}
-      (λ i. rev {A = ℤ} (λ k. suc_dist_min (pos x) (max (pos x) (pos y)) k) i)
-      (λ i. suc_ℤ (min_absorb_l_max (pos x) (pos y) i))
-min_absorb_l_max (pos zero) (negsuc zero) = λ x. min (pos zero) (max (pos zero) (negsuc zero))
-min_absorb_l_max (pos zero) (negsuc (suc y)) = λ x. min (pos zero) (max (pos zero) (negsuc (suc y)))
-min_absorb_l_max (pos (suc x)) (negsuc y) = λ i. suc_ℤ (min_idem (pos x) i)
-min_absorb_l_max (negsuc x) (pos y) = λ x'. min (negsuc x) (max (negsuc x) (pos y))
-min_absorb_l_max (negsuc x) (negsuc y) = min_absorb_l_max-negsuc x y

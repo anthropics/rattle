@@ -7,11 +7,3 @@ trait Takes<T> {}
 
 trait Base {
     type Out;
-}
-
-trait Plain: Takes<Box<dyn Plain>> {}
-
-trait Bound: Base
-where
-    Self: Takes<Box<dyn Bound<Out = u8>>>,
-{}

@@ -24,28 +24,3 @@ for (const [codec, { builds, first, last }] of Object.entries(CODECS)) {
     for (const stream of STREAMS) tasks.push(["decompress", codec, build, stream]);
   }
 }
-
-for (const task of shuffled(tasks, repeat + batch[0])) {
-  const [action, codec, build, setting] = task;
-  const isCompressing = action == "compress";
-  const level = isCompressing ? setting : 0;
-  const inputOf = file => (isCompressing ? file : streamOf(file, setting, format));
-  const times = {};
-
-  // A task runs up to three times, if it is quick.
-  const deadline = performance.now() + 1000;
-  for (let turn = 0; turn < 3 && performance.now() < deadline; turn++) {
-    const processes = kind == "fresh" ? batch.map(file => [file]) : [shuffled(batch, turn)];
-    for (const files of processes) {
-      const calls = run(codec + build, `${action}-${format}`, level, [...warmUp, ...files], inputOf);
-      for (const { file, time, output } of calls.slice(warmUp.length)) {
-        const decoded = isCompressing ? inflate(output) : output;
-        ok(decoded.equals(originals[file]), `wrong output: ${task} ${file}`);
-        const coded = isCompressing ? output.length : size(inputOf(file));
-        const row = [repeat, core, kind, format, ...task, file, size(file), coded].join();
-        (times[row] ??= []).push(time);
-      }
-    }
-  }
-  for (const row in times) console.log(`${row},${times[row].join(" ")}`);
-}

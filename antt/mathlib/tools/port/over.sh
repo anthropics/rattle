@@ -14,19 +14,3 @@ bash "$here/tables.sh" "$top"
 set -a; source tables/env; set +a
 rm -rf out seal held.txt unheld.txt; mkdir out
 casts=$(cat tables/seal/list)
-run() { TR_EXACT=1 $tr run "$1" out tables/base "${@:2}"; }
-if [ $# -eq 0 ]; then
-  echo "== translate"
-  TR_HELD=1 TR_SEAL=$casts run tables/library.dump
-  python3 "$here/link.py" held "$top" out > held.txt
-else
-  echo "== dump"
-  lean/dump lean.dump -i Mathlib -i Batteries -i Final -f tables/roots.txt $(printf -- '-r %s ' "$@")
-  echo "== translate"
-  roots=$(IFS=,; echo "$*")
-  # first which of the new definitions can unfold everywhere, then their casts
-  TR_OWN_OUT=own.open TR_SEAL=$casts run lean.dump -r "$roots"
-  bash "$here/seal.sh" $tr lean.dump tables/base seal $casts:own.open > seal.log 2>&1 || { echo "finding the casts failed; see $PWD/seal.log" >&2; exit 1; }
-  TR_SEAL=$(cat seal/list) run lean.dump -r "$roots"
-fi
-python3 "$here/link.py" drafts "$top" out

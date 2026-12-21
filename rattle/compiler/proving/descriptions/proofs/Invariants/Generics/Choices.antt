@@ -14,18 +14,3 @@ generics-choices-impl-Generics-a-bind_calling = record {
   loop-part = λ now. Grows now.args.self.old now.self.old;
 }
 
-abbrev pub generics-choices-impl-Generics-a-bind_choices :
-    goal.generics-choices-impl-Generics-a-bind_choices-given {0}
-generics-choices-impl-Generics-a-bind_choices = record {
-  loop-mention = λ now. Grows now.args.self.old now.self.old;
-  loop-chosen = λ now.
-      loops.Counted now.chosen-iterator-initial now.chosen-iterator
-        λ chosen-index. Grows now.args.self.old now.self.old;
-}
-
-abbrev pub generics-choices-impl-Generics-a-bind_last_choices :
-    goal.generics-choices-impl-Generics-a-bind_last_choices-given {0}
-generics-choices-impl-Generics-a-bind_last_choices = record {
-  loop-subject =
-      λ now. loops.Counted now.subject-iterator-initial now.subject-iterator λ subject-index. Unit;
-}

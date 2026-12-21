@@ -23,27 +23,3 @@ record Sig : Set₁ where
 data Tag : Set where
   one two : Tag
 
-module _ (M : Sig) where
-  private module M = Sig M
-
-  -- the type of the second index is computed from the first
-  Out : Tag → Set
-  Out one = M.Con
-  Out two = Pair M.Con M.Tm
-
-  data Rel : (r : Tag) → Out r → Set where
-    base : {g : M.Con} → Rel one g
-    step : {g : M.Con} → Rel one g → Rel two (g , M.z)
-
-  -- Rel's second index is a VARIABLE o in the types of ctx and con
-  ctx : {o : Pair M.Con M.Tm} → Rel two o → Rel one (Pair.fst o)
-  ctx (step d) = d
-
-  con : {o : Pair M.Con M.Tm} → Rel two o → M.Con
-  con {o} (step d) = Pair.fst o
-
-nat : Sig
-nat = record { Con = ℕ ; Tm = λ _ → ℕ ; z = zero }
-
-con-is : con nat (step (base {g = suc zero})) ≡ suc zero
-con-is = refl

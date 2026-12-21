@@ -11,16 +11,3 @@ impl<A: PartialEq> PartialEq for &mut A {
     }
 }
 
-impl<A: Eq> Eq for &mut A {}
-
-impl<A: PartialOrd> PartialOrd for &mut A {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        A::partial_cmp(&**self, &**other)
-    }
-}
-
-impl<A: Ord> Ord for &mut A {
-    fn cmp(&self, other: &Self) -> Ordering {
-        A::cmp(&**self, &**other)
-    }
-}

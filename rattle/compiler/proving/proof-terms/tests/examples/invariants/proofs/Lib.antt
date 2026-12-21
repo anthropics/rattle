@@ -34,39 +34,3 @@ impl-Stack-push = record {
 }
 
 pub impl-Stack-trim {𝓁} : impl-Stack-trim-needs {𝓁}
-impl-Stack-trim = record {
-  loop-self-init = λ known. record { fits = known.invariant_of-self.fits };
-  overflow_sub-len = λ known. omega only known.if-len.is;
-  in_bounds-self-buffer = λ known. omega only known.loop-self.invariant.fits;
-  overflow_sub-len-then-buffer-eq0 = λ known. omega only known.if-len.is;
-  loop-self-preserved = λ known. record { fits = omega only known.loop-self.invariant.fits };
-  invariant_of-self = λ known. record { fits = known.loop-self.invariant.fits };
-}
-
-pub impl-Stack-top {𝓁} : impl-Stack-top-needs {𝓁}
-impl-Stack-top = record {
-  overflow_sub-len = λ known. omega only known.if-len-eq0.is;
-  in_bounds-self-buffer = λ known. omega only known.invariant_of-self.fits;
-}
-
-pub impl-Shape-new {𝓁} : impl-Shape-new-needs {𝓁}
-impl-Shape-new = record {
-  invariant_of-result = λ known. record { ordered = omega only known.if-low-high.is };
-}
-
-pub impl-Shape-width {𝓁} : impl-Shape-width-needs {𝓁}
-impl-Shape-width = record { overflow_sub-result = λ known. known.invariant_of-self.ordered }
-
-pub impl-Shape-extend {𝓁} : impl-Shape-extend-needs {𝓁}
-impl-Shape-extend = record {
-  invariant_of-self = λ known. record { ordered = omega only known.end-low };
-}
-
-pub before {𝓁} : before-needs {𝓁}
-before = record { overflow_sub-result = λ known. omega only known.invariant_of-it.positive }
-
-pub clear {𝓁} : clear-needs {𝓁}
-clear = record { invariant_of-stack = λ _. record { fits = omega } }
-
-pub less {𝓁} : less-needs {𝓁}
-less = record { overflow_sub-result = λ known. omega only known.invariant_of-it.positive }

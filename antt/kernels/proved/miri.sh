@@ -33,38 +33,3 @@ fi
 
 if ! cargo miri --version >/dev/null 2>&1 \
   || { command -v rustup >/dev/null && ! rustup component list --installed | grep '^rust-src' >/dev/null; }; then
-  echo "miri.sh: this toolchain lacks the miri or the rust-src component. Run: rustup component add miri rust-src. On a machine that times antt, do so under a separate RUSTUP_HOME." >&2
-  exit 2
-fi
-# (a fresh directory, so that no other checkout's program is run)
-unset CARGO_UNSTABLE_FINE_GRAIN_LOCKING CARGO_BUILD_BUILD_DIR
-CARGO_TARGET_DIR=$(mktemp -d "${TMPDIR:-/tmp}/antt-proved-miri.XXXXXX")
-export CARGO_TARGET_DIR
-# shellcheck source=/dev/null
-source tools/workspace/own-workspace.sh
-trap 'rm -rf -- "$CARGO_TARGET_DIR"; leave_own_workspace' EXIT
-own_workspace
-
-SEEDS=0..8
-BEFORE=$(key)
-# (no address is used twice, so that a tree which has ended cannot be read as a newer one)
-COMMON="-Zmiri-permissive-provenance -Zmiri-symbolic-alignment-check -Zmiri-address-reuse-rate=0"
-# With the flags $1, the tests that the other arguments choose, under the two models side by side.
-both() {
-  local stacked
-  MIRIFLAGS="$COMMON $1" cargo miri test -q -p antt-proved-store -p antt-proved --lib --tests -- "${@:2}" &
-  stacked=$!
-  MIRIFLAGS="$COMMON $1 -Zmiri-tree-borrows" cargo miri test -q -p antt-proved-store -p antt-proved --lib --tests -- "${@:2}"
-  wait "$stacked"
-}
-both "" --skip threads
-both "-Zmiri-many-seeds=$SEEDS" threads
-if [[ "$(key)" != "$BEFORE" ]]; then
-  echo "miri.sh: the files changed while Miri ran; nothing recorded. Run it again." >&2
-  exit 1
-fi
-{
-  echo "$BEFORE"
-  echo "Miri passed with this key ($(cargo miri --version), $(rustc --version)): the tests under Stacked Borrows and under Tree Borrows, each with $COMMON; those with threads over seeds $SEEDS. Written by kernels/proved/miri.sh; a claim by whoever ran it, which the gate checks for staleness and cannot check for truth."
-} >"$RECORD"
-echo "miri green (the proved kernel); recorded in $RECORD: key $BEFORE"

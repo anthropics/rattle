@@ -27,32 +27,3 @@ mod _ {u} {M : Type u} (𝓤 : Ura M) where
   pub IntoSep-own : {a b₁ b₂ : M}
       → IsOp ◌·◌ a b₁ b₂
       → IntoSep (SepProp.inst_bi 𝓤) (own⟪ 𝓤.is_ura ⟫ a) (own⟪ 𝓤.is_ura ⟫ b₁) (own⟪ 𝓤.is_ura ⟫ b₂)
-  unfolding own⟪◌⟫
-  IntoSep-own {a} {b₁} {b₂} h = own-op_elim (to_pcs (to_ra 𝓤)) {r = b₁} {r' = b₂} {rr' = a} h
-
-  pub FromSep-own : {a b₁ b₂ : M}
-      → IsOp ◌·◌ a b₁ b₂
-      → FromSep (SepProp.inst_bi 𝓤) (own⟪ 𝓤.is_ura ⟫ a) (own⟪ 𝓤.is_ura ⟫ b₁) (own⟪ 𝓤.is_ura ⟫ b₂)
-  unfolding own⟪◌⟫
-  FromSep-own {a} {b₁} {b₂} h = own-op_intro (to_pcs (to_ra 𝓤)) {r = b₁} {r' = b₂} {rr' = a} h
-
-  pub CombineSepAs-own : {a b₁ b₂ : M}
-      → IsOp ◌·◌ a b₁ b₂
-      → CombineSepAs
-          (SepProp.inst_bi 𝓤)
-          (own⟪ 𝓤.is_ura ⟫ b₁)
-          (own⟪ 𝓤.is_ura ⟫ b₂)
-          (own⟪ 𝓤.is_ura ⟫ a)
-  unfolding own⟪◌⟫
-  CombineSepAs-own {a} {b₁} {b₂} h = own-op_intro (to_pcs (to_ra 𝓤)) {r = b₁} {r' = b₂} {rr' = a} h
-
-  pub CombineSepGives-own : (b₁ b₂ : M)
-      → CombineSepGives
-          (SepProp.inst_bi 𝓤)
-          (own⟪ 𝓤.is_ura ⟫ b₁)
-          (own⟪ 𝓤.is_ura ⟫ b₂)
-          (pure ◌·◌ (OpDef ◌·◌ b₁ b₂) (dom_prop (b₁ · b₂)))
-  unfolding own⟪◌⟫
-  CombineSepGives-own b₁ b₂ =
-      Entails.trans ◌·◌ (own-sep-OpDef (to_pcs (to_ra 𝓤)) {a = b₁} {b = b₂})
-        (persistently-pure 𝓤 {φ = OpDef ◌·◌ b₁ b₂} {φprop = dom_prop (b₁ · b₂)}).1

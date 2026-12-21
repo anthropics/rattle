@@ -15,20 +15,3 @@ from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
 use reals.Field.CompleteField as R
 from reals.Field.CompleteField use ◌≤◌ as ◌≤ℝ◌
 from std.Bool use false
-from std.Path use ◌≡◌
-
-abbrev pub nudged : (guess : Float) (factor : ℕ) → Float
-nudged guess factor =
-    rounded binary32 (Ops.◌*◌ (canonicalize (with_sign false guess)) (Ops.lit factor))
-
-abbrev pub NarrowsClearly : Float → Type 0
-NarrowsClearly guess = nudged guess 0x3feffffffffffff8 ≡ nudged guess 0x3ff0000000000004
-
--- The value is below the next mark that might be a tie, if there is one.
-abbrev pub IsBeforeNext : ℝ → (start : ℕ) → Type 0
-IsBeforeNext v start =
-    ((start % 2 ^ 27 ≡ 0) × (start < 0xffe0000000000000))
-    × (start + 2 ^ 27 < 0xffe0000000000000 → ¬ (R.rat (place (start + 2 ^ 27)) ≤ℝ v))
-
-abbrev pub NarrowsAlike : ℝ → (mark : ℕ) → Type 0
-NarrowsAlike v mark = AlmostRounds binary32 v (rounded binary32 (of_bits binary64 (mark / 2)))

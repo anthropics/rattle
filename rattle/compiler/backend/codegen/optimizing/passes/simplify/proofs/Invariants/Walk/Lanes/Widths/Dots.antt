@@ -8,13 +8,3 @@ use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.lanes_theory.specs.Lane use lane
 from Rattle.machine.types use Width
 use Rattle.simplify.crate.given {𝓁} as goal
-
-abbrev pub walk-lanes-widths-dots-are_small : goal.walk-lanes-widths-dots-are_small-given {0}
-walk-lanes-widths-dots-are_small = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          (j : ℕ)
-          → j < k-at
-          → lane Width.W8 now.weights (2 * j) + lane Width.W8 now.weights (2 * j + 1) < 128;
-}

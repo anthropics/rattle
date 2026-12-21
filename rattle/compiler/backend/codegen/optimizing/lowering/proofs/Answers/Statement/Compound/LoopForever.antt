@@ -22,26 +22,3 @@ pub statement-compound-loop_forever-returns-then-not-has_planned :
 statement-compound-loop_forever-returns-then-not-has_planned known =
     bridge.but known.args.pass.new (
       simp known.end-pass
-        (gives_up_on known.args.pass.old _ _ (Mir.loop (body_of known.args.body)), refl))
-
-pub statement-compound-loop_forever-returns : goal.statement-compound-loop_forever-returns-goal
-statement-compound-loop_forever-returns known = λ ended between walks last after (same, ends, _).
-    let (joined, leaves, (is_last, jumps), may) = ends in
-    let old = known.args.pass.old in
-    let body = body_of known.args.body in
-    rw same (
-      subst⁻¹ (λ it. WalksStatement old it known.args.shared.now between (Mir.loop body)) is_last
-        (walks_loop old joined _ _ known.args.shared.now _ _ known.new_label-start.result _ body
-          (only_hints _ _ _ refl) known.lasting-after.ensures.may
-          (record old { loans = known.copy-loans.result }) last
-          (by_test known.args.shared.now.is_generic known.lasting-after.ensures.among λ direct.
-            rw (known.deref.ensures.value, known.deref-2.ensures.value) at
-              (known.has_planned.ensures.value known.if-not-has_planned.is direct))
-          (ap loans_of (known.copy-loans.ensures.value ∙ known.deref-3.ensures.value))
-          (weaken (known.new_label-start.ensures.value ▷ known.bind.ensures.value)
-            λ _ _ _ (_, named, binds). (named ∙ binds.0, binds.1))
-          (enters_and_leaves
-            (record old { loans = known.copy-loans.result; out = known.borrow-bind.new })
-            known.args.pass.new ended joined _ _ known.new_label-start.result _ body
-            (rw known.deref-4.ensures.value at known.enter.ensures.value) walks leaves)
-          jumps may))

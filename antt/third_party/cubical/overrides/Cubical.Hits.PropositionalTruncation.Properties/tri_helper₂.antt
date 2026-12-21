@@ -20,25 +20,3 @@ abbrev pub tri_helper₂ {ℓ ℓ₁} :
     → (f_coh_coh : (x : A)
         → (y : A) → (z : A)
         → SquareP {ℓ₁}
-            (λ i j. B (squash₁ (∣◌∣₁ x) (squash₁ (∣◌∣₁ y) (∣◌∣₁ z) i) j))
-            {a₀₀ = f' x}
-            {a₀₁ = f' y}
-            (f_coh x y)
-            {a₁₀ = f' x}
-            {a₁₁ = f' z}
-            (f_coh x z)
-            (refl {ℓ₁} {A = B (∣◌∣₁ x)} {x = f' x})
-            (f_coh y z))
-    → (t : ∥◌∥₁ {ℓ} A) → (u : ∥◌∥₁ {ℓ} A) → (v : ∥◌∥₁ {ℓ} A)
-    → SquareP {ℓ₁}
-        (λ i j. B (squash₁ (squash₁ t u i) v j))
-        {a₀₀ = elim→Gpd {ℓ, ℓ₁} {A = A} B B_gpd f' f_coh f_coh_coh t}
-        {a₀₁ = elim→Gpd {ℓ, ℓ₁} {A = A} B B_gpd f' f_coh f_coh_coh v}
-        (path_helper {ℓ, ℓ₁} {A = A} B B_gpd f' f_coh f_coh_coh t v)
-        {a₁₀ = elim→Gpd {ℓ, ℓ₁} {A = A} B B_gpd f' f_coh f_coh_coh u}
-        {a₁₁ = elim→Gpd {ℓ, ℓ₁} {A = A} B B_gpd f' f_coh f_coh_coh v}
-        (path_helper {ℓ, ℓ₁} {A = A} B B_gpd f' f_coh f_coh_coh u v)
-        (path_helper {ℓ, ℓ₁} {A = A} B B_gpd f' f_coh f_coh_coh t u)
-        (refl {ℓ₁} {A = B v} {x = elim→Gpd {ℓ, ℓ₁} {A = A} B B_gpd f' f_coh f_coh_coh v})
-tri_helper₂ {A = A} B B_gpd f' f_coh f_coh_coh t u v =
-    λ i j. elim→Gpd {ℓ, ℓ₁} {A = A} B B_gpd f' f_coh f_coh_coh (squash₁ (squash₁ t u i) v j)

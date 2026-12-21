@@ -13,18 +13,3 @@ from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup use
     Matrix-SpecialLinearGroup-coded, Sl, Sl-group
 from mathlib.Prelude.Algebra use CommRing, HasQuotient-Quotient-coded, ◌⧸◌
 from mathlib.Prelude.Basic use DecidableEq, Fintype
-
-pub mod Matrix where
-  -- A projective special linear group is the quotient of a special linear group by its center.
-  abbrev pub ProjectiveSpecialLinearGroup {ℓ κ} :
-      (n : Type ℓ) ⦃cn : Coded n⦄ ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ (R : Type κ) ⦃cR : Coded R⦄
-      ⦃rR : CommRing R⦄
-      → Type (ℓ ⊔ κ)
-  ProjectiveSpecialLinearGroup n R = Sl n R ⧸ Subgroup.center (Sl n R)
-
-  pub mod ProjectiveSpecialLinearGroup where
-    abbrev pub coded {ℓ κ} :
-        {n : Type ℓ} ⦃cn : Coded n⦄ ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ {R : Type κ}
-        ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-        → Coded (ProjectiveSpecialLinearGroup n R)
-    coded = HasQuotient.Quotient-coded

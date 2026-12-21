@@ -17,22 +17,3 @@ add : ℕ → ℕ → ℕ
 add zero n = n
 add (suc m) n = suc (add m n)
 
-sum_slow : L → ℕ
-sum_slow nil = zero
-sum_slow (cons x r) = add (idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf x) (sum_slow r)
-
--- only the costly term is hoisted, with the clause's variable as a parameter
-seen : ℕ → ℕ
-seen x = idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf x
-
-sum_hoisted : L → ℕ
-sum_hoisted nil = zero
-sum_hoisted (cons x r) = add (seen x) (sum_hoisted r)
-
--- an elim expression that names the hypothesis
-sum_elim : L → ℕ
-sum_elim l = elim l [ nil ↦ zero | cons x (r → ih) ↦ add (idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf x) ih ]
-
--- the function cannot be called by its name on a variable that the elim binds
-sum_refused : L → ℕ
-sum_refused l = elim l [ nil ↦ zero | cons x r ↦ add x (sum_refused r) ]

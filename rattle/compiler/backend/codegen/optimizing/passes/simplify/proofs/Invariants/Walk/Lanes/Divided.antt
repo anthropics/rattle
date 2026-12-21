@@ -15,19 +15,3 @@ abbrev pub walk-lanes-divided-quotients : goal.walk-lanes-divided-quotients-give
 walk-lanes-divided-quotients = record {
   odd = λ now. record {
     ready :
-        WalkOk now.w.old
-        × SidesLive now.w.old now.a
-        × Narrow now.width
-        × (0 < now.d)
-        × LaneFits now.width now.d
-        × LaneFits now.width now.top;
-    serves :
-        (w : Walk) (r : Sides)
-        → QuotientsUpTo now.w.old w now.width now.a now.d now.top r
-        → QuotientsUpTo now.w-initial.old w now.width now.a-initial now.d-initial now.top-initial r;
-  };
-  odd-measure = λ now. now.d;
-  loop-l = λ now.
-      loops.Ranged now.l-initial (λ at. now.l-initial ≤ now.l-end → at ≤ now.l-end) now.l
-        λ l-at. (l-at ≤ now.l-end) × (now.w.old ≡ now.w.old);
-}

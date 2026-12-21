@@ -29,33 +29,3 @@ fn a_numeral_twenty_thousand_deep_is_emitted() {
         "{}(con {zero}){}",
         format!("(con {suc} (arg vrw ").repeat(DEPTH),
         "))".repeat(DEPTH)
-    );
-    let dump = format!(
-        "(begin)\n\
-         (entry {nat} (type (sort (slit 0))) (data 0 {zero} {suc}) (fixity non unrelated))\n\
-         (entry {zero} (type (def {nat})) (data-cons {nat} w) (fixity non unrelated))\n\
-         (entry {suc} (type (pi vrw \"_\" (def {nat}) (def {nat}))) (data-cons {nat} w) (fixity non unrelated))\n\
-         (entry [\"Deep.big\" 8 1] (type (def {nat})) (function (clause (tel) (pats) {big})) (fixity non unrelated) (principal -))\n\
-         (end 4)\n"
-    );
-    std::fs::write(dir.join("Deep.dump"), dump).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_agda2antt"))
-        .args(["emit", "--agda", "/nonexistent/agda", "--library"])
-        .arg(dir.join("deep.agda-lib"))
-        .arg("--work")
-        .arg(dir.join("work"))
-        .arg("--out")
-        .arg(dir.join("src"))
-        .arg(dir.join("Deep.dump"))
-        .output()
-        .unwrap();
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "{:?}\n{stderr}", out.status);
-    let text = std::fs::read_to_string(dir.join("src/Deep.antt")).unwrap();
-    assert_eq!(
-        text.matches("suc").count(),
-        DEPTH + 1,
-        "one more in the data declaration"
-    );
-    let _ = std::fs::remove_dir_all(&dir);
-}

@@ -8,13 +8,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-data Px : ℕ → Type 0 where
-  px : (n : ℕ) → Px n
-
-abbrev dn : {n : ℕ} → Px (suc n) → Px n
-dn {n} p = px n
-
-abbrev f : (n : ℕ) → Px n → ℕ
-f zero p = zero
-f (suc _) p = suc (f _ (dn p))

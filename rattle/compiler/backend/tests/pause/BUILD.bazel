@@ -21,26 +21,3 @@ rattle_library(
         "//compiler/backend/passes/optimize/tests/rewritten",
         "//compiler/backend/passes/optimize:mir_optimizer",
         "//compiler/backend/passes/quick-specialize:specializer",
-        "//compiler/base",
-        "//compiler/lemmas/goals:goal_lemmas",
-        "//compiler/limits",
-        "//compiler/mir",
-        "//compiler/pool",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "pause_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":pause_tests.tests",
-)
-
-rattle_test(
-    name = "pause_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":pause_tests",
-    proved = False,
-)

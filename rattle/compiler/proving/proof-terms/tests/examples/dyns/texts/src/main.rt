@@ -14,19 +14,3 @@ fn length(payload: &(dyn Any + Send)) -> usize {
     } else if let Some(text) = payload.downcast_ref::<String>() {
         text.len()
     } else {
-        0
-    }
-}
-
-fn replace(value: &mut dyn Any) {
-    if let Some(text) = value.downcast_mut::<&'static str>() {
-        *text = "four";
-    }
-}
-
-fn main() -> ExitCode {
-    let mut text = "a";
-    replace(&mut text);
-    let boxed: Box<dyn Any + Send> = Box::new(String::from("abc"));
-    ExitCode::from((length(&text) + length(&*boxed) + length(&1u8)) as u8)
-}

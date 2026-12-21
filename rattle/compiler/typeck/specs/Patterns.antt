@@ -35,39 +35,3 @@ mod _ (ids : Ids) where
       HasTy ids ty × HasRun ids Column.types run × (run.start + count ≤ run.end)
   HasWhole (Whole.Variant it) _ = HasConstructor it
   HasWhole (Whole.ArrayOf ty) _ = HasTy ids ty
-
-  abbrev pub HasPositional : Positional → Type 0
-  HasPositional it =
-      HasTest it.test
-      × HasWhole it.whole it.positions.count
-      × HasFilling ids Column.subpatterns it.filled
-
-  abbrev pub HasNamed : Named → Type 0
-  HasNamed it =
-      HasTest it.test × HasConstructor it.constructor × HasFilling ids Column.subpatterns it.filled
-
-  abbrev pub HasElements : Elements → Type 0
-  HasElements it =
-      HasTest it.slice × HasTy ids it.element × HasFilling ids Column.subpatterns it.filled
-
-  abbrev pub HasStep : Step → Type 0
-  HasStep (Step.Compound _ subject) = HasTy ids subject.ty
-  HasStep (Step.Done it) = HasPattern ids it
-
-  abbrev pub HasWaitingPattern : Waiting → Type 0
-  HasWaitingPattern (Waiting.Bound _ _ subject) = HasTy ids subject.ty
-  HasWaitingPattern (Waiting.Pointee _ ty) = HasTy ids ty
-  HasWaitingPattern (Waiting.RangeStart test _ _) = HasTest test
-  HasWaitingPattern (Waiting.RangeEnd test start _) = HasTest test × IfSome start (HasPattern ids)
-  HasWaitingPattern (Waiting.FirstAlternative _ _ subject _) = HasTy ids subject.ty
-  HasWaitingPattern (Waiting.LaterAlternative it _) = HasAlternatives it
-  HasWaitingPattern (Waiting.PositionalField it _) = HasPositional it
-  HasWaitingPattern (Waiting.NamedField it _) = HasNamed it
-  HasWaitingPattern (Waiting.Element it _) = HasElements it
-
-  abbrev pub HasShare : (ℕ × Pattern) × (Share × Ty) → Type 0
-  HasShare (part, (_, whole)) = HasSubpattern ids part × HasTy ids whole
-
--- Few proofs need to look into this.
-unfoldable pub HasWaitingPatterns : Ids → List Waiting → Type 0
-HasWaitingPatterns ids = All (HasWaitingPattern ids)

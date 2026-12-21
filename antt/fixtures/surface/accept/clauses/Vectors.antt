@@ -22,27 +22,3 @@ data ℕ : Type 0 where
 data Bool : Type 0 where
   true false : Bool
 
-infixr 5 ◌∷◌
-data Vec {ℓ} (A : Type ℓ) : ℕ → Type ℓ where     -- left of the colon: parameters; right: indices
-  []  : Vec A zero
-  ◌∷◌ : {n : ℕ} → A → Vec A n → Vec A (suc n)    -- a constructor implicit: a real field, determined by the target
-
-abbrev vhead {ℓ} : {A : Type ℓ} {n : ℕ} → Vec A (suc n) → A
-vhead (x ∷ xs) = x                 -- the index  suc n  is not a variable, so an equation on it is inserted:
-                                   --   the [] case would need zero = suc n and is impossible (omitted);
-                                   --   the ∷ case solves m := n.  explain vhead  shows the equations (§2.3, Q4)
-abbrev vtail {ℓ} : {A : Type ℓ} {n : ℕ} → Vec A (suc n) → Vec A n
-vtail (x ∷ xs) = xs
-
-abbrev vfilterLen {ℓ} : {A : Type ℓ} {n : ℕ} (p : A → Bool) (xs : Vec A n) → (k : ℕ) × Vec A k
-vfilterLen {A = A} p v = elim v as (λ _ _. (k : ℕ) × Vec A k)
-  [ []           ↦ (zero , [])
-  | x ∷ (xs → r) ↦ elim (p x)      -- match on p x mid-definition; the goal does not mention it, so the
-      [ true  ↦ (suc r.0 , x ∷ r.1)          -- motive is constant — stated, not guessed
-      | false ↦ r ] ]
-
-abbrev not : Bool → Bool
-not = elim [ true ↦ false | false ↦ true ]
-
-abbrev kept : (k : ℕ) × Vec Bool k
-kept = vfilterLen not (vtail (vhead (false ∷ []) ∷ false ∷ true ∷ false ∷ []))

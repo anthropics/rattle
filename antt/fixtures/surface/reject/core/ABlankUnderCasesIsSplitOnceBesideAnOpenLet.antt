@@ -9,14 +9,3 @@ data N : Type 0 where
 data B : Type 0 where
   tt' ff : B
 record Rc : Type 0 where
-  a : N
-  b : B
-data K (A : Type 0) : A → Type 0 where
-abbrev the : (A : Type 0) → A → A
-the A x = x
-abbrev f4 : N → B
-f4 z = ((the Rc (record { a = z; b = ff })).b)
-f4 (s z) = ff
-f4 (s (s n)) = ((the Rc (record { a = n; b = (f4 n) })).b)
-p : (y : N) → (r : Rc) → let m2 : N → _ = λ h2. _ in let m3 : N → 𝕀 → N = λ h0 h1. _ in let e0 : (f : 𝕀) → K B (f4 (m3 y f)) → K B (f4 r.a) = λ f kk. kk in N
-p y r = z

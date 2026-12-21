@@ -35,39 +35,3 @@ mod Prf where
 
 pub mod Matrix where
   mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃dn : DecidableEq n⦄
-      ⦃nen : Nonempty n⦄ ⦃mR : AddMonoidWithOne R⦄ where
-    instance pub char_p : (p : ℕ) ⦃chRp : CharP R p⦄ → CharP (Matrix n n R) p
-    char_p p = CharP.mk λ _. simp (← diagonal-zero) (
-        simp (diagonal-eq-diagonal_iff, decode)
-          (simp (CharP.cast-eq-zero_iff _ p) (simp forall_const Iff.rfl)))
-
-    instance pub char_zero : ⦃czR : CharZero R⦄ → CharZero (Matrix n n R)
-    char_zero = CharZero.mk (Injective.fold λ a b h. Nat.cast_inj.0 (go a b h))
-      where
-        i0 : n
-        i0 = Classical.of_nonempty
-
-        t : (i0 ≡ᵖ i0) ≡ ⊤ᵖ
-        t = Eq.prop_intro (λ _. in_true) λ _. in_refl
-
-        go : (a b : ℕ)
-            → ℕ↑ {R = Matrix n n R} ⦃ncR = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_nat_cast⦄
-                a
-              ≡ ℕ↑ ⦃ncR = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_nat_cast⦄ b
-            → ℕ↑ {R = R} ⦃ncR = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_nat_cast⦄ a
-              ≡ ℕ↑ ⦃ncR = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_nat_cast⦄ b
-        go a b h =
-            rw (nat_cast_apply, nat_cast_apply, ite-eq_left_of_eq-true a 0 t,
-                ite-eq_left_of_eq-true b 0 t)
-              at (ap (λ M. ⇓ ⦃d = mathlib.LinearAlgebra.Matrix.Defs.Matrix.unwrap-cast⦄ M i0 i0) h)
-
-    instance pub exp_char : {p : ℕ} ⦃ecRp : ExpChar R p⦄ → ExpChar (Matrix n n R) p
-    unfolding ExpCharᵖ
-    exp_char ⦃ecRp⦄ = Prf.rec (hlevel props) go ecRp.out
-      where
-        go : {q : ℕ} → ExpCharᴰ R q → ExpChar (Matrix n n R) q
-        go (ExpChar.zeroᴰ i) = ExpChar.zero ⦃czR = char_zero ⦃czR = i⦄⦄
-        go (ExpChar.primeᴰ q hp hc) = ExpChar.prime hp ⦃hchar = char_p q ⦃chRp = hc⦄⦄
-
-pub from Matrix use
-    char_p as Matrix-char_p, char_zero as Matrix-char_zero, exp_char as Matrix-exp_char

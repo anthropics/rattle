@@ -17,22 +17,3 @@ from mathlib.Base.Int use ℤ_coded
 from mathlib.CategoryTheory.Category.Basic use Category
 from mathlib.CategoryTheory.Preadditive.Basic use Preadditive
 from mathlib.CategoryTheory.Shift.Basic use shift_functor
-from mathlib.Instances.Parts.Algebra use add_groups
-from mathlib.Instances.Parts.Limits use additive_categories
-from mathlib.Prelude.Base use Coded, ℤ
-mod ComplexShape where
-  pub from mathlib.Algebra.Homology.ComplexShape.ComplexShape use up
-mod Functor where
-  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive
-pub mod HomotopyCategory where
-  pub from mathlib.Algebra.Homology.HomotopyCategory.Shift.HomotopyCategory use
-      additive_int_up_shift_functor
-
-pub mod HomotopyCategory where
-  instance pub additive_int_up_shift_functor' {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {n : ℤ}
-      → Functor.Additive (shift_functor (HomotopyCategoryᶜ 𝒞 (ComplexShape.up ℤ)) n)
-  additive_int_up_shift_functor' {C} {n} = HomotopyCategory.additive_int_up_shift_functor C n
-
-pub from HomotopyCategory use
-    additive_int_up_shift_functor' as HomotopyCategory-additive_int_up_shift_functor'

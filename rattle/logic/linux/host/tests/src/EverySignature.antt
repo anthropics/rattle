@@ -9,14 +9,3 @@ from RattleLinux.Proofs use call_table
 from RattleLinuxHost.Host {𝓁} use linux_host
 from RattleLinuxHost.Proofs {𝓁} use known_linux
 from RattleLinuxSignatures.Signatures use all_shapes, named
-from RattleStatements.Linking.Programs {𝓁} use HostFact
-from std.List use drop, map
-from std.Path use refl, ◌≡◌
-
-every_signature : (limits : CompilationConfig)
-    → map (λ (it : String × _). makes_system_call it.0 (named it.0)) all_shapes
-      ≡ map
-          (λ (it : HostFact (linux_host limits)). of_the_host it.id it.Holds)
-          (drop 7 (known_linux limits).facts)
-unfolding call_table
-every_signature _ = refl

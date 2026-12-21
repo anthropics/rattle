@@ -17,21 +17,3 @@ abbrev IsOfHLevel-Retract-ret {ℓ ℓ₁} :
 IsOfHLevel-Retract-ret f g h x y q = ◌∙◌ (sym (h x)) (◌∙◌ (cong g q) (h y))
 
 abbrev IsOfHLevel-Retract-ret_ok {ℓ ℓ₁} :
-    {A : Type ℓ₁}
-    → {B : Type ℓ} → (f : A → B) → (g : B → A) → (h : (x : A) → ◌≡◌ {ℓ₁} {A = A} (g (f x)) x)
-    → (x : A) → (y : A) → (p : ◌≡◌ {ℓ₁} {A = A} x y)
-    → ◌≡◌ {ℓ₁} {A = ◌≡◌ {ℓ₁} {A = A} x y} (IsOfHLevel-Retract-ret f g h x y (cong f p)) p
-IsOfHLevel-Retract-ret_ok {A = A} f g h x y p =
-    J {ℓ₁, ℓ₁} {A = A} {x = x}
-      (λ y p. ◌≡◌ {ℓ₁} {A = ◌≡◌ {ℓ₁} {A = A} x y} (IsOfHLevel-Retract-ret f g h x y (cong f p)) p)
-      (◌∙◌ (cong (λ s. ◌∙◌ (sym (h x)) s) (sym (l_unit (h x)))) (l_cancel (h x))) {y = y} p
-
-abbrev pub IsOfHLevel-Retract {ℓ ℓ₁} :
-    {A : Type ℓ₁}
-    → (n : HLevel) → {B : Type ℓ} → (f : A → B) → (g : B → A)
-    → (h : (x : A) → ◌≡◌ {ℓ₁} {A = A} (g (f x)) x) → (x : IsOfHLevel {ℓ} n B) → IsOfHLevel {ℓ₁} n A
-IsOfHLevel-Retract {A = A} zero {B = B} = IsContr-Retract {ℓ, ℓ₁} {A = A} {B = B}
-IsOfHLevel-Retract {A = A} (suc zero) {B = B} = IsProp-Retract {ℓ, ℓ₁} {A = A} {B = B}
-IsOfHLevel-Retract {A = A} (suc (suc n)) {B = B} = λ f g h lev x y.
-    IsOfHLevel-Retract {A = ◌≡◌ {ℓ₁} {A = A} x y} (suc n) (cong f)
-      (IsOfHLevel-Retract-ret f g h x y) (IsOfHLevel-Retract-ret_ok f g h x y) (lev (f x) (f y))

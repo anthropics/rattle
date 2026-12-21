@@ -14,18 +14,3 @@ context-openings-impl-Context-hider_of = record {
       λ now. loops.Counted now.opening-iterator-initial now.opening-iterator λ opening-index. Unit;
 }
 
-abbrev pub context-openings-impl-Context-needs_opening :
-    goal.context-openings-impl-Context-needs_opening-given {0}
-context-openings-impl-Context-needs_opening = record {
-  loop-parameter = λ now.
-      loops.Ranged now.parameter-initial
-        (λ at. now.parameter-initial ≤ now.parameter-end → at ≤ now.parameter-end) now.parameter
-        λ parameter-at. Unit;
-}
-
-abbrev pub context-openings-impl-Context-next_parameters :
-    goal.context-openings-impl-Context-next_parameters-given {0}
-context-openings-impl-Context-next_parameters = record {
-  loop-opening =
-      λ now. loops.Counted now.opening-iterator-initial now.opening-iterator λ opening-index. Unit;
-}

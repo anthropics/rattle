@@ -32,36 +32,3 @@ pub fn max(x: u8, y: u8) -> u8
 #[total]
 pub struct Tally {
     count: u8,
-}
-
-impl Model for Tally {
-    ghost Value = { ℕ };
-    ghost Tally = { λ count. count };
-}
-
-impl Tally {
-    #[total]
-    pub fn new(count: u8) -> Tally
-        ensures { result ≡ count }
-    {
-        Tally { count }
-    }
-
-    #[total]
-    pub fn count(&self) -> u8
-        ensures { result ≡ self.now }
-    {
-        self.count
-    }
-}
-
-#[total]
-pub async fn ready(x: u8) -> u8
-    ensures { result ≡ x }
-{
-    pause().await;
-    x
-}
-
-#[total]
-async fn pause() {}

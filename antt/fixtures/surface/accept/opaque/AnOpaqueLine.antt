@@ -16,20 +16,3 @@ abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 ◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
 abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-refl {a = a} = λ _. a
-
-cube : (i : 𝕀) → ℕ [ ]
-cube i = zero
-
-line : (i : 𝕀) → ℕ
-line i = zero
-
-part : (φ : 𝔽) → [ φ ] → ℕ
-part φ = [ φ ↦ zero ]
-
-abbrev line-at : (i : 𝕀) → line i ≡ zero
-unfolding line
-line-at i = refl
-
-abbrev stuck : (i : 𝕀) → line i ≡ line i
-stuck i = refl

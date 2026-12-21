@@ -23,27 +23,3 @@ error: this orders a load, which can't release; use `Acquire` or `SeqCst`
    |                                                         ^^^^^^^
 
 error: this orders a load, which can't release; use `Acquire` or `SeqCst`
-  --> orderings.rt:15:61
-   |
-15 |     let _ = flag.compare_exchange_weak(true, false, AcqRel, AcqRel);
-   |                                                             ^^^^^^
-
-error: this orders a load, which can't release; use `Acquire` or `SeqCst`
-  --> orderings.rt:16:39
-   |
-16 |     let _ = flag.fetch_update(AcqRel, Release, |old| Some(!old));
-   |                                       ^^^^^^^
-
-error: a fence can't be `Relaxed`
-  --> orderings.rt:20:11
-   |
-20 |     fence(Relaxed);
-   |           ^^^^^^^
-
-error: a fence can't be `Relaxed`
-  --> orderings.rt:21:20
-   |
-21 |     compiler_fence(Relaxed);
-   |                    ^^^^^^^
-
-found 8 errors

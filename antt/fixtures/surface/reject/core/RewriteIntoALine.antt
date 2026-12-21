@@ -7,11 +7,3 @@
 -- Accepted with `(j : 𝕀) → F n [ ]`: accept/core/RewriteIntoALineTwin.antt.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-abbrev bad : (F : ℕ → Type 0) (n m : ℕ) (e : n ≡ m) → ((j : 𝕀) → F m) → (j : 𝕀) → F n
-bad F n m e t = rw e t

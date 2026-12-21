@@ -35,39 +35,3 @@ pub mod MonoidalCoherence where
 
   mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
       (X Y Z : C) where
-    abbrev pub whisker_left :
-        ⦃mcYZ : MonoidalCoherence 𝒞 Y Z⦄ → MonoidalCoherence 𝒞 (X ⊗ᶜ⟨ monC ⟩ Y) (X ⊗ᶜ⟨ monC ⟩ Z)
-    whisker_left = record { iso = X ◁ᵢ MonoidalCoherence-iso 𝒞 }
-
-    abbrev pub whisker_right :
-        ⦃mcXY : MonoidalCoherence 𝒞 X Y⦄ → MonoidalCoherence 𝒞 (X ⊗ᶜ⟨ monC ⟩ Z) (Y ⊗ᶜ⟨ monC ⟩ Z)
-    whisker_right = record { iso = MonoidalCoherence-iso 𝒞 ▷ᵢ Z }
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ where
-    mod _ (X Y : C) ⦃mcXY : MonoidalCoherence 𝒞 X Y⦄ where
-      abbrev pub left : MonoidalCoherence 𝒞 (𝟙ᵗ monC ⊗ᶜ⟨ monC ⟩ X) Y
-      left = record { iso = λ_ monC X ≪≫ MonoidalCoherence-iso 𝒞 }
-
-      abbrev pub left' : MonoidalCoherence 𝒞 X (𝟙ᵗ monC ⊗ᶜ⟨ monC ⟩ Y)
-      left' = record { iso = MonoidalCoherence-iso 𝒞 ≪≫ Iso.symm (λ_ monC Y) }
-
-      abbrev pub right : MonoidalCoherence 𝒞 (X ⊗ᶜ⟨ monC ⟩ 𝟙ᵗ monC) Y
-      right = record { iso = ρ_ monC X ≪≫ MonoidalCoherence-iso 𝒞 }
-
-      abbrev pub right' : MonoidalCoherence 𝒞 X (Y ⊗ᶜ⟨ monC ⟩ 𝟙ᵗ monC)
-      right' = record { iso = MonoidalCoherence-iso 𝒞 ≪≫ Iso.symm (ρ_ monC Y) }
-
-    abbrev pub assoc : (X Y Z W : C) ⦃mcXY : MonoidalCoherence 𝒞 (X ⊗ᶜ⟨ monC ⟩ Y ⊗ᶜ⟨ monC ⟩ Z) W⦄
-        → MonoidalCoherence 𝒞 ((X ⊗ᶜ⟨ monC ⟩ Y) ⊗ᶜ⟨ monC ⟩ Z) W
-    assoc X Y Z W = record { iso = α_ monC X Y Z ≪≫ MonoidalCoherence-iso 𝒞 }
-
-    abbrev pub assoc' : (W X Y Z : C) ⦃mcWX : MonoidalCoherence 𝒞 W (X ⊗ᶜ⟨ monC ⟩ Y ⊗ᶜ⟨ monC ⟩ Z)⦄
-        → MonoidalCoherence 𝒞 W ((X ⊗ᶜ⟨ monC ⟩ Y) ⊗ᶜ⟨ monC ⟩ Z)
-    assoc' W X Y Z = record { iso = MonoidalCoherence-iso 𝒞 ≪≫ Iso.symm (α_ monC X Y Z) }
-
-pub from MonoidalCoherence use refl as MonoidalCoherence-refl
-
--- ── rulesets
-pub ruleset unmarked = (MonoidalCoherence.assoc', MonoidalCoherence.whisker_left,
-    MonoidalCoherence.whisker_right, MonoidalCoherence.left', MonoidalCoherence.left,
-    MonoidalCoherence.right', MonoidalCoherence.right, MonoidalCoherence.assoc)

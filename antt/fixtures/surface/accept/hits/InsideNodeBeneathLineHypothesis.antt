@@ -31,35 +31,3 @@ data Fin : ℕ → Type 0 where
   fz : {n : ℕ} → Fin (suc n)
   fs : {n : ℕ} → Fin n → Fin (suc n)
 abbrev FinS : Susp Bool → ℕ → Type 0
-FinS north n = Fin n
-FinS south n = Fin n
-FinS (merid b i) n = Fin n
-
-abbrev kd2 : (s : Susp Bool) → (m : ℕ) → FinS s m → ℕ
-kd2 north zero y = elim y [ ]
-kd2 north (suc m) fz = m
-kd2 north (suc m) (fs y) = m
-kd2 south zero y = elim y [ ]
-kd2 south (suc m) fz = m
-kd2 south (suc m) (fs y) = m
-kd2 (merid a j) zero y = elim y [ ]
-kd2 (merid a j) (suc m) fz = m
-kd2 (merid a j) (suc m) (fs y) = m
-
-data Box : Type 0 where
-  box : ℕ → Box
-abbrev unbox : Box → ℕ
-unbox (box n) = n
-abbrev kd3 : (s : Susp Bool) → (b : Box) → FinS s (unbox b) → ℕ
-kd3 north (box zero) y = elim y [ ]
-kd3 north (box (suc m)) fz = m
-kd3 north (box (suc m)) (fs y) = m
-kd3 south (box zero) y = elim y [ ]
-kd3 south (box (suc m)) fz = m
-kd3 south (box (suc m)) (fs y) = m
-kd3 (merid a j) (box zero) y = elim y [ ]
-kd3 (merid a j) (box (suc m)) fz = m
-kd3 (merid a j) (box (suc m)) (fs y) = m
-
-abbrev probe : (j : 𝕀) → ℕ
-probe j = kd2 (merid true j) (suc (suc zero)) (fs fz)

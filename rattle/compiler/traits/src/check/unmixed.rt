@@ -32,37 +32,3 @@ pub(crate) fn check_unmixed(
         }
     }
     Ok(())
-}
-
-fn has_named_impl(items: &Items, table: &Table) -> bool {
-    for index in 0..table.len() {
-        if let Head::Impl(id) = table.head_at(Ty::from_index(index))
-            && matches!(items.find(id), Some(item) if item.is_named_impl())
-        {
-            return true;
-        }
-    }
-    false
-}
-
-fn mixing_at(
-    items: &Items,
-    impls: &Impls,
-    inference: &mut Inference,
-    item: &Item,
-    written: Ty,
-) -> Option<Mixing>
-    requires item { IsIn items.now item.now }
-    requires written { Has item.now.table written }
-{
-    if !matches!(item.table().head_at(written), Head::Impl(_)) {
-        return None;
-    }
-    let solver = solver_for_header(items, impls, inference, item)?;
-    let (parameters, mut goals) = (own_parameters(inference, item), inference.take_goals());
-    let witness = inference.instantiate(item.table(), written, parameters.as_slice(), &mut goals);
-    if !solver.solve_fully(inference, goals) {
-        return None;
-    }
-    solver.mixing_in_impl(inference, witness)
-}

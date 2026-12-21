@@ -15,19 +15,3 @@ from std.Path use refl
 abbrev leaving : ℕ → Callee
 leaving number = record (pair_names.callee number) { leaves = true }
 
-abbrev given_up : ℕ → Places
-given_up number = record (pair_places number) { leaves = true }
-
-pub function_may_leave : (number : ℕ) → IsTold (leaving number) (given_up number)
-function_may_leave _ =
-    (record { is_no_step = refl; parameters = refl; results = refl; words = omega }, refl,
-      λ _. refl)
-
-pub row_has_to_say_so : (number : ℕ) → ¬ IsTold (pair_names.callee number) (given_up number)
-row_has_to_say_so _ told = false≢true (told.2 refl)
-
-pub routine_never_leaves : (number : ℕ)
-    → ¬ IsTold
-        (record (leaving number) { action = to_symbol (Symbol.Runtime Runtime.Copy) })
-        (given_up number)
-routine_never_leaves _ told = false≢true (told.2 refl)

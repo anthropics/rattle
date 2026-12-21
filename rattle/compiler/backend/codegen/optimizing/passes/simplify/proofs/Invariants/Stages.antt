@@ -15,19 +15,3 @@ pub from Rattle.simplify.crate.invariants.Stages.Lookups {𝓁} use stages-looku
 pub from Rattle.simplify.crate.invariants.Stages.Maps {𝓁} use stages-maps-flatten_map_loops
 pub from Rattle.simplify.crate.invariants.Stages.Shaping {𝓁} use stages-shaping-split_by_states
 pub from Rattle.simplify.crate.invariants.Stages.Sharing {𝓁} use
-    stages-sharing-add_all_lows, stages-sharing-share_words
-pub from Rattle.simplify.crate.invariants.Stages.Threading {𝓁} use stages-threading-thread_rounds
-pub from Rattle.simplify.crate.invariants.Stages.Widening {𝓁} use
-    stages-widening-optimize_loops, stages-widening-unroll_fully
-from Rattle.equation_func.specs.Views use StateOk
-use Rattle.simplify.crate.given {𝓁} as goal
-from Rattle.simplify.specs.Bounds.Lent use Stepped
-from Rattle.simplify.specs.View use Analyzed
-
-abbrev pub stages-part_asked_twice : goal.stages-part_asked_twice-given {0}
-stages-part_asked_twice = record {
-  loop-counter = λ now.
-      Stepped now.args.f.old now.f.old now.spare.old now.s.old
-      × StateOk now.eq.old.state
-      × Analyzed now.s.old.analyses now.f.old;
-}

@@ -11,16 +11,3 @@ ghost {
 };
 ghost {
   from Rattle.equation.specs.Limit use SomeLightIsExpected, SomeSolutionExists, SpecConverges
-};
-
-/// It does nothing, and builds only if each theorem is proved.
-pub fn holds<level l>()
-where
-    l >= 2,
-    logic l
-    ensures {
-        BiasIsAtMostSpread × PictureShowsEstimate
-        × SpecConverges × SomeLightIsExpected × SomeSolutionExists
-        × FurnaceIsOrdinary × FloorShowsItsColor × FloorHasLittleSpread
-    }
-{}

@@ -16,20 +16,3 @@ data T : ℕ → Type 0 where
 abbrev written : T 1000000000000 → ℕ
 written x = suc (elim x as (λ k t. ℕ) [ c ↦ 1 | d y ↦ 2 ])
 
-abbrev written-c : Id ℕ (written c) 2
-written-c = refl
-
--- a match at a variable index, in a helper that takes the index as an argument of its own. Its result type may name the value
-abbrev P : {n : ℕ} → T n → Type 0
-P c = ℕ
-P (d y) = ℕ
-
-abbrev helper : {n : ℕ} → (x : T n) → P x
-helper c = 1
-helper (d y) = 2
-
-abbrev wanted : (x : T 1000000000000) → P x
-wanted x = helper x
-
-abbrev wanted-c : Id ℕ (wanted c) 1
-wanted-c = refl

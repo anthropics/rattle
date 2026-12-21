@@ -26,30 +26,3 @@ IsOfScalar term known =
     × (ty : Ty) × (get_elem? scalars term ≡ some (ty_of ty))
     × (known.ty ≡ kept_type ty)
 
--- It is right for any specializer.
-abbrev pub Lasts : (term : ℕ) → Known → Type 0
-Lasts term known = IsEmpty known ⊎ IsOfScalar term known
-
-abbrev pub AreLastingBut : (entries : List Known) (learned : List ℕ) → Type 0
-AreLastingBut entries learned =
-    (term : ℕ) (entry : Known)
-    → get_elem? entries term ≡ some entry
-    → Lasts term entry ⊎ IsIn term learned
-
--- Only these terms have entries that may not last, and each has its place.
-pub record AreLearned (entries : List Known) (learned : List ℕ) : Type 0 where
-  pub only : AreLastingBut entries learned
-  pub inside : greatest suc learned ≤ length entries
-
-abbrev pub HasRoomFor : (old new : List Known) (term : ℕ) → Type 0
-HasRoomFor old new term = (length old ≤ length new) × (term < length new)
-
-abbrev pub AreLasting : List Known → Type 0
-AreLasting entries =
-    (term : ℕ) (entry : Known) → get_elem? entries term ≡ some entry → Lasts term entry
-
-abbrev pub Remembers : (old new : List Known) (term : ℕ) → Known → Type 0
-Remembers old new term known =
-    (other : ℕ) (entry : Known)
-    → get_elem? new other ≡ some entry
-    → (get_elem? old other ≡ some entry) ⊎ IsEmpty entry ⊎ ((other ≡ term) × (known ≡ entry))

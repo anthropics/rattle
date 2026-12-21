@@ -26,30 +26,3 @@ impl Tc<'_, '_> {
     pub fn without_lets(&mut self, cx: Cx, v: Val) -> Tm {
         let by = super::without_lets(self, cx);
         let read = self.m.read_at(&by, v, Val::NONE, cx.depth);
-        read.unwrap_or_else(|_| self.m.quote(cx, v))
-    }
-
-    /// `v` with what has been noted so far for the unknowns of `over` put in their places by `Tc::written_in`, which solves no blank.
-    /// If nothing can be put in, or that fails, `v` stays.
-    pub fn noted_in(
-        &mut self,
-        cx: Cx,
-        v: Val,
-        over: &Pattern,
-        terms: &[(Key, Val)],
-        levels: &[(u32, Level)],
-    ) -> Val {
-        if !v.meta() || terms.is_empty() && levels.is_empty() {
-            return v;
-        }
-        (self.written_in(cx, v, &over.terms, terms, levels)).unwrap_or(v)
-    }
-
-    /// Whether an unknown's type `ty` is still a type after `noted_in`. It is checked only if the pattern has level unknowns, which alone can break it.
-    pub fn is_a_sort(&mut self, cx: Cx, ty: Val, pattern: &Pattern) -> bool {
-        pattern.levels.is_empty() || {
-            let t = self.m.quote(cx, ty);
-            self.sort(cx, t).is_ok()
-        }
-    }
-}

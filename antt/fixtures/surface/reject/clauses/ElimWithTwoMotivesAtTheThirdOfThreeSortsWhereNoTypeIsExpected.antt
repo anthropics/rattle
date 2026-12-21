@@ -21,26 +21,3 @@ abbrev n1 : ℕ
 n1 = suc zero
 
 abbrev n2 : ℕ
-n2 = suc n1
-
-abbrev n3 : ℕ
-n3 = suc n2
-
-abbrev n10 : ℕ
-n10 = (n2 + n3) + (n2 + n3)
-
-mutual
-  data A : Type 0 where
-    a0 : A
-    ab : B → A
-
-  data B : Type 0 where
-    b0 : B
-    bc : C → B
-
-  data C : Type 0 where
-    c0 : C
-    ca : A → C
-
-a : C → ℕ → ℕ
-a x m = (elim x as (λ _. ℕ → ℕ) (λ _. ℕ → ℕ) [ a0 ↦ λ k. k | ab b ↦ λ k. k | b0 ↦ λ k. k | bc c ↦ λ k. k | c0 ↦ λ k. k | ca y ↦ λ k. k ]) m

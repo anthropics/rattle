@@ -23,27 +23,3 @@ pub fn is_in_loop(code: &[u8], position: usize) -> bool {
         if let Some(back) = jump_back(&code[index..]) {
             if back >= index - position && back <= index {
                 return true;
-            }
-        }
-    }
-    false
-}
-
-pub fn has_loop(code: &[u8]) -> bool {
-    for index in 0..code.len() {
-        if is_in_loop(code, index) {
-            return true;
-        }
-    }
-    false
-}
-
-/// How far before its own start the first instruction jumps.
-fn jump_back(code: &[u8]) -> Option<usize> {
-    match *code {
-        [0x70..=0x7F | 0xEB, low, ..] if low >= 0x80 => (256 - low as usize).checked_sub(2),
-        [0xE9, low, 0xFF, 0xFF, 0xFF, ..] => (256 - low as usize).checked_sub(5),
-        [0x0F, 0x80..=0x8F, low, 0xFF, 0xFF, 0xFF, ..] => (256 - low as usize).checked_sub(6),
-        _ => None,
-    }
-}

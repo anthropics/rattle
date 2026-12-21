@@ -17,21 +17,3 @@ from mathlib.Prelude.Algebra use
     NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
     NonUnitalNonAssocSemiring-to_add_comm_monoid, Semiring-to_non_assoc_semiring,
     StarAddMonoid-to_involutive_star, StarRing-to_star_add_monoid
-from mathlib.Prelude.Analysis use NnReal-coded, NnReal-semiring, Real-comm_ring, ℝ, ℝ≥0
-from mathlib.Prelude.Topology use
-    PseudoMetricSpace-to_uniform_space, Real-pseudo_metric_space, UniformSpace-to_topological_space
-from mathlib.Topology.Algebra.Star use ContinuousStar
-use mathlib.Topology.Continuous.Continuous
-from mathlib.Topology.MetricSpace.Pseudo.Constructions use NnReal-pseudo_metric_space
-
-pub mod Real where
-  instance pub continuous_star : ContinuousStar ℝ
-  continuous_star = search Continuous.id
-
-pub from Real use continuous_star as Real-continuous_star
-
-pub mod NnReal where
-  instance pub continuous_star : ContinuousStar ℝ≥0
-  continuous_star = search Continuous.id
-
-pub from NnReal use continuous_star as NnReal-continuous_star

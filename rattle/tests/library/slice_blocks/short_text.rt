@@ -18,22 +18,3 @@ fn main() {
             wrong += (extra > 0 && (needle.starts_with(&text) || needle.cmp(&text) != Less)) as u32;
             wrong += ((text.as_str() == needle.as_str()) != (extra == 0)) as u32;
             checks += 3;
-
-            for at in 0..len {
-                let mut other = needle.clone().into_bytes();
-                for (byte, order) in [(b'a', Greater), (b'z', Less)] {
-                    other[at] = byte;
-                    let other = std::str::from_utf8(&other).unwrap();
-                    wrong += (text.starts_with(other) || back.ends_with(other)) as u32;
-                    wrong += (text.strip_prefix(other).is_some() || back.strip_suffix(other).is_some()) as u32;
-                    wrong += (text.as_str().cmp(other) != order || (text.as_str() < other) != (order == Less)) as u32;
-                    wrong += (text.cmp(&other.to_string()) != order) as u32;
-                    wrong += (text.as_str() == other || other == text.as_str()) as u32;
-                    checks += 5;
-                }
-            }
-        }
-    }
-    println!("{checks} checks, {wrong} wrong");
-    println!("{} {}", "identifier_12".starts_with("identifier_1"), "é".cmp("z") == Greater);
-}

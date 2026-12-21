@@ -28,32 +28,3 @@ mod Set where
 pub mod Multiplicative where
   pub of_add-image-set_add {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (s t : Set M)
       → of_add· '' (s + t) ≡ of_add· '' s * of_add· '' t
-  of_add-image-set_add s t =
-      rw (← Set.image2-add, Set.image-image2_distrib {f' = λ a b. a * b} of_add-add, Set.image2-mul)
-
-  pub of_add-image-nsmul {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (n : ℕ) (s : Set M)
-      → of_add· '' (n • s) ≡ (of_add· '' s) ^ n
-  of_add-image-nsmul {M} zero s =
-      rw (zero-nsmul s, Set.image-zero, pow-zero {M = Set (Multiplicative M)}) refl
-  of_add-image-nsmul {M} (suc n) s =
-      rw (succ-nsmul s n, of_add-image-set_add, of_add-image-nsmul n s,
-          pow-succ {M = Set (Multiplicative M)})
-        refl
-
-  pub to_add-image-set_mul {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (s t : Set (Multiplicative M))
-      → to_add· '' (s * t) ≡ to_add· '' s + to_add· '' t
-  to_add-image-set_mul s t = rw (Set.image-image2_distrib {f' = ◌+◌} to_add-mul)
-
-  pub to_add-image-nsmul {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (n : ℕ) (s : Set (Multiplicative M))
-      → to_add· '' (s ^ n) ≡ n • to_add· '' s
-  to_add-image-nsmul {M} zero s =
-      rw (pow-zero s, Set.image-one, zero-nsmul {M = Set M}, ← Set.singleton-zero {α = M})
-        unfold DFunLike.coe Multiplicative in refl
-  to_add-image-nsmul (suc n) s =
-      rw (pow-succ s n, to_add-image-set_mul, to_add-image-nsmul n s, succ-nsmul) refl
-
--- ── rulesets
-pub ruleset simps = (Multiplicative.of_add-image-set_add, Multiplicative.to_add-image-set_mul,
-    Multiplicative.of_add-image-nsmul, Multiplicative.to_add-image-nsmul)

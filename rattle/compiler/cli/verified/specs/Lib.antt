@@ -10,15 +10,3 @@ pub mod Results
 pub mod Streams
 from Prim.Native.Nat use ℕ
 from Rattle.std.specs.System.Io use Exchange, bytes_in, bytes_out
-from Rattle.verified.specs.Compiling {𝓁} use Compiles
-from Rattle.verified.specs.Streams use HasEnded, IsMirStep, NoneFailed
-from std.List use List
-from std.Logic use ◌⊎◌
-from std.Path use ◌≡◌
-
--- The front end has no spec, so nothing is claimed of what `mir` writes.
-abbrev pub Exits : (arguments : List (List ℕ)) (status : ℕ) → List Exchange → Type 0
-Exits arguments status calls =
-    status ≡ 0
-    → IsMirStep arguments
-      ⊎ (NoneFailed calls × HasEnded calls × Compiles (bytes_in 0 calls) (bytes_out 1 calls))

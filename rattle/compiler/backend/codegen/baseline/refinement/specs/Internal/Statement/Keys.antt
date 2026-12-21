@@ -18,23 +18,3 @@ from std.Option use Option, none, some
 mod _ (plan : Plan) where
   abbrev pub tag_for_key : ShapeId → (key : ℕ) → Option ℕ
   tag_for_key shape key =
-      cond (ltb key (plan.shapes.variant_count shape)) (plan.shapes.tag_of_variant shape key) none
-
-  -- A key that is no variant with a tag can't be met.
-  abbrev pub by_tag : ShapeId → List Case → List Case
-  by_tag _ [] = []
-  by_tag shape (first ∷ rest) = with_key (tag_for_key shape first.0) first.1 (by_tag shape rest)
-
-  abbrev pub cases_for : (tags : Option ShapeId) → List Case → List Case
-  cases_for (some shape) cases = by_tag shape cases
-  cases_for none cases = cases
-
-  abbrev pub KeyCode : Rvalue → (tags : Option ShapeId) → Fragment
-  KeyCode (variant_of source) tags = KeyOf plan source tags
-  KeyCode (variant_at place) tags = KeyAt plan place tags
-  KeyCode _ _ = Never
-
-  pub record JumpOnVariant (rvalue : Rvalue) (cases : List Case) (default : Label) (at : Placement)
-      (from to : ℕ) : Type 0 where
-    pub tags : Option ShapeId
-    pub code : (KeyCode rvalue tags ▹ JumpToCase false (cases_for tags cases) default) at from to

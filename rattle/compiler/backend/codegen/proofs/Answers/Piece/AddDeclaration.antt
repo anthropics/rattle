@@ -12,16 +12,3 @@ from std.Path use ◌∙◌
 
 pub piece-add_declaration-returns-clause-adds : goal.piece-add_declaration-returns-clause-adds-goal
 piece-add_declaration-returns-clause-adds known = elim known.match-put.branch [
-  | inl way ↦
-      let declaration = known.get-declaration.ensures.value ∙ known.item.ensures.value in
-      rw way.value-is (
-        adds_less (rw way.in-Ok.is at known.put_declaration-put.ensures.value) λ _ defines. record {
-          layouts = known.borrow-load.new;
-          are_layouts =
-              rw (known.laid_out_terms.ensures.value, declaration, known.as_slice.ensures.value,
-                  known.own_term-own.ensures.value, known.id-id.ensures.value)
-                at (rw known.in_ok-load.is at known.load.ensures).terms;
-          defines = rw (known.id-id.ensures.value, declaration) at defines;
-        })
-  | inr way ↦ grind_qf
-]

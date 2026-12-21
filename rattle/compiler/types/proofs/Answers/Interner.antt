@@ -26,31 +26,3 @@ interner-impl-Interner-add_with_levels-returns-clause-traits known =
 pub interner-impl-Interner-copy-add_with_levels-copy-requires :
     goal.interner-impl-Interner-copy-add_with_levels-copy-requires-goal
 interner-impl-Interner-copy-add_with_levels-copy-requires known = grind (usual, common_steps)
-
-pub interner-impl-Interner-push_node-returns-clause-nodes :
-    goal.interner-impl-Interner-push_node-returns-clause-nodes-goal
-interner-impl-Interner-push_node-returns-clause-nodes known =
-    let old = known.args.self.old.table in
-    bridge.but known.args.self.new (
-      simp known.end-self
-        (nodes_stay old _ _
-            ((simp known.end-self at
-              (bridge.beside known.args.self.new known.push_with_levels.ensures.nodes)).0)
-            (omega (length-map old.entries (node_of old.children old.lifetimes))),
-          refl))
-
-pub interner-impl-Interner-push_node-returns-clause-head :
-    goal.interner-impl-Interner-push_node-returns-clause-head-goal
-interner-impl-Interner-push_node-returns-clause-head known =
-    let old = known.args.self.old.table in
-    bridge.but known.args.self.new (
-      simp known.end-self
-        (rw (
-            last_node old known.borrow-push_with_levels.new _ known.push_with_levels.result
-              ((simp known.end-self at
-                (bridge.beside known.args.self.new known.push_with_levels.ensures.nodes)).0)
-              (omega
-                ((simp known.end-self at
-                    (bridge.beside known.args.self.new known.push_with_levels.ensures.index)).0,
-                  length-map old.entries (node_of old.children old.lifetimes)))),
-          refl))

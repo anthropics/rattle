@@ -10,15 +10,3 @@ from mathlib.Algebra.Ring.Defs use CommRing, CommRing-to_ring
 from mathlib.CategoryTheory.Category.Basic use ◌⟶⟨◌⟩◌
 from mathlib.CategoryTheory.Linear.Basic use Linear-hom_module
 from mathlib.Instances.Parts.Limits use additive_categories, basics, module_categories, rings
-from mathlib.Prelude.Base use Coded
-pub mod ModuleCat where
-  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use linear, module_category
-
-pub mod ModuleCat where
-  -- The scalars of `ModuleCat.linear`, which would close a cycle of instances in the `all_` sets.
-  instance abbrev pub hom_module {ℓ κ} :
-      {S : Type ℓ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ {M N : ModuleCat {ℓ, κ} S}
-      → Module S (M ⟶⟨ ModuleCat.module_category S ⟩ N)
-  hom_module {M} {N} = Linear-hom_module ⦃i = ModuleCat.linear⦄ M N
-
-pub from ModuleCat use hom_module as ModuleCat-hom_module

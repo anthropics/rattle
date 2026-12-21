@@ -12,16 +12,3 @@ mod _ {u ℓ} {PROP : Type u} (𝔅 : BiClass {u, ℓ} PROP) where
 
   open 𝔅.base use Entails as ◌⊢◌, emp, sep as ◌∗◌, wand as ◌-∗◌, persistently as ⟨pers⟩◌
   from seplogic.Bi.ClassNotation 𝔅 use □◌, ◌⨾◌, rfl'
-
-  infix 20 ◌⊢◌
-  infixr 35 ◌∗◌
-  infixr 25 ◌-∗◌
-  infix 90 ⟨pers⟩◌
-  pub ihave_assert : {A B C : PROP} → A ∗ □ (B -∗ B) ⊢ C → A ⊢ C
-  ihave_assert {A} {B} {C} h1 =
-      and_intro 𝔅 {P = A} {Q = A} {R = ⟨pers⟩ (B -∗ B)} rfl' (
-        persistently-emp_intro 𝔅 {P = A}
-        ⨾ persistently_mono 𝔅 {P = emp} {Q = B -∗ B}
-            (wand_intro 𝔅 {P = emp} {Q = B} {R = B} (emp-sep 𝔅 {P = B}).mp))
-      ⨾ (persistently-and-intuitionistically-sep_right 𝔅 {P = A} {Q = B -∗ B}).mp
-      ⨾ h1

@@ -23,28 +23,3 @@ fn main() {
         let is_written = match built {
             Some(bytes) => std::fs::write(&format!("{}/{}", folder, file), &bytes).is_ok(),
             None => false,
-        };
-        println!("{}: {}", file, is_written);
-    };
-
-    for program in &larger(&pool) {
-        save(program, "whole", WHOLE);
-        save(program, "apart", APART);
-    }
-    for program in &fuzzed() {
-        save(program, "whole", WHOLE);
-    }
-    if let Some(program) = &without_core(&pool) {
-        save(program, "whole", WHOLE);
-        save(program, "apart", APART);
-        save(program, "separate", Way::Separately);
-        println!("blank falls back: {}", falls_back(program, &pool));
-    }
-}
-
-/// Whether O3 declines one of its functions.
-fn falls_back(program: &Program, pool: &Pool) -> bool {
-    let config = Config::o3(Scope::WholeProgram);
-    let built = backend::build(input_of(program), config, &mut vec![worker()], pool);
-    built.is_ok_and(|it| it.optimized < it.offered)
-}

@@ -20,25 +20,3 @@ bodies-kept-has_hints-parts-preserved known =
 pub bodies-kept-impl-KeptBodies-replace-loop-given-preserved :
     goal.bodies-kept-impl-KeptBodies-replace-loop-given-preserved-goal
 bodies-kept-impl-KeptBodies-replace-loop-given-preserved known =
-    let given-loop = known.loop-given.invariant in
-    let given-steps : known.loop-given.given-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step given-loop given-steps grind_qf
-
-pub bodies-kept-impl-KeptBodies-replace-loop-given-preserved-2 :
-    goal.bodies-kept-impl-KeptBodies-replace-loop-given-preserved-2-goal
-bodies-kept-impl-KeptBodies-replace-loop-given-preserved-2 known =
-    let given-loop = known.loop-given.invariant in
-    let given-steps : known.loop-given.given-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step given-loop given-steps grind_qf
-
-pub bodies-kept-joined-loop-given-preserved : goal.bodies-kept-joined-loop-given-preserved-goal
-bodies-kept-joined-loop-given-preserved known =
-    let given-loop = known.loop-given.invariant in
-    let given-steps : known.loop-given.given-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step given-loop given-steps grind_qf

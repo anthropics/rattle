@@ -18,22 +18,3 @@ gg zero = five zero
 gg (suc n) = n
 
 -- @generated f
-abbrev f-pointwise' : (y₁ : Nat) → ◌≡◌ {0} {A = Nat} (gg y₁) (gg y₁)
-f-pointwise' zero = λ i. five zero
-f-pointwise' (suc n) = λ i. n
-
-abbrev pub f : ◌≡◌ {0} {A = Nat → Nat} gg gg
-f = λ i y₁. f-pointwise' y₁ i
-
--- @generated test-f
-abbrev pub test-f : ◌≡◌ {0} {A = Nat} (f 0 zero) (suc (suc (suc (suc (suc zero)))))
-test-f = λ x. f 0 zero
-
--- @generated use'
-abbrev pub use' : Nat
-use' = f-pointwise zero
-
--- @generated test-use
-abbrev pub test-use : ◌≡◌ {0} {A = Nat} use' (suc (suc (suc (suc (suc zero)))))
-test-use = λ x. use'
-

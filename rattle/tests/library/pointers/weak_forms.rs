@@ -27,32 +27,3 @@ fn text() {
     let (one, other) = (intern(&mut table, "a"), intern(&mut table, "a"));
     println!("{} {} {}", Arc::ptr_eq(&one, &other), Arc::strong_count(&one), Arc::weak_count(&one));
     drop((one, other));
-    table.retain(|_, weak| weak.strong_count() > 0);
-    println!("{}", table.len());
-
-    let owner: Rc<str> = Rc::from("b");
-    let weak: rc::Weak<str> = Rc::downgrade(&owner);
-    let copy = weak.clone();
-    println!("{weak:?} {:?} {} {}", weak.upgrade(), weak.ptr_eq(&copy), weak.weak_count());
-    drop(owner);
-    println!("{:?} {} {}", copy.upgrade(), copy.strong_count(), copy.weak_count());
-}
-
-fn slices() {
-    let owner: Rc<[Loud]> = Rc::from(vec![Loud(1), Loud(2)]);
-    let weak = Rc::downgrade(&owner);
-    println!("{:?} {}", weak.upgrade().map(|all| all.len()), Rc::weak_count(&owner));
-    drop(owner);
-    println!("{}", weak.upgrade().is_none());
-
-    let owner: Arc<[u8]> = Arc::from([1, 2, 3]);
-    let weak: sync::Weak<[u8]> = Arc::downgrade(&owner);
-    let other = Arc::downgrade(&Arc::<[u8]>::from([1, 2, 3]));
-    let seen = std::thread::spawn(move || (weak.upgrade(), weak.ptr_eq(&other), other.upgrade()));
-    println!("{:?}", seen.join().unwrap());
-}
-
-fn main() {
-    text();
-    slices();
-}

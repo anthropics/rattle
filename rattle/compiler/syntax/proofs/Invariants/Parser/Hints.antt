@@ -15,19 +15,3 @@ parser-hints-after_hints = record {
   loop-end = λ now.
       loops.Ranged now.for-counter-initial
         (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ end-at.
-          (now.end.input ≡ now.args.tokens.now.input)
-          × (after_hints MAX_FILE_BYTES now.is_closure now.args.tokens.now.rest
-              ≡ after_hints (MAX_FILE_BYTES - end-at) now.is_closure now.end.rest);
-}
-
-abbrev pub parser-hints-skip_bracket : goal.parser-hints-skip_bracket-given {0}
-parser-hints-skip_bracket = record {
-  loop-tokens = λ now.
-      loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ tokens-at.
-          (now.tokens.old.input ≡ now.args.tokens.old.input)
-          × (after_bracket MAX_FILE_BYTES now.args.tokens.old.rest
-              ≡ after_bracket (MAX_FILE_BYTES - tokens-at) now.tokens.old.rest);
-}

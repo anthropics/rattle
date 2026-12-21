@@ -26,30 +26,3 @@ unroll-latches-comes_from = record {
         λ nth_turn-at. Unit;
 }
 
-abbrev pub unroll-latches-finds : goal.unroll-latches-finds-given {0}
-unroll-latches-finds = record {
-  loop-r = λ now.
-      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
-        λ r-at. Unit;
-}
-
-abbrev pub unroll-latches-part : goal.unroll-latches-part-given {0}
-unroll-latches-part = record {
-  loop-r = λ now.
-      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
-        λ r-at. Grew now.out-initial.old now.out.old × (length now.origins.old ≡ BLOCKS);
-}
-
-abbrev pub unroll-latches-restarts : goal.unroll-latches-restarts-given {0}
-unroll-latches-restarts = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub unroll-latches-stepping_latch : goal.unroll-latches-stepping_latch-given {0}
-unroll-latches-stepping_latch = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}

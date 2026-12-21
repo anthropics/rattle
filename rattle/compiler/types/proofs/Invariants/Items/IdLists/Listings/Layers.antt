@@ -28,32 +28,3 @@ items-id_lists-listings-layers-pairs_of = record {
 }
 
 abbrev pub items-id_lists-listings-layers-to_join :
-    goal.items-id_lists-listings-layers-to_join-given {0}
-items-id_lists-listings-layers-to_join = record {
-  others = λ now.
-      let others = now.args.others.now in
-      AreTaken now.args.longest.now now.args.second.now others now.pairs now.taken
-      × AllWithin (λ it. IsTaken now.taken it.0) others 0 now.index;
-  second = λ now.
-      let others = now.args.others.now in
-      let keys = now.args.second.now.keys.keys in
-      AreTaken now.args.longest.now now.args.second.now others now.pairs now.taken
-      × AllWithin (λ it. IsTaken now.taken it.0) others 0 (length others)
-      × ((at : ℕ)
-          → at < now.position
-          → ¬ (filed now.args.longest.now (get_or keys at 0) ≡ None)
-          → IsTaken now.taken (get_or keys at 0));
-}
-
-abbrev pub items-id_lists-listings-layers-unfiled :
-    goal.items-id_lists-listings-layers-unfiled-given {0}
-items-id_lists-listings-layers-unfiled = record {
-  loop-index = λ now.
-      AreUnfiled now.args.longest.now now.args.second.now now.args.pairs.now now.kept now.index;
-}
-
-abbrev pub items-id_lists-listings-layers-files :
-    goal.items-id_lists-listings-layers-files-given {0}
-items-id_lists-listings-layers-files = record {
-  loop-low = λ now. (now.low-initial ≤ now.low) × (now.high ≤ now.high-initial);
-}

@@ -24,28 +24,3 @@ pub trait Future {
 }
 
 pub async fn needs_poll() {}
-
-#[lang = "fn_once"]
-pub trait FnOnce<Arguments> {
-    type Output;
-}
-
-pub trait NeedsCall: FnOnce() -> u8 {}
-
-impl NeedsCall for fn() -> u8 {}
-
-#[lang = "send"]
-pub unsafe trait Send {
-    fn send(&self);
-}
-
-pub trait Clone {}
-
-impl Clone for u8 {}
-
-#[lang = "copy"]
-pub trait Copy: Clone {}
-
-pub trait NeedsClone: Copy {}
-
-impl NeedsClone for u8 {}

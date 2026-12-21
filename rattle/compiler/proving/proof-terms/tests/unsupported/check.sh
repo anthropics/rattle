@@ -9,13 +9,3 @@
 # program must never prove.
 set -eu
 readme=$1
-shift
-
-for script in "$@"; do
-  state=$TEST_TMPDIR/$(basename "$script")
-  RATTLE_DEV_STATE=$state "./$script" > "$state.log" 2>&1 &
-done
-wait
-
-here=$(dirname "$readme")/tests/unsupported
-awk -f "$here/compare.awk" "$readme" "$here"/*/src/*.rt "$TEST_TMPDIR"/*.log

@@ -13,18 +13,3 @@ from mathlib.Prelude.Basic use EquivLike, FunLike, Pairwise, ◌on◌, ⟦◌⟧
 pub mod EmbeddingLike where
   pub from mathlib.Basic.FunLike.Embedding.EmbeddingLike use injective
 pub mod EquivLike where
-  pub from mathlib.Basic.FunLike.Equiv.EquivLike use bijective
-
-pub mod EmbeddingLike where
-  pub Pairwise-comp {ℓ κ μ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃flF : FunLike F Y X⦄ ⦃embF : EmbeddingLike F Y X⦄ (f : F) {p : X → X → Ω} (h : Pairwise p)
-      → Pairwise (p on ⟦ f ⟧⟨ flF ⟩)
-  Pairwise-comp f h = Pairwise.comp_of_Injective h (injective f)
-
-pub mod EquivLike where
-  pub Pairwise-comp_iff {ℓ κ μ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃elF : EquivLike F Y X⦄ (f : F) (p : X → X → Ω)
-      → Pairwise (p on ⟦ f ⟧ᵉ⟨ elF ⟩) ↔ Pairwise p
-  Pairwise-comp_iff f p = Bijective.Pairwise-comp_iff (bijective f)

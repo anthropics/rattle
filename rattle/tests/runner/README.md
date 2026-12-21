@@ -30,34 +30,3 @@ To leave a module of tests unproved, name it in the crate's `unproved_tests`, wi
 
 Only a function with `io` clauses can call one whose only contract is about IO. So a test of such a function says that it may do any IO, and that nothing has done any before it, as in `headers`.
 
-```rattle
-#[test]
-fn writes_it_all()
-    requires io { [] ≡ io.old }
-    always io { ⊤ }
-{
-    assert!(matches!(write_header(2, b"P6\n"), Ok(3)));
-}
-```
-
-It still has to prove its callee's `requires io`, and a default tactic answers its trivial goals. It can't call unconfined code, such as `println!`.
-
-These tests get an executable of their own, which proves each one's `requires io` with `auto`. So it is `rattle_test` that refuses a false one, and not the crate's build. A crate with no such test skips that executable's proof, unless it calls foreign code.
-
-## Tests don't ship
-
-An ordinary build reads a crate with its tests erased, and reads no `ForTests.antt`. So editing a test changes nothing that the crate ships, nor what its contracts mean. With `--tests` the same steps build a second library, whose theorem is of the whole crate again, and `bazel/harness` has the programs that call it.
-
-`rattle_test` refuses a test's item that changes another item's MIR, unless the crate's root is a `.rs` file. `check.sh` tests this, and needs a sandbox.
-
-## Limits
-
-- Outside an unconfined crate, `panic!` and the assertions have no message. So `should_panic`'s `expected` can't match one, and a failed `assert_eq!` shows no place or values.
-- A syntax error in a test fails even an unproved crate's build, unless the test is in a file that only tests use.
-- In a `.rt` file, `#[cfg(test)]` goes only on an item that isn't a macro's call.
-- Impls with the same header are numbered in order, so a test's must come after the crate's own.
-- In an unconfined crate `assert!` prints, so a test with `io` clauses can't use it. Return a `u8` instead.
-- A test in the crate's root can't be called `main`.
-- A crate in `test_deps` can't depend on the crate that is tested, and has to be proved if that one is. That one has to list its axioms and its logic too, so its verdicts print those axioms.
-- Tests run on the default allocator, even if the crate has a `#[global_allocator]`.
-- The harness uses `std`, so it can't run tests that are inside `std` or a crate below it.

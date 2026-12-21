@@ -9,13 +9,3 @@ use Rattle.specializer.crate.given {𝓁} as goal
 from Rattle.specializer.specs.Internal.Beginning use PushesParameters
 from Rattle.specializer.specs.Internal.Decoding use Extended
 from std.List use [], ◌∷◌
-
-abbrev pub decode-push_parameters : goal.decode-push_parameters-given {1}
-decode-push_parameters = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Extended [] now.args.b.old now.b.old []
-          × PushesParameters now.args.b.old now.b.old index-at;
-}

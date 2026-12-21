@@ -29,33 +29,3 @@ raise_without_fence = fn [ non_null, non_null ] small [ small, unit ] λ mine th
     ⨾ found ≔ intrinsic (atomic_load acquire_release small) [ copy theirs ]
     ⨾ return (copy found)
     ⨾ skip
-
--- Dekker's lock: a side that sees no rival writes to a place that both share.
-abbrev pub dekker_side : (mine theirs : ℕ) → Function
-dekker_side i j = fn [ non_null ] unit [ non_null, non_null, small ] λ board mine theirs found.
-    mine ≔ address_of (field board i)
-    ⨾ theirs ≔ address_of (field board j)
-    ⨾ call found (function 603 []) [ copy mine, copy theirs ]
-    ⨾ switch (copy found)
-        (arm [ 0 ] (store (field board 2) (constant small 1) ⨾ skip) (otherwise skip))
-    ⨾ return (constant unit 0)
-    ⨾ skip
-
--- An owner that isn't the last reads after its decrement.
-abbrev pub drop_then_read : Function
-drop_then_read =
-    fn [ non_null ] small [ small, non_null, small, raw_pointer, usize, unit ]
-      λ arc value count old raw size nothing.
-        count ≔ address_of (field arc 0)
-        ⨾ old ≔ intrinsic (fetch (BinaryOp.add wrapping) acquire_release small)
-            [ copy count, constant small 4294967295 ]
-        ⨾ value ≔ load (field arc 1)
-        ⨾ switch (copy old) (
-            arm [ 1 ]
-              (raw ≔ address_of (at arc (named 600))
-                ⨾ size ≔ size_of (named 600)
-                ⨾ call nothing (function free_id []) [ copy raw, copy size ]
-                ⨾ skip)
-              (otherwise skip))
-        ⨾ return (copy value)
-        ⨾ skip

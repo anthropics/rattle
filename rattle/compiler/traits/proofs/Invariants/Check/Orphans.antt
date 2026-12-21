@@ -9,14 +9,3 @@ use Rattle.traits.crate.given {𝓁} as goal
 from Rattle.types.specs.Table use Has
 
 abbrev pub check-orphans-check_orphan : goal.check-orphans-check_orphan-given {0}
-check-orphans-check_orphan = record {
-  loop-argument = λ now.
-      loops.Counted now.argument-iterator-initial now.argument-iterator λ argument-index. Unit;
-  loop-table = λ now. Has now.table.now now.ty;
-}
-
-abbrev pub check-orphans-is_own_dyn : goal.check-orphans-is_own_dyn-given {0}
-check-orphans-is_own_dyn = record {
-  loop-bound =
-      λ now. loops.Counted now.bound-iterator-initial now.bound-iterator λ bound-index. Unit;
-}

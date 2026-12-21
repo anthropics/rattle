@@ -9,13 +9,3 @@ fn unbounded<'a, T>(_: &'a u8) -> impl DoubleEndedIterator<Item = &'a T> + 'a {
 
 fn kept<'a, 'b, T>(all: &'a [&'b T]) -> impl DoubleEndedIterator<Item = &'b T> + 'a {
     all.iter().copied()
-}
-
-fn main() {
-    let last;
-    {
-        let value = 3;
-        last = kept(&[&value]).next_back();
-    }
-    println!("{last:?}");
-}

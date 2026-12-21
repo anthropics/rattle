@@ -8,13 +8,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc  : ℕ → ℕ
-
-data IsNat : Type 0 → Type 1 where
-  isNat : IsNat ℕ
-
--- from IsNat X, anything true of ℕ is true of X
-transfer : (P : Type 0 → Type 0) → P ℕ → (X : Type 0) → IsNat X → P X
-transfer = λ P p X i. elim IsNat {0} (λ X _. P X) p X i
-
-zeroOf : (X : Type 0) → IsNat X → X
-zeroOf = transfer (λ X. X) zero

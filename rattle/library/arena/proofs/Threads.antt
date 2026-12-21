@@ -33,38 +33,3 @@ in_top :
     {relied_on : Rules} {K : Known relied_on} ⦃D : Declarations⦄ (κ : Lifetime) (p : Pointer)
     (h : Heap) (start : Pointer)
     → Threadless K (falling_word κ p (unused h start))
-in_top _ p h start = in_some _ _ λ _. in_both _ _ (in_included _ _) (
-    in_both _ _ (hlevel by_shape) (
-      in_atomic _ _ (
-        in_some _ _ λ _. in_both _ _ (in_atom _) (
-          in_both _ _ (in_atom _) (
-            in_both _ _
-              (in_messages _ p (unused h start).passed (unused h start).kept _ _ _
-                (λ _. hlevel by_shape) λ _. hlevel by_shape)
-              (hlevel by_shape))))))
-
-pub Ledger-threads-by_hand : goals.Ledger-threads
-unfolding book
-Ledger-threads-by_hand D _ _ =
-    let instance declarations = D in (hlevel by_shape, hlevel (by_shape, in_core), hlevel by_shape)
-
-pub Bump-threads-by_hand : goals.Bump-threads
-Bump-threads-by_hand D _ _ =
-    let instance declarations = D in
-    (hlevel by_shape,
-      λ _ m _. in_some _ _ λ z. in_both _ _ (hlevel by_shape) (
-        in_both _ _ (in_included _ _)
-          (in_both _ _ (hlevel by_shape) (in_top _ _ (heap_from m) z.lower.0))),
-      hlevel by_shape)
-
-pub Arena-threads-by_hand : goals.Arena-threads
-unfolding back_after may_free receipt
-Arena-threads-by_hand D _ _ =
-    let instance declarations = D in
-    (hlevel (by_shape, in_core, in_parked), hlevel by_shape, hlevel (by_shape, in_core, in_parked))
-
-pub local-Arena-threads-by_hand : goals.local-Arena-threads
-unfolding back_after may_free receipt
-local-Arena-threads-by_hand D _ _ =
-    let instance declarations = D in
-    (hlevel (by_shape, in_core, in_parked), hlevel by_shape, hlevel by_shape)

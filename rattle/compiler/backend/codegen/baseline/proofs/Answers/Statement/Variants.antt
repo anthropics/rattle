@@ -27,32 +27,3 @@ statement-variants-by_tag-loop-key-preserved known =
     let key-item = loops.counted_item key-loop key-same key-steps known.in-Some.field-0.now in
     loops.counted_step key-loop key-steps (grind (usual, appending, common_steps))
 
-pub statement-variants-by_tag-returns : goal.statement-variants-by_tag-returns-goal
-statement-variants-by_tag-returns known = search (bounds, appending)
-
-pub statement-variants-is_elided-returns : goal.statement-variants-is_elided-returns-goal
-statement-variants-is_elided-returns known = elim known.after-match.branch [
-  | inl way ↦ elim way.after-if-key-local.branch [
-    | inl way_2 ↦ elim way_2.matches!match-repr.branch [
-      | inl way_3 ↦ λ _ plan agrees.
-          let is_repr = ((rw way.in-Ok.is at known.local_home.ensures.value) plan agrees).1 in
-          (drops_key plan _ agrees.10 known.args.local
-              (rw way.in-Some.is (grind_qf only way_2.if-key-local.is))
-              (rw (← is_repr, way_3.matches!in-Scalar.is)),
-            is_unlent plan λ never. is_covered _ (is_repr ∙ never))
-      | inr way_3 ↦ grind_qf
-    ]
-    | inr way_2 ↦ elim way_2.not-then-key-local.branch [
-      | inl way_3 ↦ grind_qf
-      | inr way_3 ↦ elim way_3.matches!match-repr.branch [
-        | inl way_4 ↦ grind_qf
-        | inr way_4 ↦ grind_qf
-      ]
-    ]
-  ]
-  | inr way ↦ elim way.not-in-Some.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
-]
-
-pub statement-variants-load_variant_or_tag-returns-clause-emits :
-    goal.statement-variants-load_variant_or_tag-returns-clause-emits-goal
-statement-variants-load_variant_or_tag-returns-clause-emits known = grind usual

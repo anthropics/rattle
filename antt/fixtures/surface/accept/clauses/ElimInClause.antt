@@ -7,12 +7,3 @@
 -- through the `elim`, which is a local eliminator (s4 §4.10 as built).
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = elim n [ zero ↦ suc m | suc k ↦ suc (suc (m + k)) ]
-
-abbrev s : ℕ
-s = suc (suc zero) + suc (suc zero)

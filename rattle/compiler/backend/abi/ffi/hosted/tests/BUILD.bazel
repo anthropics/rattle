@@ -15,20 +15,3 @@ rattle_library(
         "//compiler/backend/x86/assembler",
         "//compiler/lemmas/goals:goal_lemmas",
         "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "hosted_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":hosted_tests.tests",
-)
-
-rattle_test(
-    name = "hosted_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":hosted_tests",
-    proved = False,
-)

@@ -25,30 +25,3 @@ stages-maps-flatten_map_loops-loop-step-preserved known = elim known.if-reshape_
         starts = omega;
         stays = grind_qf;
         holds =
-            let I = step-holds in
-            rw (way.f-is, way.spare-is, way.s-is, way.eq-is, way.idle-is)
-              (Stepped-then I.0 (
-                  Stepped-then known.reshape_maps.ensures.value.0 way.settle_loops.ensures.value.0),
-                way.settle_loops.ensures.value.1,
-                rw way.in_ok-settle_loops.is at way.settle_loops.ensures.value.3, omega);
-      })
-  | inr way ↦
-      let step-loop = known.loop-step.invariant in
-      let step-holds = step-loop.holds in
-      let step-starts = step-loop.starts in
-      let step-stays = step-loop.stays in
-      loops.ranged_at (known.loop-step.step + 1) (first_of (grind_qf, grind usual)) (record {
-        starts = omega;
-        stays = grind_qf;
-        holds =
-            let I = (simp way.idle.is at (bridge.beside way.idle.result step-holds)).0 in
-            let same = known.reshape_maps.ensures.value.1 way.if-reshape_maps.is in
-            bridge.but way.idle.result (
-              simp way.idle.is
-                (rw (way.f-is, way.spare-is, way.s-is, way.eq-is,
-                      (simp way.idle.is at (bridge.beside way.idle.result way.idle-is)).0)
-                    (Stepped-then I.0 known.reshape_maps.ensures.value.0, I.1,
-                      rw (same.0, same.1) I.2, omega I.3),
-                  refl));
-      })
-]

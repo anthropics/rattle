@@ -22,27 +22,3 @@ pub fn packs(op: LaneOp) -> bool {
             op == VectorOp::Pack
                 || op == VectorOp::PackSigned
                 || op == VectorOp::Narrow
-                || op == VectorOp::NarrowFloats
-                || op == VectorOp::DoublesToInts
-                || op == VectorOp::Tops
-        }
-        LaneOp::Pick { .. } => true,
-        _ => false,
-    }
-}
-
-pub fn is_vector(op: LaneOp, of: VectorOp) -> bool {
-    lanes::same(op, LaneOp::Vector { op: of })
-}
-
-/// For an operation on the low halves of both words, the same on their high halves.
-pub fn on_high_halves(op: LaneOp) -> Option<VectorOp> {
-    let LaneOp::Vector { op } = op else {
-        return None;
-    };
-    match op {
-        VectorOp::ZipLow => Some(VectorOp::ZipHigh),
-        VectorOp::MulLongLow => Some(VectorOp::MulLongHigh),
-        _ => None,
-    }
-}

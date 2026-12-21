@@ -8,12 +8,3 @@ cc_library(
     name = "values_c",
     srcs = ["values.c"],
 )
-
-program_test(
-    name = "values",
-    cc_deps = [":values_c"],
-    interpret = False,
-    optimize_too = True,
-    proved = False,
-    deps = ["//library/std"],
-)

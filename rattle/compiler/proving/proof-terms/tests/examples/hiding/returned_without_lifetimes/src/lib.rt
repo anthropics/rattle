@@ -12,17 +12,3 @@ impl Make for u8 {
         1u8
     }
 }
-
-fn beside<'a, M: Make>(maker: &'a M) -> &'a M {
-    drop(M::make());
-    maker
-}
-
-async fn later<M: Make>() {
-    drop(M::make())
-}
-
-pub async fn both(byte: &u8) -> u8 {
-    later::<u8>().await;
-    *beside(byte)
-}

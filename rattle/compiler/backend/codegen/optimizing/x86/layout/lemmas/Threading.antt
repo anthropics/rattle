@@ -16,21 +16,3 @@ end_goes f (Term.Jmp l) h = h
 end_goes f (Term.Jcc k a b) h = (h.0, h.1)
 end_goes f (Term.JccEither k k' a b) h = h
 end_goes f (Term.Table i b t cases) h = (h.0, h.1)
-end_goes f Term.Ret h = tt
-end_goes f Term.Trap h = tt
-
-pub walkable : {f : Func} → Shaped f → Shape.Shaped f
-walkable {f} s = record {
-  sized = s.sized;
-  blocks = s.blocks;
-  runs = s.runs;
-  ends = λ b h. end_goes f _ (s.ends b h);
-}
-
-pub Lands-of : {f : Func} {b t : ℕ} → Shaped f → Threads f b t → Lands (graph f) b t
-Lands-of s Threads.there = Lands.lands
-Lands-of {f} {b} s (Threads.past m small told silent rest) =
-    Lands.through _ m.id
-      (rw told at
-        (graph_at_lem f b no_block s.whole small (omega (s.sized.nblocks, s.sized.blocks))))
-      silent (Lands-of s rest)

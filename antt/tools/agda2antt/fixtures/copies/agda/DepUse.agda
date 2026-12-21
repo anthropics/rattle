@@ -10,14 +10,3 @@ open import DepParam ℕ (λ n → n ≡ n)
 s : Sig
 s = zero , refl
 
-maps : (Sig → ℕ) → ℕ
-maps f = f s
-
-use : maps Sig.fst ≡ zero
-use = refl
-
-tr : Tree
-tr = node zero refl leaf
-
-p0 : Pointed zero zero
-p0 = pt

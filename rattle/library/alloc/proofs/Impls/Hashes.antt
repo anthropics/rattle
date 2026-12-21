@@ -14,18 +14,3 @@ text-respects_eq = λ x y e. hash_laws.by_value hash.text (hash_laws.same_text x
 
 mod _ (T A : Type 0) (T-PartialEq : core.cmp-PartialEq-Members T)
     (T-Eq : core.cmp-Eq-Members T T-PartialEq) (T-Hash : core.hash-Hash-Members T T-PartialEq T-Eq)
-    (A-Allocator : core.alloc-allocator-Allocator-Members A) where
-  pub box-respects_eq : hash_laws.Respects T-PartialEq.eq T-Hash.hash
-  box-respects_eq = T-Hash.respects_eq
-
-  pub vec-respects_eq :
-      hash_laws.Respects (cmp.list_eq T-PartialEq.eq) (hash.slice T-Hash.is_byte T-Hash.hash)
-  vec-respects_eq = hash_laws.of_slices T-PartialEq.eq T-Hash.hash T-Hash.respects_eq T-Hash.is_byte
-
-mod _ (T : Type 0) (T-PartialEq : core.cmp-PartialEq-Members T)
-    (T-Eq : core.cmp-Eq-Members T T-PartialEq)
-    (T-Hash : core.hash-Hash-Members T T-PartialEq T-Eq) where
-  pub slice-respects_eq :
-      hash_laws.Respects (cmp.list_eq T-PartialEq.eq) (hash.slice T-Hash.is_byte T-Hash.hash)
-  slice-respects_eq =
-      hash_laws.of_slices T-PartialEq.eq T-Hash.hash T-Hash.respects_eq T-Hash.is_byte

@@ -11,16 +11,3 @@ abbrev pub s_p {ℓ ℓ₁} :
     → (p₀ : ◌≡◌ {ℓ ⊔ ℓ₁} {A = Iso {ℓ, ℓ₁} A A'} x y)
     → (p₁ : ◌≡◌ {ℓ ⊔ ℓ₁} {A = Iso {ℓ, ℓ₁} A A'} x y) → (b : A')
     → PathP {ℓ₁}
-        (λ i.
-          PathP {ℓ₁}
-            (λ x'.
-              ◌≡◌ {ℓ₁} {A = A'}
-                ((h {ℓ, ℓ₁} {A = A} {A' = A'} is_set_A is_set_A' x y p₀ p₁ x' i).fun
-                  ((h {ℓ, ℓ₁} {A = A} {A' = A'} is_set_A is_set_A' x y p₀ p₁ x' i).inv b))
-                b)
-            ((p₀ i).right_inv b)
-            ((p₁ i).right_inv b))
-        (λ x'. (p₀ 0).right_inv b)
-        (λ x'. (p₀ 1).right_inv b)
-s_p {A = A} {A' = A'} is_set_A is_set_A' x y p₀ p₁ b =
-    h-s_p {ℓ, ℓ₁} {A = A} {A' = A'} is_set_A is_set_A' x y p₀ p₁ b

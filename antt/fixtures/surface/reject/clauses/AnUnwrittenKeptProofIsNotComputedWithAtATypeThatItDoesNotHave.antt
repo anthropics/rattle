@@ -19,23 +19,3 @@ F zero = ℕ → ℕ
 F (suc n) = ℕ
 
 abbrev pt : (n : ℕ) → F n
-pt zero = λ k. k
-pt (suc n) = zero
-
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev us : (n : ℕ) → F n → ℕ
-us zero g = g zero
-us (suc n) y = dbl y
-
-abbrev cast : (n m : ℕ) → Id ℕ n m → F n → F m
-cast n m refl x = x
-
-data U (n m : ℕ) (e : Id ℕ n m) : Type 0 where
-  uu : U n m e
-
-abbrev g : (n : ℕ) → (m : ℕ) → {e : Id ℕ n m} → Vec ℕ (us m (cast n m e (pt n))) → Vec ℕ (suc n) → U n m e → ℕ
-g n m {e = refl} w (cons x nil) u = m
-g n m {e = refl} w (cons x (cons {n = b} y ys)) u = g zero (suc zero) nil (cons y ys) uu

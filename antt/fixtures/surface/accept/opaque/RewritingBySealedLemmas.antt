@@ -26,30 +26,3 @@ double-suc n = refl
 abbrev double-zero : double zero ≡ zero
 unfolding double
 double-zero = refl
-
-abbrev by-rw : double (suc zero) ≡ suc (suc zero)
-by-rw = rw (double-suc, double-zero) refl
-
-abbrev by-simp : double (suc (suc zero)) ≡ suc (suc (suc (suc zero)))
-by-simp = simp (double-suc, double-zero) refl
-
-ruleset double·simp = (double-suc, double-zero)
-
-abbrev by-set : double (suc (suc zero)) ≡ suc (suc (suc (suc zero)))
-by-set = simp double·simp refl
-
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
-
-abbrev +-zero : (n : ℕ) → n + zero ≡ n
-+-zero zero = refl
-+-zero (suc n) = λ i. suc (+-zero n i)
-
-pad : ℕ → ℕ
-pad n = n + zero
-
-abbrev opened : (f : ℕ → ℕ) (k : ℕ) → f (pad k) ≡ f k
-unfolding pad
-opened f k = simp (+-zero, pad) refl

@@ -34,39 +34,3 @@ small_mask m kept i h =
 
 under_mask : (a m : ℕ) → AreSmall m → AreSmall (bit_and a (truncate w64 m))
 under_mask a m small i h =
-    let same = lane_and Width.W8 a (truncate w64 m) i in
-    let most = bit_and-le_right (lane Width.W8 a i) (lane Width.W8 (truncate w64 m) i) in
-    let cut = lane-cut Width.W8 m i h in let own = small i h in omega only (same, most, cut, own)
-
-pub small_and : (φ : Floats) (w : Width) (a m : ℕ)
-    → bit_and m 0x0F0F_0F0F_0F0F_0F0F ≡ m
-    → AreSmall (result φ (LaneOp.Each BinOp.And) w a m)
-small_and φ w a m kept = rw (Each-and φ w a m) (under_mask (truncate w64 a) m (small_mask m kept))
-
-pub small_shift : (φ : Floats) (left : Bool) (n : ℕ) (w : Width) (a m : ℕ)
-    → bit_and m 0x0F0F_0F0F_0F0F_0F0F ≡ m
-    → AreSmall (result φ (LaneOp.ShiftAnd left n) w a m)
-unfolding on_lanes
-small_shift φ left n w a m kept i h =
-    rw (lane-cut Width.W8 _ i h) (under_mask _ m (small_mask m kept) i h)
-
-pub unclamped : (φ : Floats) (high : Bool) (w : Width) (a x : ℕ)
-    → AreSmall x
-    → result φ
-        (LaneOp.Lookup high)
-        w a
-        (result φ (LaneOp.Vector VectorOp.AddClamped) Width.W8 x 0x7070_7070_7070_7070)
-      ≡ result φ (LaneOp.Lookup high) w a x
-unclamped φ high w a x small =
-    let sum = result φ (LaneOp.Vector VectorOp.AddClamped) Width.W8 x 0x7070_7070_7070_7070 in
-    lanes_decide Width.W8 _ _ (truncate-lt w64 _) (truncate-lt w64 _) λ i h.
-      let own = lane Width.W8 x i in
-      let inside = small i h in
-      let past : lane Width.W8 0x7070_7070_7070_7070 i ≡ 0x70 = lane_splat Width.W8 0x70 i h in
-      let added : lane Width.W8 sum i ≡ min (own + 0x70) 255 =
-        lane-AddClamped φ Width.W8 x _ i h ∙ ap (λ (n : ℕ). min (own + n) 255) past in
-      let place : named (min (own + 0x70) 255) ≡ own =
-        named_low (min (own + 0x70) 255) (omega only inside) ∙ omega only inside in
-      lane-Lookup φ high w a sum i h
-      ∙ ap (in_half high a) (ap named added ∙ place ∙ sym (named_small own inside))
-      ∙ sym (lane-Lookup φ high w a x i h)

@@ -17,21 +17,3 @@ macro_rules! point {
     };
 }
 
-impl point!() {
-    fn sum(self) -> u8 {
-        self.x + self.y
-    }
-}
-
-fn twice<T: (Copy)>(value: T, measure: &(dyn (Fn(T) -> u8) + Send)) -> u8 {
-    measure(value) + measure(value)
-}
-
-fn main() {
-    let Labeled((point, label)) = Labeled((Point { x: 1, y: 2 }, 6));
-    assert_eq!(twice(point, &|it| it.sum()), label);
-
-    let y;
-    Point { y, .. } = point;
-    assert_eq!(y, 2);
-}

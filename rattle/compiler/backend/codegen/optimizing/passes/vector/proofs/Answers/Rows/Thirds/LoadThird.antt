@@ -34,38 +34,3 @@ pub rows-thirds-load_third-loop-q-preserved : goal.rows-thirds-load_third-loop-q
 rows-thirds-load_third-loop-q-preserved known =
     let q-loop = known.loop-q.invariant in
     let q-holds = q-loop.holds in
-    loops.ranged_at (known.loop-q.q + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds = (omega known.loop-q-test.is,
-          Running-more known.borrow-fresh.new known.loop-q.e known.borrow-put.new known.loop-q.q
-            (λ q. plain (
-              Inst.Load Width.W64 (record { id = known.fresh-made.result.first.id + q })
-                (third_at known.args.items known.args.nth q)))
-            q-holds.1 (rw known.place.ensures.value at known.put.ensures.value.0)
-            known.put.ensures.value.1);
-    })
-
-pub rows-thirds-load_third-returns : goal.rows-thirds-load_third-returns-goal
-rows-thirds-load_third-returns known =
-    let q-loop = known.loop-q.invariant in
-    let q-holds = q-loop.holds in
-    let e = known.args.e.old in
-    let e₁ = known.borrow-fresh.new in
-    let fr =
-      (simp known.end-e at (bridge.beside known.args.e.new known.fresh-made.ensures.value)).0 in
-    let run = ((simp known.end-e at (bridge.beside known.args.e.new q-holds)).0).1 in
-    let all : known.loop-q.q ≡ known.words-q_end.result =
-      omega (((simp known.end-e at (bridge.beside known.args.e.new q-holds)).0).0,
-        known.loop-q-test.is) in
-    bridge.but known.args.e.new (
-      simp known.end-e ((Shaped-on e₁ known.loop-q.e _ run.0 _ _ fr.1, fr.2,
-          λ whole. rw run.1 (fr.3 (Whole-back e₁ known.loop-q.e _ run.0 whole)),
-          subst
-            (λ n. Added e known.loop-q.e (
-              up_to n λ q. plain (
-                Inst.Load Width.W64 (record { id = known.fresh-made.result.first.id + q })
-                  (third_at known.args.items known.args.nth q))))
-            (all ∙ known.words-q_end.ensures.value ∙ ap (λ k. words_of k known.args.w) fr.0.0.1)
-            (Added-then e e₁ known.loop-q.e [] _ fr.0 run.0)),
-        refl))

@@ -15,19 +15,3 @@ witnesses-general-as_regions = record {
         (λ at. now.offset-initial ≤ now.offset-end → at ≤ now.offset-end) now.offset
         λ offset-at. Grows now.relations-initial.old.tables now.relations.old.tables;
 }
-
-abbrev pub witnesses-general-rename_opened : goal.witnesses-general-rename_opened-given {0}
-witnesses-general-rename_opened = record {
-  loop-offset = λ now.
-      loops.Ranged now.offset-initial
-        (λ at. now.offset-initial ≤ now.offset-end → at ≤ now.offset-end) now.offset
-        λ offset-at. Grows now.relations-initial.old.tables now.relations.old.tables;
-}
-
-abbrev pub witnesses-general-rename_types : goal.witnesses-general-rename_types-given {0}
-witnesses-general-rename_types = record {
-  loop-offset = λ now.
-      loops.Ranged now.offset-initial
-        (λ at. now.offset-initial ≤ now.offset-end → at ≤ now.offset-end) now.offset
-        λ offset-at. Grows now.relations-initial.old.tables now.relations.old.tables;
-}

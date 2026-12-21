@@ -8,12 +8,3 @@
 -- half of what `coe` at the full type gives, as the normal form shows.
 
 data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
-
-data Vec (A : Type 0) : ℕ → Type 0 where
-  vnil  : Vec A zero
-  vcons : (m : ℕ) → A → Vec A m → Vec A (suc m)
-
-written : (A : 𝕀 → Type 0) (m : ℕ) (x : A 0) (xs : Vec (A 0) m) → Vec (A 1) (suc m)
-written = λ A m x xs. tcoe 0 1 (z. Vec (A z)) ⟨suc m⟩ (vcons m x xs)

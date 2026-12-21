@@ -35,39 +35,3 @@ pub mod Finset where
       coe_add_monoid_hom, coe_monoid_hom
 
 pub mod Finset where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ where
-    pub coe-prod : ⦃mα : CommMonoid α⦄ ⦃dα : DecidableEq α⦄ (s : Finset ι) (f : ι → Finset α)
-        → ⟦ ∏∈ s f ⟧ ≡ ∏∈ s λ i. ⟦ f i ⟧
-    unfolding DFunLike.coe coe_monoid_hom
-    coe-prod s f = map-prod (coe_monoid_hom {α = α}) f s
-
-    pub coe-sum : ⦃mα : AddCommMonoid α⦄ ⦃dα : DecidableEq α⦄ (s : Finset ι) (f : ι → Finset α)
-        → ⟦ ∑∈ s f ⟧ ≡ ∑∈ s λ i. ⟦ f i ⟧
-    unfolding DFunLike.coe coe_add_monoid_hom
-    coe-sum s f = map-sum (coe_add_monoid_hom {α = α}) f s
-
-    pub prod-inv_index :
-        ⦃mα : CommMonoid α⦄ ⦃dι : DecidableEq ι⦄ ⦃iiι : InvolutiveInv ι⦄ (s : Finset ι) (f : ι → α)
-        → ∏∈ (s ⁻¹) f ≡ ∏∈ s λ i. f (i ⁻¹)
-    prod-inv_index s f = search (prod-image, inv-Injective, Injective.inj_on)
-
-    pub sum-inv_index :
-        ⦃mα : AddCommMonoid α⦄ ⦃dι : DecidableEq ι⦄ ⦃iiι : InvolutiveInv ι⦄ (s : Finset ι)
-        (f : ι → α)
-        → ∑∈ (s ⁻¹) f ≡ ∑∈ s λ i. f (i ⁻¹)
-    sum-inv_index s f = sum-image (Injective.inj_on inv-Injective)
-
-    pub sum-neg_index :
-        ⦃mα : AddCommMonoid α⦄ ⦃dι : DecidableEq ι⦄ ⦃inι : InvolutiveNeg ι⦄ (s : Finset ι)
-        (f : ι → α)
-        → ∑∈ (- s) f ≡ ∑∈ s λ i. f (- i)
-    sum-neg_index s f = search (sum-image, neg-Injective, Injective.inj_on)
-
-    pub prod-neg_index :
-        ⦃mα : CommMonoid α⦄ ⦃dι : DecidableEq ι⦄ ⦃inι : InvolutiveNeg ι⦄ (s : Finset ι) (f : ι → α)
-        → ∏∈ (- s) f ≡ ∏∈ s λ i. f (- i)
-    prod-neg_index s f = search (prod-image, neg-Injective, Injective.inj_on)
-
--- ── rulesets
-pub ruleset simps = (Finset.prod-inv_index, Finset.sum-neg_index, Finset.coe-prod, Finset.coe-sum,
-    Finset.sum-inv_index, Finset.prod-neg_index)

@@ -28,32 +28,3 @@ from mathlib.Prelude.Base use
     Coded, El-encodes, dec, enc, obtain, Σ_coded, ∃, ∥∥₁_mere, ◌∈ᵖ◌, ◌∈◌, ◌≡ᵖ◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
 from mathlib.RingTheory.TensorProduct.Basic use
     Algebra-TensorProduct-left_algebra, Algebra-TensorProduct-semiring
-
-mod Subalgebra where
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use sum-mem
-  pub from mathlib.RingTheory.Adjoin.Fg.Subalgebra use Fg
-  pub from mathlib.RingTheory.TensorProduct.Maps.Subalgebra use base_change, tmul-mem-base_change
-
-  pub mod Fg where
-    pub from mathlib.RingTheory.Adjoin.Fg.Subalgebra.Fg use adjoin-Finset
-
-pub exists_Fg-and-mem-base_change {ℓ κ μ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-    ⦃sR : CommSemiring R⦄ ⦃sA : CommSemiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
-    ⦃algRB : Algebra R B⦄ (x : A ⊗⟨ R ⟩ B)
-    → ∃ λ (C : Subalgebra R B). Subalgebra.Fg C × x ∈ Subalgebra.base_change A C
-unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-exists_Fg-and-mem-base_change {R} x = obtain (TensorProduct.exists_Finset x) λ S hS.
-    ∣ (Algebra.adjoin R
-        ⟦ Finset.image ⦃dβ = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ (λ j. j.1) S ⟧,
-      (Subalgebra.Fg.adjoin-Finset _,
-      rw hS (
-        Subalgebra.sum-mem _ λ s hs.
-          Subalgebra.tmul-mem-base_change
-            (SetLike.mem-coe.0 (dec (
-                Algebra.subset-adjoin
-                ⬝ s.1
-                ⬝ enc (
-                    Finset.mem-image_of_mem ⦃dβ = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄
-                      (λ j. j.1) hs))))
-            s.0))) ∣₁

@@ -15,20 +15,3 @@ from mathlib.Algebra.Group.Monoid use
     AddCommMonoid-to_add_monoid, Monoid-to_mul_one_class, MulOne-to_mul, MulOneClass-to_mul_one
 from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction-to_mul_action
 from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action
-from mathlib.Algebra.Ring.Defs use
-    CommSemiring-to_semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Prelude use smul_of_mul
-from mathlib.FieldTheory.IntermediateField.Basic use
-    IntermediateField, IntermediateField-algebra', IntermediateField-set_like-sort,
-    IntermediateField-to_field
-from mathlib.Prelude.Base use Coded, ↥◌, ◌∈ᵖ◌
-
-pub mod IntermediateField where
-  unfoldable abbrev pub alg_hom_equiv_alg_hom_of_splits_symm_apply-cast {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄ ⦃fα₁ : Field α₁⦄
-      ⦃fα₂ : Field α₂⦄ ⦃fα₃ : Field α₃⦄ ⦃algα₁α₂ : Algebra α₁ α₂⦄ ⦃algα₁α₃ : Algebra α₁ α₃⦄
-      {a : IntermediateField α₁ α₃} (x : α₂ →ₐ⟨ α₁ ⟩ ↥ a)
-      → α₂ →ₐ⟨ α₁ ⟩ ↥ a.to_subalgebra
-  unfolding SetLike.coe ◌∈ᵖ◌
-  alg_hom_equiv_alg_hom_of_splits_symm_apply-cast x = x

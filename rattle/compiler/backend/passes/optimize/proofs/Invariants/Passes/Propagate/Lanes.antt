@@ -22,27 +22,3 @@ passes-propagate-lanes-counted = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index
-        λ index-at. record {
-          counted : (length now.lanes ≡ index-at) × (index-at ≤ now.args.count);
-          each : AreIndices (ty_of now.args.lane) now.lanes;
-        };
-}
-
-abbrev pub passes-propagate-lanes-folded : passes-propagate-lanes-folded-given {0}
-passes-propagate-lanes-folded = record {
-  loop-lane = λ now.
-      loops.Ranged now.lane-initial (λ at. now.lane-initial ≤ now.lane-end → at ≤ now.lane-end)
-        now.lane
-        λ lane-at. record {
-          counted : (length now.lanes ≡ lane-at) × (lane-at ≤ now.args.count);
-          each : FoldsInLanes (seen now.args.known.now) (rvalue_of now.args.rvalue.now) now.lanes;
-        };
-}
-
-abbrev pub passes-propagate-lanes-numbers_of : passes-propagate-lanes-numbers_of-given {0}
-passes-propagate-lanes-numbers_of = record {
-  operands = λ now.
-      (done : List Operand) × ((done ++ map operand_of now.operands)
-        ≡ map operand_of now.args.operands)
-      × EachBy IsNumber done now.numbers;
-}

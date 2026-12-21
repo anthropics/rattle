@@ -14,19 +14,3 @@ shared-spots-inside-taker-find_offset-offset-requires known =
 
 pub shared-spots-inside-taker-returns : goal.shared-spots-inside-taker-returns-goal
 shared-spots-inside-taker-returns known =
-    let (is_local, is_part) = rw known.in_ok-part.is at known.find-part.ensures.found in
-    let (is_source, is_whole) = rw known.in_ok-whole.is at known.find-whole.ensures.found in
-    record {
-      part = known.in_ok-part.field-0;
-      whole = known.in_ok-whole.field-0;
-      variant = known.in-Extract.field-1;
-      index = known.in-Extract.field-2;
-      offset = known.in_ok-offset.field-0;
-      shape = known.shape_of-shape.result;
-      is_it = rw (known.in-Assign.is, known.in-Extract.is, known.in-Copy.is, is_source) refl;
-      has_shape = rw is_source known.shape_of-shape.ensures.value;
-      has_offset = rw known.in_ok-offset.is at known.find_offset-offset.ensures.value;
-      are_spots = ((is_part, is_local), is_whole);
-      lies = known.lies_inside.ensures.value known.if-not-lies_inside.is;
-      is_held = rw is_source (known.has_own_loan.ensures.value known.if-not-has_own_loan.is);
-    }

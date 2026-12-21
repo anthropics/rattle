@@ -11,16 +11,3 @@ from native.List use length
 from std.Path use ◌≡◌
 
 abbrev pub source-impl-Crate-a-items : goal.source-impl-Crate-a-items-given {0}
-source-impl-Crate-a-items = record {
-  loop-file = λ now.
-      loops.Ranged now.file-initial (λ at. now.file-initial ≤ now.file-end → at ≤ now.file-end)
-        now.file λ file-at. All (λ it. it.file < length now.self.now.files) now.all;
-  loop-id = λ now.
-      loops.Counted now.id-iterator-initial now.id-iterator
-        λ id-index. All (λ it. it.file < length now.self.now.files) now.all;
-}
-
-abbrev pub source-impl-Crate-a-lines_of : goal.source-impl-Crate-a-lines_of-given {0}
-source-impl-Crate-a-lines_of = record {
-  loop-end = λ now. now.end-iterator.end ≡ length now.text.now;
-}

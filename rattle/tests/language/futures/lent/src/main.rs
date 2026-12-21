@@ -22,26 +22,3 @@ fn main() {
     let triple = async |purse: &mut u32| *purse *= 3;
     finish(triple(&mut coins));
     coins += 1;
-    finish(triple(&mut coins));
-    println!("{coins}");
-
-    let (fee, mut price) = (2u32, 10u32);
-    let charge = async |(cost, purse): (&u32, &mut u32), label: &str| {
-        *purse -= cost + fee;
-        label.len()
-    };
-    coins = 50;
-    println!("{}", finish(charge((&price, &mut coins), "tea")));
-    price = 20;
-    println!("{}", finish(charge((&price, &mut coins), &String::from("biscuit"))));
-    println!("{coins}");
-
-    let settle = |purse: &mut u32| finish(triple(purse));
-    settle(&mut coins);
-    coins -= 8;
-    settle(&mut coins);
-    println!("{coins}");
-
-    let echo = async |word: &'static str| word;
-    println!("{} {}", finish(echo("once")), finish(echo("twice")));
-}

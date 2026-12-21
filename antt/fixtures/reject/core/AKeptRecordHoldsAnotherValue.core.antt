@@ -8,13 +8,3 @@ data Nat : Type 0 where
   suc : Nat → Nat
 
 N : Type 0
-N = Nat
-
-R : Type 0
-R = {n : N}
-
-mk : Nat → R
-mk = λ x. record {n = x}
-
-bad : (x y : Nat) → (P : R → R → Type 0) → let c : R = mk x in P c c → P (record {n = x}) (record {n = y})
-bad = λ x y P h. h

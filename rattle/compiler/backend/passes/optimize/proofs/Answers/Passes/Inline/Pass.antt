@@ -24,28 +24,3 @@ passes-inline-pass-loop-arguments-preserved known =
     bridge.but known.parameter.result (
       simp known.parameter.is
         (((λ i. after_writing (passing (next i) rest skip) (text known.borrow-copy.new))
-              ∙ writes_next (text known.loop-arguments.out)
-                  (assign known.loop-arguments.parameter
-                    (operand (operand_of known.in-Some.field-0)))
-                  (passing (suc known.loop-arguments.parameter) rest skip) known.copy.ensures.value
-              ∙ (λ i.
-                  after_writing
-                    (passing known.loop-arguments.parameter
-                      (map operand_of
-                        (sym (rw known.in-Some.is at known.next.ensures.value.lower) i))
-                      skip)
-                    (text known.loop-arguments.out))
-              ∙ known.loop-arguments.invariant.0,
-            omega (known.loop-arguments.invariant.1,
-              ap length (rw known.in-Some.is at known.next.ensures.value.lower))),
-          refl))
-
-pub passes-inline-pass-returns : goal.passes-inline-pass-returns-goal
-passes-inline-pass-returns known = rw (ended_at known.args.out known.end-out) (
-    writes_nothing (text known.loop-arguments.out)
-    ∙ (λ i.
-        after_writing
-          (passing known.loop-arguments.parameter
-            (map operand_of (sym (rw known.in-None.is at known.next.ensures.value.lower).0 i)) skip)
-          (text known.loop-arguments.out))
-    ∙ known.loop-arguments.invariant.0)

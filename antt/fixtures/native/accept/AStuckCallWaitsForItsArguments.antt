@@ -19,23 +19,3 @@ le! t a b = tt
 abbrev at-large-numerals : Unit {0}
 at-large-numerals = le! tt (tag (2 ^ 63)) (tag (2 ^ 64))
 
--- a call among the arguments of the call, under a constructor
-abbrev le-suc! : {m n : ℕ} → IsLe (compare (suc (m + 1)) n) → Tag m → Tag n → Unit {0}
-le-suc! t a b = tt
-
-abbrev nested : Unit {0}
-nested = le-suc! tt (tag (2 ^ 63)) (tag (2 ^ 64))
-
--- the call inside a larger comparison
-abbrev both! : {m n : ℕ} → Tag (min m n) → Tag m → Tag n → Unit {0}
-both! p a b = tt
-
-abbrev inside : Unit {0}
-inside = both! (tag (2 ^ 63)) (tag (2 ^ 63)) (tag (2 ^ 64))
-
--- two stuck calls of one operation are not taken apart: min 3 0 is min 5 0
-abbrev eq! : {m n : ℕ} → Id ℕ (min m 0) (min n 0) → Tag m → Tag n → Unit {0}
-eq! e a b = tt
-
-abbrev not-injective : Unit {0}
-not-injective = eq! refl (tag 3) (tag 5)

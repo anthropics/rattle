@@ -9,14 +9,3 @@ rattle_library(
     deps = ["//library/std"],
 )
 
-errors_test(
-    name = "misuses_test",
-    size = "small",
-    src = "misuses.rs",
-    expected = "misuses.stderr",
-    deps = [
-        ":gauges",
-        "//library/core",
-        "//library/std",
-    ],
-)

@@ -17,22 +17,3 @@ pub trait Exact {
 
 pub trait Weigh<T> {
     ghost weight: { Self → ℕ };
-    ghost shown: { Self → ℕ } = { weight };
-
-    fn weigh(&self) -> u8
-        ensures { result ≡ weight self.now };
-
-    fn show(&self, _other: &T) -> u8
-        ensures is_shown { result ≡ shown self.now }
-        ensures is_small { result < 256 }
-    {
-        self.weigh()
-    }
-
-    /// This holds for any members, so every impl may inherit it.
-    fn again(&self) -> u8
-        ensures { result ≡ weight self.now }
-    {
-        self.weigh()
-    }
-}

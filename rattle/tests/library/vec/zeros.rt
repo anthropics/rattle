@@ -25,29 +25,3 @@ unsafe impl Allocator for Counting {
 
     unsafe fn deallocate(&self, block: *mut u8, size: usize, align: usize) {
         unsafe { Heap.deallocate(block, size, align) }
-    }
-
-    unsafe fn reallocate(
-        &self,
-        block: *mut u8,
-        size: usize,
-        new_size: usize,
-        align: usize,
-    ) -> Result<*mut u8, AllocError> {
-        unsafe { Heap.reallocate(block, size, new_size, align) }
-    }
-}
-
-/// How many bytes of zeros it asks for.
-macro_rules! asked {
-    ($value:expr) => {{
-        ZEROS.store(0, Relaxed);
-        let _made = vec![$value; 100];
-        ZEROS.load(Relaxed)
-    }};
-}
-
-fn main() {
-    println!("{:?}", [asked!(0), asked!(0x00), asked!(0b0_u16), asked!(b'\0'), asked!(0e0), asked!(false)]);
-    println!("{:?}", [asked!(0x01), asked!(-0.0), asked!(true)]);
-}

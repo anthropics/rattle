@@ -14,18 +14,3 @@ collect-options-main_of = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index λ index-at. Unit;
-}
-
-abbrev pub collect-options-only_attribute : collect-options-only_attribute-given {0}
-collect-options-only_attribute = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub collect-options-written_targets : collect-options-written_targets-given {0}
-collect-options-written_targets = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}

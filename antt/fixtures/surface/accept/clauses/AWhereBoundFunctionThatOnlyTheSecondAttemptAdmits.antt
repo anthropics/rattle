@@ -18,23 +18,3 @@ outer zero = zero
 outer (suc a) = inner a a where
   inner : ℕ → ℕ → ℕ
   inner zero zero = zero
-  inner zero (suc m) = m
-  inner (suc n) zero = n
-  inner (suc n) (suc m) = inner (suc (suc n)) m
-
--- inner 2 2 = inner 3 1 = inner 4 0 = 3
-abbrev outerIs : Eq ℕ (outer (suc (suc (suc zero)))) (suc (suc (suc zero)))
-outerIs = rfl
-
--- the same helper two blocks deep
-abbrev nested : Bool → ℕ → ℕ
-nested true a = h a where
-  h : ℕ → ℕ
-  h zero = zero
-  h (suc a) = inner a a where
-    inner : ℕ → ℕ → ℕ
-    inner zero zero = zero
-    inner zero (suc m) = m
-    inner (suc n) zero = n
-    inner (suc n) (suc m) = inner (suc (suc n)) m
-nested false a = a

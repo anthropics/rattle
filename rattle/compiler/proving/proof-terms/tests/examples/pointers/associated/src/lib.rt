@@ -14,19 +14,3 @@ impl Make for u8 {
 
     fn make(&self) -> fn(u8) -> u8 {
         |it| it
-    }
-}
-
-pub struct Hook(fn(u8) -> u8);
-
-impl Make for Hook {
-    type Output = fn(u8) -> u8;
-
-    fn make(&self) -> fn(u8) -> u8 {
-        self.0
-    }
-}
-
-pub fn call(hook: &Hook) -> u8 {
-    hook.make()(1u8.make()(2))
-}

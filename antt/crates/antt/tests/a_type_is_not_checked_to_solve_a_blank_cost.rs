@@ -21,25 +21,3 @@ fn report(found: &str, level: u32) -> DeclReport {
         let c = check_file(&text, stack);
         c.decls.into_iter().find(|d| d.name == "u").expect("u")
     })
-}
-
-const FOUND: [&str; 2] = [
-    "Big zero",
-    "elim b as (λ _. Type 0) [ zero ↦ Big zero | suc m ↦ ℕ ]",
-];
-
-#[test]
-fn the_formers_say_the_universe() {
-    for found in FOUND {
-        let u = report(found, 0);
-        assert_eq!(u.status, Status::Admitted, "{:?}", u.errors);
-        assert!(u.steps.elaboration < 500, "{found}: {:?}", u.steps);
-    }
-}
-
-#[test]
-fn another_universe_is_refused() {
-    for found in FOUND {
-        assert_eq!(report(found, 1).status, Status::Rejected, "{found}");
-    }
-}

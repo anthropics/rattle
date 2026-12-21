@@ -8,12 +8,3 @@ struct Name(String);
 
 fn len(name: &Name) -> usize {
     name.0.len()
-}
-
-fn main() {
-    let (name, other) = (Name(String::from("a")), Some(Name(String::from("bc"))));
-    let first = move || len(&name) + other.as_ref().map_or(0, len);
-    let second = first.clone();
-    let outer = move || second() + 1;
-    println!("{} {} {}", first(), outer.clone()(), outer());
-}

@@ -19,24 +19,3 @@ unsafe extern "C" {
 fn is_broken(mut stream: impl Write) -> bool {
     let errors = [
         stream.write(b"a").unwrap_err(),
-        stream.write_all(b"a").unwrap_err(),
-        stream.write_vectored(&[IoSlice::new(b"a")]).unwrap_err(),
-    ];
-    errors
-        .iter()
-        .all(|error| error.kind() == ErrorKind::BrokenPipe)
-}
-
-fn main() -> io::Result<()> {
-    unsafe { signal(SIGPIPE, SIG_DFL) };
-
-    let (stream, peer) = UnixStream::pair()?;
-    drop(peer);
-    assert!(is_broken(&stream) && is_broken(stream));
-
-    let listener = TcpListener::bind("127.0.0.1:0")?;
-    let stream = TcpStream::connect(listener.local_addr()?)?;
-    stream.shutdown(Shutdown::Write)?;
-    assert!(is_broken(&stream) && is_broken(stream));
-    Ok(())
-}

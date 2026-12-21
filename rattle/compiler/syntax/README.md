@@ -13,18 +13,3 @@ This crate parses Rattle source, and is proved to agree with the grammar in `spe
 
 ## Reading order
 
-| File in `specs/` | What it defines |
-|---|---|
-| `Ast` | The abstract syntax |
-| `Input` | What the grammar reads: source text and tokens |
-| `Notation`, `Grammar`, `Operators` | The grammar |
-| `Parsing` | What the entry points promise |
-| `Tokens`, `Lookahead`, `AnttText`, `ItemText`, `Literals`, `Characters` | The lexical rules |
-| `Views` | What each view stands for |
-| `Programs` | When two files are the same program |
-
-`specs/Internal/` describes the parser step by step, and `lemmas/Grammar/` ties that to the grammar.
-
-Spans are proved to lie in the text, to split no character, and to nest in order unless they are empty. What one covers, which error is reported, and an `ItemHandle`'s round trip are only tested. So are the helpers for an expander (`parse_piece` and `src/view/macros.rt`), escapes, `src/glance.rt` and `src/view/blocks.rt`. That each round of a list reads a byte is only tested too. `AnttText` copies AnTT's rules by hand.
-
-The parser and the views can't panic. Each view's type says what shape its node has, and the parser is proved to build only such trees, even after an error.

@@ -8,12 +8,3 @@ from Rattle.syntax.specs.Internal.Subtree use
 from Rattle.syntax.specs.Internal.Tree use Role, Shape, form_in, kind_in, text_in
 from Rattle.syntax.types use view-any-AnyNode as This
 from native.List use length
-from std.Bool use true
-from std.Option use none as None, some as Some
-from std.Path use ◌≡◌
-
-pub record IsValidAnyNode (this : This) : Type 0 where
-  pub is_sound : can_play this.node Role.whole ≡ true
-
-abbrev pub of_AnyNode : (this : This) ⦃valid : IsValidAnyNode this⦄ → IsValidAnyNode this
-of_AnyNode _ ⦃valid = valid⦄ = valid

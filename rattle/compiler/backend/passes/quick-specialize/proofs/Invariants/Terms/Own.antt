@@ -28,33 +28,3 @@ terms-own-close_own = record {
 abbrev pub terms-own-push_all : goal.terms-own-push_all-given {0}
 terms-own-push_all = record {
   loop-index = λ now.
-      (picked : List ℕ) × (done : List ℕ) × (now.pending.old ≡ now.args.pending.old ++ picked)
-      × (now.args.indices ≡ done ++ now.index-iterator)
-      × Picks now.own.now done picked;
-}
-
-abbrev pub terms-own-push_known : goal.terms-own-push_known-given {0}
-terms-own-push_known = record {
-  loop-argument = λ now.
-      (picked : List ℕ) × (done : List GenericArg) × (now.pending.old ≡ now.args.pending.old
-          ++ picked)
-      × (now.args.arguments ≡ done ++ now.argument-iterator)
-      × PicksKnown now.own.now done picked;
-}
-
-abbrev pub terms-own-read : goal.terms-own-read-given {0}
-terms-own-read = record {
-  parameters = λ now.
-      loops.Ranged now.index-initial
-        (λ at. now.index-initial ≤ now.parameters-end → at ≤ now.parameters-end) now.index
-        λ parameters-at.
-          IsValidTerms now.terms.old
-          × Reading now.args.terms.old now.terms.old
-              (HasParameters (graph_of now.terms.old) now.terms.old.own parameters-at);
-  terms = λ now.
-      (done : List Term) × (now.args.generics.now.terms ≡ done ++ now.terms-iterator)
-      × Reading now.args.terms.old now.terms.old (
-          HasTerms (graph_of now.terms.old) now.terms.old.own now.args.generics.now.parameter_count
-            done)
-      × IsValidTerms now.terms.old;
-}

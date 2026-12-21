@@ -3,7 +3,3 @@
 
 data Fq (p : ℕ) (u : ℕ) : Type 0 where
   q0 : Fq p u
-  q1 : Fq p u → Fq p u
-g : (w : ℕ) (v : ℕ) (gp : ℕ → ℕ) → Fq (gp w) v → ℕ
-g w v gp q0 = zero
-g w v gp (q1 r) = suc (g w zero gp r)

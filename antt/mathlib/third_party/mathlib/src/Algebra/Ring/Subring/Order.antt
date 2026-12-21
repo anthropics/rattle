@@ -32,36 +32,3 @@ use std.Logic.Iff
 pub mod Subring where
   unfoldable pub from mathlib.Algebra.Ring.Subring.Defs.Subring use subtype
 
-pub mod Subring where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : Ring R⦄
-      ⦃oR : PartialOrder R⦄ ⦃slSR : SetLike S R⦄ ⦃subSR : SubringClass S R⦄ where
-    -- A subring of an ordered ring is an ordered ring.
-    instance pub to_is_ordered_ring :
-        ⦃orR : IsOrderedRing R⦄ (s : S) → IsOrderedRing (Subtype λ (x : R). x ∈ᵖ s)
-    unfolding ◌≤ᵖ◌
-    to_is_ordered_ring s =
-        Injective.is_ordered_ring (λ x. x.0) refl refl (λ _ _. refl) (λ _ _. refl) λ _ _. Iff.rfl
-
-    -- A subring of a strict ordered ring is a strict ordered ring.
-    instance pub to_is_strict_ordered_ring :
-        ⦃sorR : IsStrictOrderedRing R⦄ (s : S) → IsStrictOrderedRing (Subtype λ (x : R). x ∈ᵖ s)
-    unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-    to_is_strict_ordered_ring s =
-        Injective.is_strict_ordered_ring (λ x. x.0) refl refl (λ _ _. refl) (λ _ _. refl)
-          (λ _ _. Iff.rfl) λ _ _. Iff.rfl
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ (s : Subring R) where
-    -- The inclusion `S → R` of a subring, as an ordered ring homomorphism.
-    unfoldable pub ordered_subtype : ↥ s →+*o R
-    ordered_subtype = record {
-      to_ring_hom = subtype s;
-      monotone'' = unfold subtype ◌≤ᵖ◌ in Monotone.fold λ _ _ h. h;
-    }
-
-    pub ordered_subtype-coe : RingHomClass.to_ring_hom ordered_subtype ≡ subtype s
-    unfolding DFunLike.coe RingHomClass.to_ring_hom ordered_subtype subtype
-    ordered_subtype-coe = refl
-
-pub from Subring use
-    to_is_ordered_ring as Subring-to_is_ordered_ring,
-    to_is_strict_ordered_ring as Subring-to_is_strict_ordered_ring

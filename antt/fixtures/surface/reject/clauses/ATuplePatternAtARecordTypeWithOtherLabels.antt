@@ -22,27 +22,3 @@ data ℕ : Type 0 where
 data Box : Type 0 where
   mk : record { 1 : ℕ ; 0 : ℕ } → Box
 
-in-order : record { 0 : ℕ ; 1 : ℕ } → ℕ
-in-order (a , b) = a
-
-one-before-naught : record { 1 : ℕ ; 0 : ℕ } → ℕ
-one-before-naught (a , b) = a
-
-at-named-fields : record { y : ℕ ; x : ℕ } → ℕ
-at-named-fields (a , b) = a
-
-nested : ℕ × record { y : ℕ ; x : ℕ } → ℕ
-nested (n , (a , b)) = a
-
-under-a-constructor : Box → ℕ
-under-a-constructor (mk (a , b)) = a
-
-a-constructor-inside : record { y : ℕ ; x : ℕ } → ℕ
-a-constructor-inside (zero , b) = b
-a-constructor-inside (suc a , b) = a
-
-data Same (r : record { y : ℕ ; x : ℕ }) : record { y : ℕ ; x : ℕ } → Type 0 where
-  same : Same r r
-
-at-a-solved-slot : (r s : record { y : ℕ ; x : ℕ }) → Same r s → ℕ
-at-a-solved-slot r (a , b) same = a

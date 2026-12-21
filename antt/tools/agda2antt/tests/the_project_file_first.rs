@@ -24,29 +24,3 @@ fn port_asks_for_the_project_file_before_it_runs_agda() {
     let port = || {
         let out = Command::new(env!("CARGO_BIN_EXE_agda2antt"))
             .arg("port")
-            .arg("--agda")
-            .arg(&agda)
-            .arg("--library")
-            .arg(dir.join("l.agda-lib"))
-            .arg("--work")
-            .arg(dir.join("work"))
-            .arg("--out")
-            .arg(dir.join("src"))
-            .arg("M")
-            .output()
-            .unwrap();
-        (
-            out.status.success(),
-            String::from_utf8_lossy(&out.stderr).into_owned(),
-        )
-    };
-    let (ok, said) = port();
-    assert!(!ok && said.contains("antt-project.json"), "{said}");
-    assert!(!mark.exists(), "Agda was started: {said}");
-    // (the control: with the file there the stand-in is started, so the mark would have shown it)
-    let project = r#"{"name": "l"}"#;
-    std::fs::write(dir.join("antt-project.json"), project).unwrap();
-    let (ok, said) = port();
-    assert!(!ok && mark.exists(), "{said}");
-    let _ = std::fs::remove_dir_all(&dir);
-}

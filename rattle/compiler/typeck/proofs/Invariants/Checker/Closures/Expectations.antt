@@ -20,24 +20,3 @@ checker-closures-expectations-impl-Checker-src-bounds_on = record {
 abbrev pub checker-closures-expectations-impl-Checker-src-expectation :
     goal.checker-closures-expectations-impl-Checker-src-expectation-given {0}
 checker-closures-expectations-impl-Checker-src-expectation = record {
-  loop-bound = λ now.
-      loops.Counted now.bound-iterator-initial now.bound-iterator λ bound-index.
-        IfSome now.found (HasExpectation now.self.now.cx);
-}
-
-abbrev pub checker-closures-expectations-impl-Checker-src-with_bounds :
-    goal.checker-closures-expectations-impl-Checker-src-with_bounds-given {0}
-checker-closures-expectations-impl-Checker-src-with_bounds = record {
-  loop-bound = λ now.
-      loops.Counted now.bound-iterator-initial now.bound-iterator λ bound-index.
-        IfSome now.found (HasExpectation now.self.now.cx);
-}
-
-abbrev pub checker-closures-expectations-impl-Checker-src-with_supertraits :
-    goal.checker-closures-expectations-impl-Checker-src-with_supertraits-given {0}
-checker-closures-expectations-impl-Checker-src-with_supertraits = record {
-  loop-pending = λ now.
-      Grows now.self-initial.old.cx now.self.old.cx
-      × IfSome now.found (HasExpectation now.self.old.cx)
-      × All (λ it. HasTy now.self.old.cx it.0 × HasTy now.self.old.cx it.1) now.pending;
-}

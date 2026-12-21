@@ -12,16 +12,3 @@ macro_rules! here {
 fn whereabouts() {
     assert!(line!() == 13);
     assert!(
-        here!() == 15
-    );
-    assert!(file!().ends_with("src/literals.rs") && module_path!().ends_with("::literals"));
-    assert!(include_str!("greeting.txt") == "say \"hello\"\n");
-    assert!(include_str![r"greeting.txt"] == include_str!("greeting\x2etxt"));
-}
-
-pub fn check() {
-    whereabouts();
-    assert!(concat!("a", 'b', 0x10, -1_0, 2.50, true) == "ab16-102.50true");
-    assert!(stringify!(f ( a , b+1 )) == "f(a, b+1)");
-    assert!(format!(labeled!(width), 3).as_str() == "width is 3");
-}

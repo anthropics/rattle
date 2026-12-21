@@ -28,33 +28,3 @@ pub(crate) fn unused_terms(generics: &Generics<'_>, wanted: TermIndex) -> Vec<bo
 fn use_parts(unused: &mut [bool], term: &Term<'_>) {
     match term {
         Term::Const(_) => {}
-        Term::Type(ty) | Term::FixedArray(ty, _) | Term::FixedSimd(ty, _) | Term::MaybeUninit(ty) =>
-            {
-                if let Ty::Term(index) = *ty {
-                    use_index(unused, index);
-                }
-            }
-        Term::Array(element, count) | Term::Simd(element, count) => {
-            use_index(unused, *element);
-            use_index(unused, *count);
-        }
-        Term::Named(_, arguments) | Term::Impl(_, arguments) => use_all(unused, arguments),
-        Term::Part(witness, _) => use_index(unused, *witness),
-        Term::Apply(witness, arguments) => {
-            use_index(unused, *witness);
-            use_all(unused, arguments);
-        }
-    }
-}
-
-fn use_all(unused: &mut [bool], indices: &List<'_, TermIndex>) {
-    for index in indices.copy() {
-        use_index(unused, index);
-    }
-}
-
-fn use_index(unused: &mut [bool], index: TermIndex) {
-    if (index as usize) < unused.len() {
-        unused[index as usize] = false;
-    }
-}

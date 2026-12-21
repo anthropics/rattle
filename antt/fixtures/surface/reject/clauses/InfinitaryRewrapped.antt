@@ -7,11 +7,3 @@
 -- values in the constructor, which is no structural call (it would be an infinite descent through
 -- ever-shifted limits only under a size argument the eliminator does not make).
 data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-data Ord : Type 0 where
-  oz : Ord
-  lim : (ℕ → Ord) → Ord
-abbrev bad3 : Ord → Ord
-bad3 oz = oz
-bad3 (lim g) = bad3 (lim (λ n. g (suc n)))

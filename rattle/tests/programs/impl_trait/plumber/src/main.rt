@@ -29,34 +29,3 @@ fn closures() {
     assert!(two().0() == 1 && checked(1)(2));
 }
 
-fn first<P: Parts>(it: &P) -> Option<u8> {
-    it.parts().next()
-}
-
-fn iterators() {
-    let (least, mut all) = (1, 0u8);
-    for it in above(&[1, 2, 3], &least) {
-        all ^= *it;
-    }
-    for it in halves(4) {
-        all ^= it;
-    }
-    assert!(all == 1);
-
-    assert!(down(2).clone().next() == Some(1));
-    assert!(first(&3u8) == 3u8.parts().next());
-}
-
-async fn waits() -> u8 {
-    later(1).await ^ rewrapped().await ^ 3u8.get().await
-}
-
-fn rewrapped() -> impl Future<Output = u8> {
-    block(1u8)
-}
-
-fn main() {
-    closures();
-    iterators();
-    let _future = waits();
-}

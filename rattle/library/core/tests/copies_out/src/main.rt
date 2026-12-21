@@ -17,22 +17,3 @@ fn copies(from: usize, to: usize, count: usize) -> bool {
     let mut index = 0;
     while index < LEN {
         let expected = if to <= index && index < to + count { 10 + index - to + from } else { 0 };
-        if target[index] as usize != expected || source[index] as usize != 10 + index {
-            return false;
-        }
-        index += 1;
-    }
-    true
-}
-
-fn main() -> u8 {
-    let mut case = 0;
-    while case < 6 * 6 * 6 {
-        let (from, to, count) = (case % 6, case / 6 % 6, case / 36);
-        if from + count <= LEN && to + count <= LEN && !copies(from, to, count) {
-            return 1;
-        }
-        case += 1;
-    }
-    0
-}

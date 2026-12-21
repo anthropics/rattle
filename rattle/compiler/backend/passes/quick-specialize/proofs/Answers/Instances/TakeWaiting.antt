@@ -17,21 +17,3 @@ instances-take_waiting-invariant_of-g known = record {
   visited = grind_qf;
   queued =
       (each_popped _ _ known.ranges.g-invariant.queued _ known.pop.result
-        known.pop.ensures.value).1;
-  opened = grind_qf;
-  buying = grind_qf;
-  has_bought = grind_qf;
-  spanned = grind_qf;
-  has_names = grind_qf;
-  has_owners = grind_qf;
-  has_links = grind_qf;
-  linked = grind_qf;
-  surveyed = grind_qf;
-}
-
-pub instances-take_waiting-returns-clause-is_record :
-    goal.instances-take_waiting-returns-clause-is_record-goal
-instances-take_waiting-returns-clause-is_record known =
-    rw (ended_at known.args.g known.end-g) (
-      (each_popped _ _ known.ranges.g-invariant.queued _ known.pop.result
-        known.pop.ensures.value).0)

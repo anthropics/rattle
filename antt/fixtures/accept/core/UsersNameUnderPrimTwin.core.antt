@@ -11,15 +11,3 @@
 
 t : Type 1
 t = "Prim.foo"
-
-data "Prim.S" : Type 0 where
-  c : "Prim.S"
-
-u : "Prim.S"
-u = c
-
-v : (A B : Type 0) → Type 0
-v = λ A B. Equiv {0} A B
-
-w : (A B : Type 0) → Type 0
-w = λ A B. Prim.Equiv {0} A B

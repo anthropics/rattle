@@ -5,10 +5,3 @@
 -- `hiddenLet`: a `let` that a nearer binder of its spelling hides, in a later `let`'s value.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev hiddenLet : ℕ → ℕ → ℕ
-hiddenLet a =
-    let x : ℕ = suc a in
-    let y : ℕ = suc x in
-    λ x. ?noMatch

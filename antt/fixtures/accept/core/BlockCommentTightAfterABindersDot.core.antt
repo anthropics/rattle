@@ -12,16 +12,3 @@ record Pair : Type 1 where
   snd : Type 0
 
 first : Pair → Type 0
-first = λ r.{- c -} r.fst
-
-empty : Pair → Type 0
-empty = λ r.{--}r.snd
-
-nested : Pair → Type 0
-nested = λ r.{- a {- b -} c -} r.fst
-
-line : (A : Type 0) → A → A
-line = λ A a. coe 0 1 (i.{- c -}A) a
-
-tube : (A : Type 0) → A → A
-tube = λ A a. hcom 0 1 A [0 = 0 ↦ k.{- c -}a] a

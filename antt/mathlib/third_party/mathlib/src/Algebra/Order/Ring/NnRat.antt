@@ -25,29 +25,3 @@ from mathlib.Algebra.Order.Sub.Defs use OrderedSub
 from mathlib.Algebra.Ring.Defs use
     CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_add, Ring-to_semiring,
     distrib_of_semiring
-from mathlib.Algebra.Ring.Rat use Rat-comm_ring
-from mathlib.Base.Notation use ◌<ᵖ◌, ◌≤ᵖ◌
-from mathlib.Base.Rat use ℚ_coded
-from mathlib.Data.NnRat.Defs use NnRat-comm_semiring, NnRat-has_sub, NnRat-linear_order
-from mathlib.Data.Rat.Init use NnRat, NnRat-coded, ℚ≥0
-from mathlib.Order.Defs.Lattice use
-    DistribLattice-to_lattice, Lattice-to_semilattice_inf, SemilatticeInf-to_partial_order
-from mathlib.Order.Defs.PartialOrder use PartialOrder-to_preorder, Preorder-to_le
-from mathlib.Order.Lattice use distrib_lattice_of_linear_order
-
-pub mod NnRat where
-  instance pub is_strict_ordered_ring : IsStrictOrderedRing ℚ≥0
-  unfolding NnRat ◌<ᵖ◌ ◌≤ᵖ◌
-  is_strict_ordered_ring = Nonneg.is_strict_ordered_ring
-
-  instance pub ordered_sub : OrderedSub ℚ≥0
-  unfolding NnRat ◌≤ᵖ◌
-  ordered_sub = Nonneg.ordered_sub
-
-  instance pub canonically_ordered_add : CanonicallyOrderedAdd ℚ≥0
-  unfolding NnRat ◌≤ᵖ◌
-  canonically_ordered_add = Nonneg.canonically_ordered_add
-
-pub from NnRat use
-    is_strict_ordered_ring as NnRat-is_strict_ordered_ring, ordered_sub as NnRat-ordered_sub,
-    canonically_ordered_add as NnRat-canonically_ordered_add

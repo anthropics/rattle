@@ -5,10 +5,3 @@
 
 
 -- @generated idfun
-abbrev pub idfun {ℓ} : (A : Type ℓ) → (x : A) → A
-idfun A x = x
-
--- @generated ◌∘◌
-abbrev pub ◌∘◌ {ℓ ℓ₁ ℓ₂} : {A : Type ℓ} → {B : A → Type ℓ₁} → {C : (a : A) → B a → Type ℓ₂} → (g : (a : A) → (b : B a) → C a b) → (f : (a : A) → B a) → (a : A) → C a (f a)
-◌∘◌ {A = A} {B = B} {C = C} g f = λ x. g x (f x)
-

@@ -32,37 +32,3 @@ pub(crate) fn recipes(
 
     'needed: while let Some(id) = pending.pop() {
         if let Some(declaration) = left.remove(&id.to_bits()) {
-            add_listed(declaration, &mut pending);
-        }
-    }
-    let mut unneeded = Vec::with_capacity(left.len());
-    'unneeded: for id in left.keys() {
-        unneeded.push(ItemId::from_bits(*id));
-    }
-    unneeded
-}
-
-#[never_panics]
-pub(crate) fn add_static(declaration: &PackedDeclaration, out: &mut Vec<ItemId>) {
-    if let Declaration::Static(it) = declaration.get() {
-        pointed::add_static_heads(&it, out);
-        pointed::add_constant(&it.initial, out);
-    }
-}
-
-#[never_panics]
-fn has_recipe(declaration: &PackedDeclaration) -> bool {
-    matches!(
-        declaration.get(),
-        Declaration::Type(_) | Declaration::Impl(_)
-    )
-}
-
-#[never_panics]
-pub(crate) fn add_listed(declaration: &PackedDeclaration, out: &mut Vec<ItemId>) {
-    match declaration.get() {
-        Declaration::Type(it) => pointed::add_heads(it.generics.terms, out),
-        Declaration::Impl(it) => pointed::add_heads(it.generics.terms, out),
-        _ => {}
-    }
-}

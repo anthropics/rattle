@@ -13,18 +13,3 @@ abbrev pub checker-calls-arguments-impl-Checker-src-next_argument :
     goal.checker-calls-arguments-impl-Checker-src-next_argument-given {0}
 checker-calls-arguments-impl-Checker-src-next_argument = record {
   loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Grows now.self-initial.old.cx now.self.old.cx
-          × HasCallee now.self.old.cx now.callee
-          × HasFilling now.self.old.cx Column.exprs now.operands;
-}
-
-abbrev pub checker-calls-arguments-impl-Checker-src-next_late_argument :
-    goal.checker-calls-arguments-impl-Checker-src-next_late_argument-given {0}
-checker-calls-arguments-impl-Checker-src-next_late_argument = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. now.self.old.cx ≡ now.self.old.cx;
-}

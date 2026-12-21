@@ -28,32 +28,3 @@ pub struct Discriminant<T> {
 }
 
 impl<T> Discriminant<T> {
-    /// For `Debug`.
-    #[inline]
-    pub fn to_bits(self) -> u64
-        ensures { result ≡ self.bits }
-    {
-        self.bits
-    }
-}
-
-impl<T> Copy for Discriminant<T> {}
-
-impl<T> PartialEq for Discriminant<T> {
-    ghost eq = { λ x y. specs.cmp.is_eq (specs.cmp.nat_cmp x.bits y.bits) };
-
-    #[inline]
-    fn eq(&self, other: &Self) -> bool {
-        self.bits == other.bits
-    }
-}
-
-impl<T> Eq for Discriminant<T> {}
-
-impl<T> Hash for Discriminant<T> {
-    ghost hash = { λ x. specs.hash.unsigned 8 x.bits };
-
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        state.write_u64(self.bits);
-    }
-}

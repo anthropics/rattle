@@ -32,37 +32,3 @@ a0 = zero
 
 a1 : ℕ
 a1 = suc zero
-
-symbol υ
-
-δA : Type 1
-δA = Type 0
-
-sealed A : Sub (Type 1) [Υ υ ↦ δA]
-
-F0 : Type 0 → Type 0
-F0 = λ T. T
-
-x0 : Type 0
-x0 = ℕ
-
-K : ℕ → ℕ
-K = λ a. zero
-
-T : (X : Type 1) → (X → Type 0) → X → (i : 𝕀) → Type 0
-T = λ X F x (i : 𝕀). F (hcom 0 1 X [i = 0 ↦ _. x] x)
-
-d : ℕ → (X : Type 1) → (F : X → Type 0) → (x : X) → {run : ℕ → Ext (i. (ℕ → T X F x i) → T X F x i) []}
-d = λ a X F x. record { run = λ n. ⟨i⟩ λ h. h (K a) }
-
-R : Type 0 → Type 0
-R = λ Y. (ℕ → Y) → (Y → ℕ) → G
-
-two : (X : Type 1) → ℕ → (ℕ → ℕ → G) → (F : X → Type 0) → (x : X) → (i : 𝕀) → R (T X F x i)
-two = λ X a w F x (i : 𝕀) h k. w (k (((d a X F x).run a0 @ i) h)) (k (((d a X F x).run a1 @ i) h))
-
-mk : ℕ → (ℕ → ℕ → G) → (F : Type 0 → Type 0) → (x : Type 0) → [Υ υ] → (i : 𝕀) → R (T (Type 0) F x i)
-mk = λ a w F x. let X : Type 1 = A in λ [Υ υ]. λ (i : 𝕀) h k. two X a w F x i h k
-
-claim : (Q : ([Υ υ] → (i : 𝕀) → R (T (Type 0) F0 x0 i)) → Type 0) → Q (mk a0 apart F0 x0) → Q (mk a1 apart' F0 x0)
-claim = λ Q q. q

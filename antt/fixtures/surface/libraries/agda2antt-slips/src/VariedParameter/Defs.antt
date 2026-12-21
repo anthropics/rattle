@@ -13,17 +13,3 @@ pub data List (A : Type 0) : Type 0 where
   [] : List A
   ◌∷◌ : (x : A) → (x' : List A) → List A
 
--- @generated ◌∈◌
-pub data ◌∈◌ {A : Type 0} (x : A) : (x' : List A) → Type 0 where
-  here : {xs : List A} → ◌∈◌ {A = A} x (◌∷◌ x xs)
-  there : {y : A} → {xs : List A} → (x' : ◌∈◌ {A = A} x xs) → ◌∈◌ {A = A} x (◌∷◌ y xs)
-
--- @generated plus
-abbrev pub plus : (x : ℕ) → (x' : ℕ) → ℕ
-plus zero n = n
-plus (suc m) n = suc (plus m n)
-
--- @generated Both
-pub data Both (A : Type 0) (B : Type 0) : Type 0 where
-  both : (x : A) → (x' : B) → Both A B
-

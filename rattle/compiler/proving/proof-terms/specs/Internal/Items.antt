@@ -22,26 +22,3 @@ from std.Path use ◌≡◌
 
 mod _ (items : Items) where
   abbrev pub KnowsCallee : Callee → Type 0
-  KnowsCallee (Callee.Function id _) =
-      IsSomeAnd (item_at items id) λ item. IsSome (operand_count item)
-  KnowsCallee (Callee.Method _ trait index _) =
-      IsSomeAnd (item_at items trait)
-        λ item. (sort_of item.kind ≡ Sort.Trait) × (index < length (methods_of item.kind))
-  KnowsCallee _ = ⊤
-
-  mod _ (it : Function) where
-    abbrev pub KnowsCalleeAt : CalleeId → Type 0
-    KnowsCalleeAt id = IfSome (get_elem? it.tables.callees id.field-0) KnowsCallee
-
-    abbrev pub KnowsRvalue : Rvalue → Type 0
-    KnowsRvalue (Rvalue.ToPointer callee) = KnowsCalleeAt callee
-    KnowsRvalue _ = ⊤
-
-    abbrev pub KnowsStatement : Statement → Type 0
-    KnowsStatement (Statement.Assign _ value) = KnowsRvalue value
-    KnowsStatement (Statement.Call _ callee _) = KnowsCalleeAt callee
-    KnowsStatement _ = ⊤
-
-    pub record KnowsBody : Type 0 where
-      pub table : Knows items it.table
-      pub statements : All (λ (node : Node). KnowsStatement node.statement) it.tables.nodes

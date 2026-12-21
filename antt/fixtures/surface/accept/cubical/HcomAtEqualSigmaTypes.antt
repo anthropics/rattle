@@ -18,22 +18,3 @@ abbrev Prod : (A B : Type 0) → Type 0
 Prod A B = A × B
 
 abbrev Sig : (A : Type 0) (F : A → Type 0) → Type 0
-Sig A F = (a : A) × F a
-
-abbrev tyEq : (A B : Type 0) → Prod A B ≡ Sig A (λ _. B)
-tyEq A B = λ _. A × B
-
-abbrev g : (T : Type 0) → T → T
-g T x = hcom 0 1 x [ ]
-
-abbrev c : (A B : Type 0) → A × B → A × B
-c A B t = (hcom 0 1 t.0 [ ], hcom 0 1 (coe 0 1 (_. B) t.1) [ ])
-
-abbrev ab : (A B : Type 0) (t : A × B) → g (Prod A B) t ≡ g (Sig A (λ _. B)) t
-ab A B t = λ _. g (Prod A B) t
-
-abbrev bc : (A B : Type 0) (t : A × B) → g (Sig A (λ _. B)) t ≡ c A B t
-bc A B t = λ _. c A B t
-
-abbrev ac : (A B : Type 0) (t : A × B) → g (Prod A B) t ≡ c A B t
-ac A B t = λ _. c A B t

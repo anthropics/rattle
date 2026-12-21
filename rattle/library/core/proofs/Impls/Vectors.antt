@@ -20,24 +20,3 @@ Zips operation a b result = simd.floats result ≡ simd.zip_with operation a b
 
 abbrev AreOwn : lanes.Format → ℕ → Type 0
 AreOwn format N =
-    let it = simd.float format in
-    vectors.AreOperators (vectors.view format N) (Zips it.add) (Zips it.sub) (Zips it.mul) (Zips it.div)
-
-mod _ (N : ℕ) where
-  pub unsigned-partly_equal : cmp.IsPartialEquivalence (cmp.list_eq simd.u32.eq)
-  unsigned-partly_equal = partial_laws.list_equal simd_laws.unsigned_equality
-
-  pub signed-partly_equal : cmp.IsPartialEquivalence (cmp.list_eq simd.i32.eq)
-  signed-partly_equal = partial_laws.list_equal simd_laws.signed_equality
-
-  pub float-partly_equal : cmp.IsPartialEquivalence (cmp.list_eq simd.f32.eq)
-  float-partly_equal = partial_laws.list_equal simd_laws.float_equality
-
-  pub mask-keeps_length : (lanes : List ℤ) → length (simd.bools lanes) ≡ length lanes
-  mask-keeps_length = simd_laws.length-bools
-
-  pub narrow-operators : AreOwn lanes.binary32 N
-  narrow-operators = (λ _ _ _ it. it, λ _ _ _ it. it, λ _ _ _ it. it, λ _ _ _ it. it)
-
-  pub wide-operators : AreOwn lanes.binary64 N
-  wide-operators = (λ _ _ _ it. it, λ _ _ _ it. it, λ _ _ _ it. it, λ _ _ _ it. it)

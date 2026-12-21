@@ -31,36 +31,3 @@ data Tm (A : Type 0) : Type 0 where
   op15 : Tm A → Tm A → Tm A
   op16 : Tm A → Tm A → Tm A
   op17 : Tm A → Tm A → Tm A
-  op18 : Tm A → Tm A → Tm A
-  op19 : Tm A → Tm A → Tm A
-  op20 : Tm A → Tm A → Tm A
-  op21 : Tm A → Tm A → Tm A
-  op22 : Tm A → Tm A → Tm A
-  op23 : Tm A → Tm A → Tm A
-
-abbrev size : {A B : Type 0} → (A → B) → (ℕ → B → B → B) → ℕ → Tm A → B
-size f g d (leaf a) = f a
-size f g d (op0 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op1 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op2 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op3 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op4 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op5 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op6 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op7 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op8 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op9 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op10 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op11 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op12 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op13 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op14 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op15 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op16 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op17 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op18 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op19 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op20 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op21 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op22 s t) = g (suc d) (size f g d s) (size f g d t)
-size f g d (op23 s t) = g (suc d) (size f g d s) (size f g d t)

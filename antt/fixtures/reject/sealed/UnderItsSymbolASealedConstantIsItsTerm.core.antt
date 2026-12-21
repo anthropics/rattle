@@ -9,14 +9,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-symbol υf
-
-δf : ℕ → ℕ
-δf = λ n. suc (suc n)
-
-sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
-
-sealed f' : Sub (ℕ → ℕ) [Υ υf ↦ δf]
-
-claim : (k : Sub (ℕ → ℕ) [Υ υf ↦ δf] → Type 0) → k (in_s f) → k (in_s f')
-claim = λ k x. x

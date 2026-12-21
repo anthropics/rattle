@@ -25,29 +25,3 @@ from std.Path use refl
 
 abbrev e : Executable
 e = whole_program little64
-
-abbrev replacing : (id : ℕ) → Function → Program → Program
-replacing id body program = record program {
-  functions = λ other. cond (eqb other id) (some body) (program.functions other);
-}
-
--- So that a run shows whether the child got as far as freeing the box.
-abbrev with_a_panic : Program
-with_a_panic =
-    replacing free_slot_id (fn [] Ty.unit [] (seq (Statement.abort user_abort) skip))
-      (program_for e)
-
-abbrev turns : (thread count : ℕ) → Schedule → Schedule
-turns thread zero later = later
-turns thread (suc count) later = (thread, 0) ∷ turns thread count later
-
-abbrev child_first : (steps : ℕ) → Schedule
-child_first steps = turns 0 5 (turns 1 steps [])
-
-may_return :
-    EndsWith (program_for e) (main_call e) (child_first 24) (Outcome.returned Value.unit) []
-may_return = refl
-
-join_waits_for_it :
-    EndsWith with_a_panic (main_call e) (child_first 5) (Outcome.aborted user_abort) []
-join_waits_for_it = refl

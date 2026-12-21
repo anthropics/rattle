@@ -7,11 +7,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev f : {m : ℕ} → (n : ℕ) → Id ℕ (dbl n) m → ℕ → ℕ → ℕ
-f n refl zero zero = n
-f n refl zero (suc l) = f (suc n) refl zero l
-f n refl (suc j) l = f (suc n) refl j (suc l)

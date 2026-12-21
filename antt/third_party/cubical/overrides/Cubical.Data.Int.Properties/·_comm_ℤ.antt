@@ -14,18 +14,3 @@ from cubical.Cubical.Foundations.Prelude use ◌∙∙◌∙∙◌
 -- so ·_comm_ℤ means exactly what it means in Agda, definitionally.
 abbrev pub ·_comm_ℤ : (x : ℤ) → (y : ℤ) → ◌≡◌ {0} {A = ℤ} (◌·◌ x y) (◌·◌ y x)
 ·_comm_ℤ (pos n) (pos m) = lem n m n m
-·_comm_ℤ (pos n) (negsuc m) =
-    ◌∙∙◌∙∙◌ {0} {A = ℤ} {x = ◌·◌ (pos n) (negsuc m)} {y = -◌ (◌·◌ (pos n) (pos (suc m)))}
-      {z = -◌ (◌·◌ (pos (suc m)) (pos n))} {w = ◌·◌ (negsuc m) (pos n)} (pos-negsuc n m)
-      (λ i. -◌ (lem n (suc m) n (suc m) i)) (λ i. rev {A = ℤ} (λ k. negsuc-pos m n k) i)
-·_comm_ℤ (negsuc n) (pos m) = λ i.
-    rev {A = ℤ}
-      (λ k.
-        ◌∙∙◌∙∙◌ {0} {A = ℤ} {x = ◌·◌ (pos m) (negsuc n)} {y = -◌ (◌·◌ (pos m) (pos (suc n)))}
-          {z = -◌ (◌·◌ (pos (suc n)) (pos m))} {w = ◌·◌ (negsuc n) (pos m)} (pos-negsuc m n)
-          (λ i'. -◌ (lem m (suc n) m (suc n) i')) (λ i'. rev {A = ℤ} (λ k. negsuc-pos n m k) i') k)
-      i
-·_comm_ℤ (negsuc n) (negsuc m) =
-    ◌∙∙◌∙∙◌ {0} {A = ℤ} {x = ◌·◌ (negsuc n) (negsuc m)} {y = ◌·◌ (pos (suc n)) (pos (suc m))}
-      {z = ◌·◌ (pos (suc m)) (pos (suc n))} {w = ◌·◌ (negsuc m) (negsuc n)} (negsuc-negsuc n m)
-      (lem (suc n) (suc m) (suc n) (suc m)) (λ i. rev {A = ℤ} (λ k. negsuc-negsuc m n k) i)

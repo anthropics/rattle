@@ -13,17 +13,3 @@ operands-impl-Operands-row_of = record {
   loop-k = λ now. now.k ≤ now.self.now.len;
   loop-k-measure = λ now. now.self.len - now.k;
 }
-
-abbrev pub operands-of_branch : goal.operands-of_branch-given {0}
-operands-of_branch = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. (k-at ≤ now.locs.now.len) × Listed now.vs.now.count now.out.old;
-}
-
-abbrev pub operands-of_op : goal.operands-of_op-given {0}
-operands-of_op = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Listed now.vs.now.count now.out.old;
-}

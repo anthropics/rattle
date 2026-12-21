@@ -10,15 +10,3 @@ pub mod Comparisons
 from Prim.Native.Nat use ◌-◌
 use Rattle.typeck.crate.given {𝓁} as goal
 from Rattle.typeck.specs.Ids use HasExpr, HasKind
-
-abbrev pub checker-operators-impl-Checker-src-is_path :
-    goal.checker-operators-impl-Checker-src-is_path-given {0}
-checker-operators-impl-Checker-src-is_path = record {
-  loop-kind = λ now. HasKind now.self.now.cx now.kind;
-}
-
-abbrev pub checker-operators-impl-Checker-src-stays_put :
-    goal.checker-operators-impl-Checker-src-stays_put-given {0}
-checker-operators-impl-Checker-src-stays_put = record {
-  loop-self = λ now. HasExpr now.self.now.cx now.whole;
-}

@@ -26,31 +26,3 @@ impl Future for Pauses {
             return Poll::Ready(());
         }
         self.0 -= 1;
-        Poll::Pending
-    }
-
-    fn finish(pin self) {}
-}
-
-async fn double(x: u32) -> u32 {
-    Pauses(2).await;
-    x * 2
-}
-
-async fn pass<F: Future>(future: F) -> F::Output {
-    future.await
-}
-
-fn main() {
-    println!("{}", block_on(pass(double(21))));
-    println!("{}", block_on(pass(ready(7))));
-    println!("{}", block_on(pass(poll_fn(|_| Poll::Ready(0)))));
-
-    let mut future = double(1);
-    let mut context = Context::from_waker(Waker::noop());
-    loop {
-        if let Poll::Ready(_) = future.poll(&mut context) {
-            println!("ready");
-        }
-    }
-}

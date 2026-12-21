@@ -35,39 +35,3 @@ impl Tables {
 
     pub fn vtable(&self, witness: TermIndex) -> Result<u64, Refusal>
         ensures { IfOk result (IsSlotFor (spec.holder_of self.now) (vtable_request witness)) }
-    {
-        let Some(slot) = self.slots.find_vtable(witness) else {
-            return Err(Refusal::IllTyped);
-        };
-        Ok(8 * small(slot as u64)?)
-    }
-
-    pub fn instance(&self, id: ItemId, terms: List<'_, TermIndex>) -> Result<u64, Refusal>
-        ensures {
-            IfOk result (IsSlotFor (spec.holder_of self.now) (callee_request id terms))
-        }
-    {
-        let Some(slot) = self.slots.find_instance(id, terms) else {
-            return Err(Refusal::IllTyped);
-        };
-        Ok(8 * small(slot as u64)?)
-    }
-}
-
-fn ask(slots: &mut Slots, part: Constant<'_>) -> Result<(), Refusal>
-    requires { spec.OnlyAsks slots.old }
-    ensures { spec.OnlyAsks slots.new }
-{
-    match part {
-        Constant::Table(witness) => {
-            slots.vtable(witness)?;
-        }
-        Constant::Function(id, terms) => {
-            if terms.len() > 0 {
-                slots.instance(id, terms)?;
-            }
-        }
-        _ => {}
-    }
-    Ok(())
-}

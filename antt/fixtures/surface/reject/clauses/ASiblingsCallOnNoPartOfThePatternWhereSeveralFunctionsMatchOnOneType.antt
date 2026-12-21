@@ -8,12 +8,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc  : ℕ → ℕ
-
-mutual
-  p0 : ℕ → ℕ → ℕ
-  p0 zero          m = zero
-  p0 (suc zero)    m = p1 m
-  p0 (suc (suc n)) m = p1 n
-  p1 : ℕ → ℕ
-  p1 zero    = zero
-  p1 (suc n) = p0 n n

@@ -15,19 +15,3 @@ data ℕ : Type 0 where
 
 record R : Type 0 where
   fst : ℕ
-  snd : ℕ
-
-G : Bool → Type 0
-G = λ b. elim Bool {1} (λ _. Type 0) (ℕ → ℕ) R b
-
-K : Bool → Bool
-K = λ b. b
-
-idf : ℕ → ℕ
-idf = λ n. n
-
-rr : R
-rr = record {fst = zero; snd = zero}
-
-test : (Q : (b : Bool) → G b → G b → Type 0) → ((x : G (K tt)) → Q (K tt) x idf) → ((x : G (K ff)) → Q (K ff) x rr)
-test = λ Q a. a

@@ -17,21 +17,3 @@ use mathlib.Topology.Algebra.ConstMulAction.ContinuousConstSMul
 from mathlib.Topology.Algebra.MulAction use ContinuousSMul, continuous-smul
 use mathlib.Topology.Algebra.MulAction.ContinuousSMul
 mod Continuous where
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use prod_map
-  pub from mathlib.Topology.Continuous.Continuous use comp, id
-
-instance pub continuous_const_smul_nonneg {ℓ κ} :
-    {R : Type ℓ} {α : Type κ} ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃smulRα : SMul R α⦄
-    ⦃tα : TopologicalSpace α⦄ ⦃ccsmRα : ContinuousConstSMul R α⦄
-    → ContinuousConstSMul (Nonneg R) α
-continuous_const_smul_nonneg ⦃ccsmRα⦄ =
-    ContinuousConstSMul.mk λ r. ccsmRα.continuous_const_smul' r.0
-
-instance pub continuous_smul_nonneg {ℓ κ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄
-    ⦃smulRα : SMul R α⦄ ⦃tα : TopologicalSpace α⦄ ⦃tR : TopologicalSpace R⦄
-    ⦃csmRα : ContinuousSMul R α⦄
-    → ContinuousSMul (Nonneg R) α
-continuous_smul_nonneg =
-    ContinuousSMul.mk
-      (Continuous.comp continuous-smul (Continuous.prod_map continuous-Subtype-val Continuous.id))

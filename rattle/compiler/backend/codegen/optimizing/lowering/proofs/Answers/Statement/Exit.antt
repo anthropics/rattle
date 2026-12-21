@@ -18,23 +18,3 @@ statement-exit-returns-then-depth-len known = bridge.but known.len.result (
       (λ shared. gives_up_on known.args.pass.old shared _ (Mir.exit known.args.depth), refl))
 
 pub statement-exit-returns-then-not-covers_exit :
-    goal.statement-exit-returns-then-not-covers_exit-goal
-statement-exit-returns-then-not-covers_exit known = bridge.but known.len.result (
-    simp (known.len.ensures.value, known.end-pass)
-      (λ shared. gives_up_on known.args.pass.old shared _ (Mir.exit known.args.depth), refl))
-
-pub statement-exit-returns : goal.statement-exit-returns-goal
-statement-exit-returns known = bridge.but known.len.result (
-    simp (known.len.ensures.value, known.end-pass)
-      (λ shared.
-          let pass = known.args.pass.old in
-          walks_exit pass shared _ known.args.depth known.target-label.result
-            (rw (length-map (targets_in pass) _, length-map pass.exits _) omega)
-            ((simp (known.len.ensures.value, known.end-pass) at
-              (bridge.beside known.len.result known.target-label.ensures.value)).0)
-            (((simp (known.len.ensures.value, known.end-pass) at
-                (bridge.beside known.len.result known.covers_exit.ensures.value)).0)
-              known.if-not-covers_exit.is)
-            ((simp (known.len.ensures.value, known.end-pass) at
-              (bridge.beside known.len.result known.jump.ensures.writes)).0),
-        refl))

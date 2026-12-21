@@ -21,26 +21,3 @@ abbrev pub p_sq {ℓ ℓ₁} :
         {a₁₁ = g b}
         (refl {ℓ} {A = A} {x = g b})
         (cong {ℓ₁, ℓ} {A = B} {B = λ x. A}
-          {x = f (inv_is_eq {ℓ, ℓ₁} {A = A} {B = B} {f = f} is_eq b)} {y = b} g
-          (sec_is_eq {ℓ, ℓ₁} {A = A} {B = B} {f = f} is_eq b))
-        (p₁ {ℓ, ℓ₁} {A = A} {B = B} {f = f} is_eq g η b)
-p_sq {A = A} {B = B} {f = f} is_eq g η b i j =
-    hcom 0 1
-      (comp_path'_filler {ℓ} {A = A} {x = inv_is_eq {ℓ, ℓ₁} {A = A} {B = B} {f = f} is_eq b}
-        {y = g (f (inv_is_eq {ℓ, ℓ₁} {A = A} {B = B} {f = f} is_eq b))} {z = g b}
-        (λ i'. rev (λ k. η (inv_is_eq {ℓ, ℓ₁} {A = A} {B = B} {f = f} is_eq b) k) i')
-        (λ i'. g (sec_is_eq {ℓ, ℓ₁} {A = A} {B = B} {f = f} is_eq b i')) j i)
-      [
-        | i = 0 ↦ m.
-            rev
-              {A = ◌≡◌ {ℓ} {A = A} (g (f (inv_is_eq {ℓ, ℓ₁} {A = A} {B = B} {f = f} is_eq b)))
-                (inv_is_eq {ℓ, ℓ₁} {A = A} {B = B} {f = f} is_eq b)}
-              (λ n.
-                sym_invo {ℓ} {A = A} {x = g (f (inv_is_eq {ℓ, ℓ₁} {A = A} {B = B} {f = f} is_eq b))}
-                  {y = inv_is_eq {ℓ, ℓ₁} {A = A} {B = B} {f = f} is_eq b}
-                  (η (inv_is_eq {ℓ, ℓ₁} {A = A} {B = B} {f = f} is_eq b)) n)
-              m j
-        | i = 1 ↦ _. g b
-        | j = 0 ↦ _. g (sec_is_eq {ℓ, ℓ₁} {A = A} {B = B} {f = f} is_eq b i)
-        | j = 1 ↦ _. p₁ {ℓ, ℓ₁} {A = A} {B = B} {f = f} is_eq g η b i
-      ]

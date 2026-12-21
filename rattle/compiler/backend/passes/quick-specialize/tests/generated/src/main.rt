@@ -27,31 +27,3 @@ fn main() {
                 count += made.len();
                 agree &= versions::are_same(&made, &again);
                 run_alike &= runs_alike(&program, made);
-            }
-        }
-        eprintln!("fuel {}: made {}", fuel, count);
-        let is_enough = count >= LEAST_MADE;
-        println!("fuel {}: made at least {}: {}", fuel, LEAST_MADE, is_enough);
-        println!("fuel {}: the same code in any order: {}", fuel, agree);
-        println!("fuel {}: the same runs: {}", fuel, run_alike);
-    }
-}
-
-fn runs_alike(original: &Program, mut made: Made) -> bool {
-    let mut functions = Vec::new();
-    for (id, function) in &original.functions {
-        functions.push((*id, made.remove(id).unwrap_or_else(|| function.clone())));
-    }
-    functions.extend(made.iter().map(|(id, it)| (*id, it.clone())));
-    let specialized = Program {
-        functions,
-        declarations: original.declarations.clone(),
-    };
-
-    let options = Options::new();
-    let (old, new) = (
-        interpret(original, &options),
-        interpret(&specialized, &options),
-    );
-    !old.stdout().is_empty() && old.outcome() == new.outcome() && old.stdout() == new.stdout()
-}

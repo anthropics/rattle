@@ -16,20 +16,3 @@ use incr.Twins as T
 
 abbrev pub kept : ℕ
 kept = one
-
-abbrev pub spare : ℕ
-spare = one
-
--- (`more` takes two fields, so that `Tag` is not shaped like the natural numbers: `tag` would be shown as `0`)
-pub data Tag : Type 0 where
-  tag : Tag
-  more : Tag → Tag → Tag
-
-abbrev pub idT : {x : Tag} → Path Tag x x → Tag
-idT {x = x} p = x
-
-abbrev pub Loop : Type 0
-Loop = Path Tag tag tag
-
--- (text to add) abbrev pub own : ℕ
--- (text to add) own = one

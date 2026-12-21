@@ -20,25 +20,3 @@ from mathlib.Algebra.Order.Ring.Defs use
 from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
 from mathlib.Algebra.Ring.Defs use
     CommSemiring-to_semiring, Distrib-to_mul, Ring-to_add_group_with_one, Semiring-to_monoid,
-    Semiring-to_monoid_with_zero, distrib_of_semiring, mul_zero_class_of_semiring,
-    mul_zero_one_class_of_semiring
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_one
-from mathlib.Data.Nat.Cast.Order.Basic use nontrivial_of_char_zero
-from mathlib.Order.Defs.Lattice use
-    DistribLattice-to_lattice, Lattice-to_semilattice_inf, SemilatticeInf-to_partial_order
-from mathlib.Order.Defs.LinearOrder use LinearOrder
-from mathlib.Order.Defs.PartialOrder use PartialOrder-to_preorder, Preorder-to_lt
-from mathlib.Order.Lattice use distrib_lattice_of_linear_order
-from mathlib.Prelude.Base use Coded, ℕ, 𝟘, 𝟙, ◌*◌, ◌/◌, ◌<◌, ◌^◌
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ ⦃oα : LinearOrder α⦄
-    ⦃sorα : IsStrictOrderedRing α⦄ where
-  pub times-pos : {l x : α} (h : 𝟘 < l) (hx : 𝟘 < x) (n : ℕ) → 𝟘 < l * x ^ n
-  times-pos h hx n = search (mul-pos, pow-pos)
-
-  pub over-pos : {l x : α} (h : 𝟘 < l) (hx : 𝟘 < x) (n : ℕ) → 𝟘 < l / x ^ n
-  over-pos h hx n = search (div-pos, pow-pos)
-
-  pub unit-pos : 𝟘 {α = α} < 𝟙
-  unit-pos = search (zero-lt-one, NeZero.one)

@@ -27,31 +27,3 @@ fn a_static(id: ItemId) -> Declared {
         id,
         terms: List::empty(),
         ty: Ty::NonNull,
-        initial: Constant::Function(ItemId::root("function"), List::empty()),
-        writable: false,
-    };
-    declared(id, &Declaration::Static(it))
-}
-
-fn an_impl(id: ItemId, holder: ItemId) -> Declared {
-    let constants = [ImplConstant::InStatic(holder)];
-    let it = Impl {
-        trait_id: ItemId::root("trait"),
-        generics: Generics {
-            parameter_count: 0,
-            terms: List::empty(),
-        },
-        parts: List::empty(),
-        constants: List::new(&constants),
-        methods: List::empty(),
-    };
-    declared(id, &Declaration::Impl(it))
-}
-
-fn declared(id: ItemId, declaration: &Declaration<'_>) -> Declared {
-    Declared {
-        id,
-        name: Name::new("item"),
-        declaration: PackedDeclaration::new(declaration),
-    }
-}

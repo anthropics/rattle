@@ -29,33 +29,3 @@ mod _ (executable : Executable) (id : FunctionId) where
   abbrev pub OfNeeds : (Needs → Type 0) → Type 0
   OfNeeds Holds = (needs : Needs) → executable.needs (function_item id) ≡ some needs → Holds needs
 
-  abbrev pub IsAsked : Home → Request → Type 0
-  IsAsked home request = OfNeeds λ needs. IsIn (home, request) needs.asked
-
-  abbrev pub IsRequired : TermIndex → Type 0
-  IsRequired term = OfNeeds λ needs. IsIn term needs.required
-
-  -- The runtime starts the function just when MIR can.
-  pub record Suits (f : Function) (context : Context) : Type 0 where
-    pub needs : Needs
-    pub has_needs : executable.needs (function_item id) ≡ some needs
-    pub same_generics : needs.generics ≡ f.generics
-    pub if_unable :
-        all is_some context.environment
-            && has_layouts executable.program.declarations context.environment needs.required
-          ≡ false
-        → can_start context f ≡ false
-    pub if_served : (view : View) (address : ℕ) (table : Table)
-        → Serves executable view context.environment address table needs
-        → can_start context f ≡ true
-
-pub record IsInstance (executable : Executable) (view : View) (table : ℕ) (id : FunctionId)
-    (f : Function) (context : Context) : Type 0 where
-  pub laid_out : (term : TermIndex) (ty : Concrete)
-      → IsRequired executable id term
-      → lookup context.environment term ≡ some ty
-      → (own : ℕ) × IsLaidOut executable view own ty
-  pub asked : (home : Home) (request : Request)
-      → IsAsked executable id home request
-      → (n : ℕ) × (view.word (home_at f table home) ≡ some n)
-        × Answers executable view context.environment n request

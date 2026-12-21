@@ -14,19 +14,3 @@ data L : Type 0 where
   cons : ℕ → L → L
 
 -- (a type of a `mutual` signature has no `Below`, so the recursion's node is the split on the second argument itself, beneath the split on the first)
-mutual
-  data A : Type 0 where
-    a0 : A
-    a1 : A → A
-    ab : B → A
-  data B : Type 0 where
-    b0 : B
-
-abbrev idl : L → L
-idl l = l
-
-abbrev h : L → A → ℕ
-h nil y = zero
-h (cons m xs) a0 = m
-h (cons m xs) (a1 j) = elim m [ zero ↦ h (idl (cons m nil)) j | suc k ↦ zero ]
-h (cons m xs) (ab b) = zero

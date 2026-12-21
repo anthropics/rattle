@@ -10,14 +10,3 @@
 -- mention a block function: reject/signatures/MutualForwardReference.antt and, when the function
 -- leads back, InductionRecursion.antt.)
 data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev mutual
-  data Tree : Type 0 where
-    leaf : Tree
-    node : Tree → Tree → Tree
-
-  double : ℕ → ℕ
-  double zero = zero
-  double (suc n) = suc (suc (double n))

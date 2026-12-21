@@ -19,24 +19,3 @@ suc m * n = n + m * n
 abbrev n1 : ℕ
 n1 = suc zero
 
-abbrev n2 : ℕ
-n2 = suc n1
-
-abbrev n3 : ℕ
-n3 = suc n2
-
-abbrev n10 : ℕ
-n10 = (n2 + n3) + (n2 + n3)
-
-mutual
-  data K : Type 0 where
-    k0 : K
-    kn : N → K
-
-  data N : Type 0 where
-    lf : N
-    wr : K → N
-    np : (c : K) (i : 𝕀) → N [ i = 0 ↦ wr c | i = 1 ↦ wr c ]
-
-a : K → ℕ
-a x = elim x as (λ _. ℕ) (λ _. ℕ) [ k0 ↦ zero | kn (n → h) ↦ h | lf ↦ zero | wr c ↦ zero | np c i ↦ suc zero ]

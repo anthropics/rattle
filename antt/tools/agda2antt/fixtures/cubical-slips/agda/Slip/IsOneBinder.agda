@@ -7,11 +7,3 @@
 -- (fixtures/left-out).
 module Slip.IsOneBinder where
 
-open import Cubical.Foundations.Prelude
-open import Agda.Builtin.Nat using (zero) renaming (Nat to ℕ)
-
-inASignature : (φ : I) → .(IsOne φ) → ℕ
-inASignature φ o = zero
-
-insideAType : (φ : I) → (.(IsOne φ) → ℕ) → ℕ
-insideAType φ u = zero

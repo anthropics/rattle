@@ -12,17 +12,3 @@ rattle_library(
     threads = 4,
     deps = [
         "//compiler/backend/codegen/optimizing/ir/mid",
-        "//compiler/backend/codegen/optimizing/run:wide_run",
-        "//compiler/backend/codegen/optimizing/theory/middle/idle:idle_theory",
-        "//compiler/backend/codegen/optimizing/theory/middle/simplify:simplify_theory",
-        "//compiler/backend/x86/machine",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "counted_theory_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":counted_theory",
-)

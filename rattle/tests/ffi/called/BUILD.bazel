@@ -8,12 +8,3 @@ cc_library(
     name = "callers",
     srcs = ["callers.c"],
 )
-
-program_test(
-    name = "called",
-    cc_deps = [":callers"],
-    interpret = False,
-    optimize_too = True,
-    proved = False,
-    deps = ["//library/std"],
-)

@@ -18,23 +18,3 @@ impl Named for Tagged<bool> {
 }
 
 fn first_half<N: Named>(named: &N) -> Option<u8> {
-    named.letter();
-    named.halves().next()
-}
-
-async fn from_a_byte(byte: u8) -> u8 {
-    byte.get().await
-}
-
-fn main() {
-    let octal = Tagged(true, 8);
-    let _ = (first(&octal), first_half(&octal));
-    let _ = (octal.nonzero().next(), 3u8.indexes().next());
-    let _future = from_a_byte(1);
-
-    let byte = 4u8;
-    let _ = passed_on(&byte).next();
-
-    let wrapped = Wrapper(Wrapper(2u8));
-    let _futures = (wrapped.peek(), through(&wrapped));
-}

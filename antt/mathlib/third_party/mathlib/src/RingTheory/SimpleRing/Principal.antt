@@ -32,37 +32,3 @@ from mathlib.Topology.Algebra.IsUniformGroup.Defs use IsUniformAddGroup
 mod IsField where
   pub from mathlib.Algebra.Field.IsField.IsField use is_domain
   pub from mathlib.RingTheory.PrincipalIdealDomain.IsField use is_principal_ideal_ring
-mod OrderIso where
-  pub from mathlib.Order.Atoms.OrderIso use is_simple_order
-  pub from mathlib.Order.Hom.Basic.OrderIso use symm
-pub mod RatFunc where
-  pub from mathlib.FieldTheory.RatFunc.AsPolynomial.RatFunc use valued_rat_func
-
-pub mod Ideal where
-  instance pub is_simple_order_of_is_simple_ring {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃srR : IsSimpleRing R⦄ → IsSimpleOrder (Ideal R)
-  is_simple_order_of_is_simple_ring =
-      OrderIso.is_simple_order (OrderIso.symm TwoSidedIdeal.order_iso_ideal)
-
-pub from Ideal use is_simple_order_of_is_simple_ring as Ideal-is_simple_order_of_is_simple_ring
-
-pub mod IsPrincipalIdealRing where
-  instance pub of_is_simple_ring {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃srR : IsSimpleRing R⦄ → IsPrincipalIdealRing R
-  of_is_simple_ring = grind (IsSimpleRing.iff_IsField, IsField.is_principal_ideal_ring)
-
-pub from IsPrincipalIdealRing use of_is_simple_ring as IsPrincipalIdealRing-of_is_simple_ring
-
-pub mod IsDomain where
-  instance pub of_is_simple_ring {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃srR : IsSimpleRing R⦄ → IsDomain R
-  of_is_simple_ring {R} = grind (IsSimpleRing.iff_IsField, IsField.is_domain {R = R})
-
-pub from IsDomain use of_is_simple_ring as IsDomain-of_is_simple_ring
-
-pub mod RatFunc where
-  instance pub is_uniform_add_group_of_valued {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ → IsUniformAddGroup (K ⟮X⟯)
-  is_uniform_add_group_of_valued K = (valued_rat_func K).to_is_uniform_add_group
-
-pub from RatFunc use is_uniform_add_group_of_valued as RatFunc-is_uniform_add_group_of_valued

@@ -17,21 +17,3 @@ mod _ {K V : Type 0} where
   -- In the order of iteration.
   abbrev pub values : Map K V → List V
   values it = values_of (entries it)
-
-  abbrev pub IsEmpty : Map K V → Type 0
-  IsEmpty it = entries it ≡ []
-
-mod _ {K V : Type 0} (eq : K → K → Bool) where
-  abbrev pub get : Map K V → K → Option V
-  get it key = lookup it (eq key)
-
-  abbrev pub ContainsKey : Map K V → K → Type 0
-  ContainsKey it key = IsSome (get it key)
-
-  -- The key now has this value, and every other has what it had.
-  abbrev pub Updates : (old new : Map K V) → K → Option V → Type 0
-  Updates old new key value =
-      (other : K) → get new other ≡ cond (eq key other) value (get old other)
-
-abbrev pub contains : {K : Type 0} (eq : K → K → Bool) → Set K → K → Bool
-contains eq it key = has it (eq key)

@@ -18,22 +18,3 @@ from RattleOwnership.Name {𝓁} use concrete_of
 from RattleOwnership.Values use raw_pointer_type
 from std.List use [], ◌∷◌
 from std.Option use some
-
-abbrev pub CHUNKS : StaticItem
-CHUNKS = record {
-  mir = src.CHUNKS;
-  type = λ _. Extra;
-  model = nil;
-  value = some λ _. aggregate (concrete_of Extra) 0 (to_values [ Value.int u8 (pos 0) ]);
-}
-
-abbrev pub TOP : ThreadLocalItem
-TOP = record {
-  type = λ _. types.Top-name;
-  model = nil;
-  value = λ _.
-      let cell = instance_of core_types.cell-UnsafeCell-head.id (to_args [ raw_pointer_type ]) in
-      let null = ptr (record { address = 0; provenance = no_provenance }) in
-      aggregate (concrete_of (types.Top-name)) 0
-        (to_values [ aggregate cell 0 (to_values [ null ]) ]);
-}

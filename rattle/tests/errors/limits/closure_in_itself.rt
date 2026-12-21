@@ -8,12 +8,3 @@ fn directly() {
     });
 }
 
-fn through_another() {
-    let mut first = None;
-    let second = move || {
-        let _held = first;
-    };
-    first = Some(move || {
-        let _held = second;
-    });
-}

@@ -10,15 +10,3 @@ from agda2antt-modules.Base use plus, ℕ
 pub record Box : Type 0 where
   pub inside : ℕ
 
--- @generated once
-abbrev pub once : (r : Box) → ℕ
-once r = (r).inside
-
--- @generated twice
-abbrev pub twice : (r : Box) → ℕ
-twice r = plus (r).inside (once r)
-
--- @generated thrice
-abbrev pub thrice : (r : Box) → ℕ
-thrice r = plus (r).inside (twice r)
-

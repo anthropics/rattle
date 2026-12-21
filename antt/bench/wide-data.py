@@ -8,12 +8,3 @@ generated opcode table has. Admission time and memory against N are what it meas
 
 import sys
 
-n = int(sys.argv[1])
-print("-- expect: accept")
-print(
-    f"-- resource: a {n}-constructor data type with one field each — admission time vs constructor count"
-)
-print("data ℕ : Type 0 where\n  zero : ℕ\n  suc  : ℕ → ℕ\n")
-print("data D : Type 0 where")
-for i in range(n):
-    print(f"  c{i} : ℕ → D")

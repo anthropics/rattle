@@ -11,15 +11,3 @@ macro_rules! Coded {
             }
 
             fn doc(&self) -> &'static str {
-                match self { $($name::$variant => concat!($($doc),*),)* }
-            }
-        }
-    };
-    derive() (struct $name:ident(#[code] $ty:ty);) => {
-        impl $name {
-            fn code(&self) -> $ty {
-                self.0
-            }
-        }
-    };
-}

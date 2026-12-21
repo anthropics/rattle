@@ -20,24 +20,3 @@ impl<'q, T: PartialEq> Query for &'q T {
 }
 
 impl<'q> Query for &'q str {
-    type At<'a> = &'a str where Self: 'a;
-
-    fn eq_at<'a>(self, other: &'a str) -> bool where Self: 'a { other == self }
-}
-
-impl<'q, T: PartialEq> Lends<&'q T> for T {
-    fn lend<'a>(&'a self) -> &'a T where &'q T: 'a { self }
-}
-
-impl<'q> Lends<&'q str> for String {
-    fn lend<'a>(&'a self) -> &'a str where &'q str: 'a { self.as_str() }
-}
-
-fn score<K: Lends<R>, R: Query>(stored: &K, key: R, points: u8) -> u8 {
-    if key.eq_at(<K as Lends<R>>::lend(stored)) { points } else { 0 }
-}
-
-fn main() -> u8 {
-    let name = String::from("ab");
-    score(&name, "ab", 1) | score(&name, &name, 2) | score(&5u8, &5u8, 4) | score(&name, "b", 8)
-}

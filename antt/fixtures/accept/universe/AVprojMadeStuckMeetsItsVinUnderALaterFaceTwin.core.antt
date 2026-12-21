@@ -12,17 +12,3 @@
 byLet : (A B : Type 0) (e : Equiv {0} A B) (r j : 𝕀) (a : A) (b : Sub B [r = 0 ↦ e.0 a]) (w : V r A B e)
   (p : Path (V r A B e) (vin r A B e a (out_s b)) w)
   → [j = 0] → Path B (vproj r A B e (p @ j)) (out_s b)
-byLet = λ A B e (r j : 𝕀) a b w p.
-  let v : B = vproj r A B e (p @ j) in λ [j = 0]. ⟨_⟩ v
-
-byHypothesis : (A B : Type 0) (e : Equiv {0} A B) (P : B → Type 0) (r j : 𝕀) (a : A) (b : Sub B [r = 0 ↦ e.0 a])
-  (w : V r A B e) (p : Path (V r A B e) (vin r A B e a (out_s b)) w)
-  → P (vproj r A B e (p @ j)) → [j = 0] → P (out_s b)
-byHypothesis = λ A B e P (r j : 𝕀) a b w p y. λ [j = 0]. y
-
-ofAnOutS : (A B : Type 0) (e : Equiv {0} A B) (r j : 𝕀) (a : A) (b : Sub B [r = 0 ↦ e.0 a])
-  (y : Sub (V r A B e) [j = 0 ↦ vin r A B e a (out_s b)])
-  → [j = 0] → Path B (vproj r A B e (out_s y))
-    (out_s b)
-ofAnOutS = λ A B e (r j : 𝕀) a b y.
-  let v : B = vproj r A B e (out_s y) in λ [j = 0]. ⟨_⟩ v

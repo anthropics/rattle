@@ -31,36 +31,3 @@ pub(super) fn to_unit(answer: isize) -> io::Result<()> {
 
 /// What a call filled.
 pub(super) fn start_of(buffer: &[u8], count: usize) -> &[u8] {
-    buffer.split_at(count.min(buffer.len())).0
-}
-
-/// Appends all that is left of a file.
-#[partial]
-#[never_panics]
-#[unconfined]
-pub(super) fn read_rest(file: u32, bytes: &mut Vec<u8>) -> io::Result<usize>
-    ensures { specs.streams.AppendsRest tt bytes.old bytes.new result tt }
-{
-    match io::seek_descriptor(file, SeekFrom::Current(0)) {
-        Ok(position) => read_from(file, position, bytes),
-        Err(_) => io::described(io::read_to_end(file, bytes)),
-    }
-}
-
-/// The same, for a file that is at this position. Its size is only a guess at how much there is.
-#[partial]
-#[never_panics]
-#[unconfined]
-pub(super) fn read_from(file: u32, position: u64, bytes: &mut Vec<u8>) -> io::Result<usize>
-    ensures { specs.streams.AppendsRest tt bytes.old bytes.new result tt }
-{
-    let mut status = [0; STATUS_BYTES];
-    if linux::fstat(file, &mut status) == 0 {
-        let left = Metadata::of(&status).len().saturating_sub(position);
-        let Ok(left) = usize::try_from(left) else { return Err(Error::from(ErrorKind::OutOfMemory)) };
-        if bytes.try_reserve(left).is_err() {
-            return Err(Error::from(ErrorKind::OutOfMemory));
-        }
-    }
-    io::described(io::read_to_end(file, bytes))
-}

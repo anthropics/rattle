@@ -26,31 +26,3 @@ fn main() {
 
     for sample in ["sample/main.rt", "large/main.rt"] {
         let (interfaces, layouts) = (vec![interface.clone()], [layouts.clone()]);
-        let mut app = open("app", sample, interfaces, &layouts, &pool);
-        let own = app.bodies(&pool).ok().expect("the sample compiles");
-
-        let policy = Policy::with_exposed(DEFAULT_FUEL);
-        let limits = CompilationConfig::default();
-        let compiled = objects::specialize("app", &own, &below, policy, limits, &pool);
-        println!("{sample}: made {}", compiled.is_ok());
-    }
-}
-
-fn open(
-    name: &str,
-    root: &str,
-    interfaces: Vec<Interface>,
-    layouts: &[Arc<Unit>],
-    pool: &Pool,
-) -> Session {
-    let mut session = Session::new(
-        Mode::OneShot,
-        name,
-        CompilationConfig::default(),
-        EffortConfig::default(),
-        interfaces,
-        layouts,
-    );
-    session.load(&Disk, root, pool).ok().expect("a source file");
-    session
-}

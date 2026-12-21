@@ -15,19 +15,3 @@ use mathlib.Algebra.Module.Torsion.Free.IsRegular
 use mathlib.Algebra.Module.Torsion.Free.Module
 from mathlib.Algebra.Regular.SMul use IsSMulRegularᵖ
 from mathlib.Algebra.Ring.Defs use Semiring, Semiring-to_monoid
-from mathlib.Base.Sets.Iter use Coded
-use mathlib.Logic.Function.Basic.Injective
-pub mod Pi where
-  unfoldable pub from mathlib.Logic.Function.Defs.Pi use map
-
-pub mod Pi where
-  instance pub module_is_torsion_free {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : ι → Type μ}
-      ⦃cM : (a : ι) → Coded (M a)⦄ ⦃sR : Semiring R⦄ ⦃mM : (i : ι) → AddCommMonoid (M i)⦄
-      ⦃modRM : (i : ι) → Module R (M i)⦄ ⦃tfRM : (i : ι) → Module.IsTorsionFree R (M i)⦄
-      → Module.IsTorsionFree R ((i : ι) → M i)
-  unfolding IsSMulRegularᵖ map
-  module_is_torsion_free =
-      Module.IsTorsionFree.mk λ r hr. Injective.pi_map λ i. IsRegular.is_smul_regular hr
-
-pub from Pi use module_is_torsion_free as Pi-module_is_torsion_free

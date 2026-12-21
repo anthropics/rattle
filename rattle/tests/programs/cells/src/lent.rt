@@ -24,28 +24,3 @@ fn shares<T: Sync>(_: &T) {}
 fn sends<T: Send>(_: &T) {}
 
 pub trait Shares {
-    fn share(&self)
-    where
-        Self: Sync;
-}
-
-impl Shares for Lent<'static, u8> {
-    fn share(&self)
-    where
-        Self: Sync,
-    {
-        shares(self)
-    }
-}
-
-pub fn at_known_types(number: &Lent<'static, u8>, cell: &Lent<'_, bool>) {
-    number.share();
-    sends(cell);
-}
-
-pub fn by_a_bound<'a, L: Lend>(lent: &Lent<'a, L>)
-where
-    L::Item<'a>: Sync,
-{
-    shares(lent)
-}

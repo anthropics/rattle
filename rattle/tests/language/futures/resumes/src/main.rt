@@ -28,33 +28,3 @@ impl Future for Pause {
 async fn append(digits: u32, digit: u32) -> u32 {
     Pause { is_over: false }.await;
     digits * 10 + digit
-}
-
-async fn many_pauses() -> u32 {
-    let digits = append(0, 1).await;
-    let digits = append(digits, 2).await;
-    let digits = append(digits, 3).await;
-    let digits = append(digits, 4).await;
-    let digits = append(digits, 5).await;
-    let digits = append(digits, 6).await;
-    append(digits, 7).await
-}
-
-fn run<F: Future<Output = u32> + Drop>(mut future: F) -> (u32, u32) {
-    let mut context = Context::from_waker(Waker::noop());
-    let mut polls = 1;
-    loop {
-        if let Poll::Ready(digits) = F::poll(&pin mut future, &mut context) {
-            return (digits, polls);
-        }
-        polls += 1;
-    }
-}
-
-fn main() -> u8 {
-    if run(many_pauses()) == (1234567, 8) {
-        0
-    } else {
-        1
-    }
-}

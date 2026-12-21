@@ -19,23 +19,3 @@ data S¹ : Type 0 where
 data T² : Type 0 where
   pt   : T²
   p    : (i : 𝕀) → T² [i = 0 ↦ pt | i = 1 ↦ pt]
-  q    : (j : 𝕀) → T² [j = 0 ↦ pt | j = 1 ↦ pt]
-  surf : (i j : 𝕀) → T² [i = 0 ↦ q j | i = 1 ↦ q j | j = 0 ↦ p i | j = 1 ↦ p i]
-
-transported : Path S¹ base base
-transported = ⟨i⟩ coe 0 1 (_. S¹) (loop i)
-
-atLoop : (i : 𝕀) (r s : 𝕀) → Path S¹ (coe r s (_. S¹) (loop i)) (loop i)
-atLoop = λ (i r s : 𝕀). ⟨_⟩ loop i
-
-atSurf : (i j : 𝕀) → Path T² (coe 0 1 (_. T²) (surf i j)) (surf i j)
-atSurf = λ (i j : 𝕀). ⟨_⟩ surf i j
-
-atComposite : (i : 𝕀) → Path S¹ (coe 1 0 (_. S¹) (hcom 0 1 S¹ [i = 0 ↦ j. base | i = 1 ↦ j. loop j] (loop i)))
-                                    (hcom 0 1 S¹ [i = 0 ↦ j. base | i = 1 ↦ j. loop j] (loop i))
-atComposite = λ (i : 𝕀). ⟨_⟩ hcom 0 1 S¹ [i = 0 ↦ j. base | i = 1 ↦ j. loop j] (loop i)
-
--- transport in a FAMILY over the circle still does real work in the family (com's coe is at the
--- motive, not at S¹): subst along the loop in the constant family is the identity by this rule
-substLoop : (x : S¹) → S¹
-substLoop = λ x. coe 0 1 (i. S¹) x

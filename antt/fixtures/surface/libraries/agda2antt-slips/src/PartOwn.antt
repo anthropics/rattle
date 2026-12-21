@@ -12,17 +12,3 @@ use agda2antt-slips.PartOp as PartOp⋅
 pub data Conn : Type 0 where
   and : Conn
   nor : Conn
-
--- @generated evalC
-abbrev pub evalC : (x : Conn) → (x' : Bool) → (x'' : Bool) → Bool
-evalC and a b = PartOp⋅.◌and◌ a b
-evalC nor a b = false
-
--- @generated r
-abbrev pub r : Bool
-r = evalC and true true
-
--- @generated r-it
-abbrev pub r-it : Base⋅.◌≡◌ {A = Bool} r true
-r-it = refl
-

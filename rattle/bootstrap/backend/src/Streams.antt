@@ -27,32 +27,3 @@ turn up w =
     ++ count_down (byte_count w)
 turn down w =
     emit (Load Rax w (below Rsi (byte_count w)))
-    ++ emit (Store w (below Rdi (byte_count w)) Rax)
-    ++ emit (Lea Rsi (below Rsi (byte_count w)))
-    ++ emit (Lea Rdi (below Rdi (byte_count w)))
-    ++ count_down (byte_count w)
-turn fill w =
-    emit (Store w (above Rdi 0) Rax)
-    ++ emit (Lea Rdi (above Rdi (byte_count w)))
-    ++ count_down (byte_count w)
-
-abbrev pub while_fits : Way → Width → Code
-while_fits way w =
-    let test = emit (Alu Cmp Rdx (Imm (pos (byte_count w)))) in
-    let body = turn way w in
-    test
-    ++ jump_if Below (size_of body + jump_size)
-    ++ body
-    ++ jump_back (size_of test + jump_if_size + size_of body + jump_size)
-
-unfoldable pub bytes_up : Code
-bytes_up = while_fits up Bits8
-
-unfoldable pub all_up : Code
-all_up = while_fits up Bits64 ++ bytes_up
-
-unfoldable pub all_down : Code
-all_down = while_fits down Bits64 ++ while_fits down Bits8
-
-unfoldable pub all_filled : Code
-all_filled = while_fits fill Bits64 ++ while_fits fill Bits8

@@ -24,29 +24,3 @@ pub struct Port(NonZero<u16>);
 impl Port {
     pub const fn new(number: NonZero<u16>) -> Port {
         Port(number)
-    }
-}
-
-pub struct Service {
-    pub port: Port,
-    pub retries: Option<NonZero<u8>>,
-    pub offset: NonZero<isize>,
-}
-
-pub static ECHO: Service = Service {
-    port: Port::new(NonZero::new(7).unwrap()),
-    retries: NonZero::new(2),
-    offset: NonZero::new(-4).unwrap(),
-};
-
-pub fn echo() -> &'static Service {
-    &ECHO
-}
-
-pub trait Blocks {
-    const SIZE: NonZero<u32>;
-}
-
-impl Blocks for Port {
-    const SIZE: NonZero<u32> = NonZero::new(16).unwrap();
-}

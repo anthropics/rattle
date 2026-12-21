@@ -16,20 +16,3 @@ fn run() -> io::Result<()>
     always io { specs.Kept specs.AllExpected io.log }
 {
     let first = File::create("a")?;
-    thread::spawn_detached(move || drop(first));
-
-    let mut second = File::create("b")?;
-    second.write(&[120])?;
-    io::write(1, &[10])?;
-    Ok(())
-}
-
-#[never_panics]
-fn main() -> u8
-    always io { specs.Kept specs.AllExpected io.log }
-{
-    match run() {
-        Ok(()) => 0,
-        Err(_) => 1,
-    }
-}

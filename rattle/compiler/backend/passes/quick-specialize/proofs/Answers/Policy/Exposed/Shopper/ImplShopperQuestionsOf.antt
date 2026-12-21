@@ -18,23 +18,3 @@ policy-exposed-shopper-impl-Shopper-questions_of-item-code-requires known =
 
 pub policy-exposed-shopper-impl-Shopper-questions_of-raised_by-raised-requires :
     goal.policy-exposed-shopper-impl-Shopper-questions_of-raised_by-raised-requires-goal
-policy-exposed-shopper-impl-Shopper-questions_of-raised_by-raised-requires known =
-    let (_, there, can) =
-      code_can_ask known.requires.1 known.args.id known.item-record.ensures.value
-        (grind_qf only known.if-not-is_usable.is) known.instance_of-item.ensures.is
-        known.item-template.ensures.value in
-    let can =
-      rw (same_found there (found known.args.g.now.codes _ known.item-code.ensures.value)) at can in
-    can.legible
-
-pub policy-exposed-shopper-impl-Shopper-questions_of-returns-clause-asks :
-    goal.policy-exposed-shopper-impl-Shopper-questions_of-returns-clause-asks-goal
-policy-exposed-shopper-impl-Shopper-questions_of-returns-clause-asks known =
-    let (_, there, can) =
-      code_can_ask known.requires.1 known.args.id known.item-record.ensures.value
-        (grind_qf only known.if-not-is_usable.is) known.instance_of-item.ensures.is
-        known.item-template.ensures.value in
-    let can =
-      rw (same_found there (found known.args.g.now.codes _ known.item-code.ensures.value)) at can in
-    known.raised_by-raised.ensures.value _
-      (can, instance_is_term known.requires.1 known.args.id known.item-record.ensures.value)

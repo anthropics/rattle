@@ -10,15 +10,3 @@ from native.List use length
 from std.Bool use true
 from std.List use [], ◌∷◌
 from std.Path use ◌≡◌
-
-pub static_pie_has_bytes : (bytes : Bytes) → IsStaticPie bytes → 0 < length bytes
-unfolding parse isElf
-static_pie_has_bytes [] file = absurd (cc only file.parses)
-static_pie_has_bytes (_ ∷ _) _ = omega
-
-pub static_pie_is_loadable : {bytes : Bytes}
-    → IsStaticPie bytes
-    → (launch : Launch) → Launch-valid launch ≡ true
-    → loadable (file_of bytes) launch ≡ true
-unfolding loadable
-static_pie_is_loadable file launch is_valid = rw (file.parses, file.is_static, is_valid)

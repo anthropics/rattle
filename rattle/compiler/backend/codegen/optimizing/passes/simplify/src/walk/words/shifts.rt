@@ -32,36 +32,3 @@ fn has_room(out: &Func, v: &Values, s: Size, a: Operand, count: u64) -> bool
     let rest = word::bits(word::width_of(s)) as u64 - count;
     rest < 64 && v.known_of(a).hi < 1 << rest
 }
-
-/// What the operation may take in place of `a` and `count`.
-pub fn joined(out: &Func, v: &Values, op: BinOp, s: Size, a: Operand, count: u64) -> Shift
-    requires { Readable_ out.now v.now × Live out.now a × (count < P s) }
-    ensures { Joined_ out.now v.now op s a count result }
-{
-    let alone = Shift { of: a, by: count };
-    let Inst::Bin {
-        op: first,
-        s: size,
-        lhs: of,
-        rhs: Operand::Imm { bits },
-        ..
-    } = def(out, v, a)
-    else {
-        return alone;
-    };
-    let most = word::bits(word::width_of(s)) as u64;
-    if size != s || is_imm(of) || bits >= most || count >= most {
-        return alone;
-    }
-    let by = bits + count;
-    match (first, op) {
-        // A second shift of up to 3 stays, as the scale of an address.
-        (BinOp::Shl, BinOp::Shl) if by < most && count > 3 => Shift { of, by },
-        (BinOp::Shr, BinOp::Shr) if by < most => Shift { of, by },
-        (BinOp::Shl, BinOp::Shr) if bits <= count && has_room(out, v, s, of, bits) => Shift {
-            of,
-            by: count - bits,
-        },
-        _ => alone,
-    }
-}

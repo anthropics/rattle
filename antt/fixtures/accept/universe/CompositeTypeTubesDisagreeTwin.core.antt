@@ -22,26 +22,3 @@ not = λ b. elim Bool {0} (λ _. Bool) false true b
 IsEquivNot : Type 0
 IsEquivNot = (b : Bool) → IsContr {0} (Fiber {0} Bool Bool not b)
 
-notEquiv : IsEquivNot → Equiv {0} Bool Bool
-notEquiv = λ c. record { 0 = not; 1 = c }
-
-uaNot : IsEquivNot → Path (Type 0) Bool Bool
-uaNot = λ c. ⟨x⟩ V x Bool Bool (notEquiv c)
-
--- the exact twin of CompositeTypeTubesDisagree.core.antt's T
-T : IsEquivNot → 𝕀 → 𝕀 → Type 0
-T = λ c (j k : 𝕀). hcom 0 1 (Type 0) [j = 0 ↦ z. uaNot c @ z | k = 0 ↦ z. uaNot c @ z] Bool
-
--- the same composite 1 ⇝ 0, and a two-sided box in it
-U : IsEquivNot → 𝕀 → 𝕀 → Type 0
-U = λ c (j k : 𝕀). hcom 1 0 (Type 0) [j = 0 ↦ z. uaNot c @ z | k = 0 ↦ z. uaNot c @ z] Bool
-
-b : (c : IsEquivNot) (j k : 𝕀) → U c j k
-b = λ c (j k : 𝕀). box 1 0 Bool [j = 0 ↦ (z. uaNot c @ z) false | k = 0 ↦ (z. uaNot c @ z) false] true
-
-capB : (c : IsEquivNot) (j k : 𝕀) → Path Bool (cap 1 0 Bool [j = 0 ↦ z. uaNot c @ z | k = 0 ↦ z. uaNot c @ z] (b c j k)) true
-capB = λ c (j k : 𝕀). ⟨_⟩ true
-
--- under a face the box is its side and the composite the tube's end, Bool
-bFace : (c : IsEquivNot) (k : 𝕀) → Path Bool (b c 0 k) false
-bFace = λ c (k : 𝕀). ⟨_⟩ false

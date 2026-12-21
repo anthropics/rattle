@@ -12,17 +12,3 @@ from std.Path use ◌≡◌
 pub code-groups-impl-Values-a-draft_in_group-loop-member-preserved :
     goal.code-groups-impl-Values-a-draft_in_group-loop-member-preserved-goal
 code-groups-impl-Values-a-draft_in_group-loop-member-preserved known =
-    let member-loop = known.loop-member.invariant in
-    let member-steps : known.loop-member.member-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step member-loop member-steps grind_qf
-
-pub code-groups-signatures_at-loop-value-preserved :
-    goal.code-groups-signatures_at-loop-value-preserved-goal
-code-groups-signatures_at-loop-value-preserved known =
-    let value-loop = known.loop-value.invariant in
-    let value-steps : known.loop-value.value-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next.is at known.next-2.ensures.value.lower in
-    loops.counted_step value-loop value-steps grind_qf

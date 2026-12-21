@@ -14,19 +14,3 @@ pub data Size : Type 0 where
   large : Size
 
 -- @generated weight
-abbrev pub weight : (x : Size) → ℕ
-weight small = step
-weight large = plus step three
-
--- @generated Deep-nested
-abbrev pub Deep-nested : ℕ
-Deep-nested = suc (weight large)
-
--- @generated nested-is
-abbrev pub nested-is : Base⋅.◌≡◌ {A = ℕ} Deep-nested (plus three three)
-nested-is = refl
-
--- @generated one
-abbrev pub one : ℕ
-one = plus Base⋅.one Deep-nested
-

@@ -25,30 +25,3 @@ mod Nat where
   pub from mathlib.Algebra.Arithmetic.Nat use not-le-eq, pos_of_ne-zero
   pub from mathlib.Core.SimpLemmas.Nat use le-zero-eq
   pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-zero
-
-  pub mod Simproc where
-    pub from mathlib.Core.Data.Nat.Simproc.Nat.Simproc use add-le-le
-
-pub mod NeZero where
-  pub from mathlib.Core.Data.NeZero.NeZero use mk, ne, out
-
-pub mod NeZero where
-  pub one-le : {n : ℕ} ⦃nzn : NeZero n⦄ → 1 ≤ n
-  one-le = grind (nat_arith, Nat.Simproc.add-le-le, Classical.by_contradiction, Nat.not-le-eq,
-      Nat.le-zero-eq, of_decide-eq-true, ne)
-
-  pub nat_cast-ne {ℓ} :
-      (n : ℕ) (R : Type ℓ) ⦃cR : Coded R⦄ ⦃mR : AddMonoidWithOne R⦄ ⦃h : NeZero (ℕ↑ {R = R} n)⦄
-      → ℕ↑ {R = R} n ≢ 𝟘
-  nat_cast-ne n R = out
-
-  pub of_NeZero-nat_cast {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃mR : AddMonoidWithOne R⦄ {n : ℕ} ⦃h : NeZero (ℕ↑ {R = R} n)⦄
-      → NeZero n
-  of_NeZero-nat_cast R {n} ⦃h⦄ =
-      mk (dec (enc {P = n ≢ 0} λ e. out ⦃i = h⦄ (ap ℕ↑ e ∙ Nat.cast-zero)))
-
-  pub pos_of_NeZero-nat_cast {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃mR : AddMonoidWithOne R⦄ {n : ℕ} ⦃nzn : NeZero (ℕ↑ {R = R} n)⦄
-      → 0 < n
-  pos_of_NeZero-nat_cast R = grind (nat_arith, Nat.pos_of_ne-zero, out, of_NeZero-nat_cast)

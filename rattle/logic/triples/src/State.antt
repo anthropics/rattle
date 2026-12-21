@@ -24,29 +24,3 @@ from std.Option use none, some
 pub mod Blocks
 pub mod Book
 pub mod Bytes
-pub mod Counting
-pub mod Ledger
-pub mod Messages
-pub mod Reasons
-pub mod Roll
-pub mod Sleep
-pub mod Trace
-
-mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
-  unfoldable pub heap_state : Memory → History → Assertion
-  heap_state memory history =
-      bytes_state (contents_of memory) history ∗ blocks_state (shapes memory)
-
-mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
-  -- Cell i becomes true once at most i are left.
-  unfoldable pub setbacks_left : ℕ → Assertion
-  setbacks_left n =
-      M.setbacks.owns (λ i _ _. cond (ltb i n) (some (whole, false)) none)
-      ∗ exists λ q. variable M.setbacks n q true
-
-  unfoldable pub machine_state : World → (setbacks : ℕ) → Assertion
-  machine_state w n =
-      heap_state w.memory w.history
-      ∗ sleep_state w.sleepers w.history.woken
-      ∗ trace_state w.trace
-      ∗ setbacks_left n

@@ -15,20 +15,3 @@ from mathlib.Base.Data use ℕ_coded
 from mathlib.Core.Data.Function use Injective
 use mathlib.Core.Data.Function.Injective
 from mathlib.Data.Nat.Cast.Basic use map-nat_cast'
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_one
-from mathlib.Prelude.Base use Coded, sym, 𝟙, ◌∙◌, ◌≡◌, ⟦◌⟧
-pub mod CharZero where
-  pub from mathlib.Algebra.CharZero.Defs.CharZero use mk
-
-pub mod CharZero where
-  pub of_AddMonoidHom {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : AddCommMonoidWithOne M⦄
-      ⦃mN : AddCommMonoidWithOne N⦄ ⦃czM : CharZero M⦄ (e : M →+ N) (he : ⟦ e ⟧ 𝟙 ≡ 𝟙)
-      (he' : Injective ⟦ e ⟧)
-      → CharZero N
-  of_AddMonoidHom e he he' = mk (
-      Injective.fold λ n m h.
-        Nat.cast_inj.0
-          ((Injective.eq_iff he').0 (map-nat_cast' e he n ∙ h ∙ sym (map-nat_cast' e he m))))

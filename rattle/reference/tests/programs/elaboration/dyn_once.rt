@@ -9,13 +9,3 @@ use support::*;
 fn t() {
     let l = L(1);
     let b: Box<dyn FnOnce(L) -> u32 + Drop> = Box::new(move |_| l.get());
-    say(b(L(2)));
-    let l = L(4);
-    let f: Box<dyn Fn() -> u32 + Drop> = Box::new(move || l.get());
-    say(f() + f());
-    end();
-}
-fn main() -> u8 {
-    t();
-    0
-}

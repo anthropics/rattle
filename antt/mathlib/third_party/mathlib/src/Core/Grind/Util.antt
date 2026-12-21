@@ -22,27 +22,3 @@ pub mod Grind where
       subst
         (λ r. (hr : El r) → El (HEqᵖ (nested_proof (El p) {h = hp}) (nested_proof (El r) {h = hr})))
         h (λ hr. HEq.refl _) hq
-
-  unfoldable pub AlreadyNormᵖ : (p : Ω) → Ω
-  AlreadyNormᵖ p = p
-
-  -- A marker to indicate that a proposition has already been normalized and should not
-  -- be processed again.
-  abbrev pub AlreadyNorm : (p : Ω) → Type 0
-  AlreadyNorm p = El (AlreadyNormᵖ p)
-
-  pub mod AlreadyNorm where
-    mod _ {p : Ω} where
-      pub fold : (h : El p) → AlreadyNorm p
-      unfolding AlreadyNormᵖ
-      fold h = h
-
-      pub «unfold» : (h : AlreadyNorm p) → El p
-      unfolding AlreadyNormᵖ
-      «unfold» h = h
-
-  -- `Classical.em` variant where disjuncts are marked with `AlreadyNorm` gadget. See comment at
-  -- `AlreadyNorm`
-  pub em : (p : Ω) → AlreadyNorm p ∨₁ AlreadyNorm (¬ᵖ p)
-  unfolding AlreadyNormᵖ
-  em p = Or.imp (λ x. x) in_not (Classical.em p)

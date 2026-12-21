@@ -22,26 +22,3 @@ abbrev pub HasNone : {Row : Type 0} → List Row → Type 0
 HasNone rows = (length rows ≡ 0) × Each rows λ _. ⊥
 
 abbrev pub GainsOnly : {Row : Type 0} → List Row → List Row → Row → Type 0
-GainsOnly old new added = Each new λ row. Has old row ⊎ (row ≡ added)
-
-pub record GainsAtEnd {Row : Type 0} (old new : List Row) (added : Row) : Type 0 where
-  pub each : (id : ℕ) (row : Row)
-      → get_elem? new id ≡ Some row
-      → (get_elem? old id ≡ Some row) ⊎ (row ≡ added)
-
-abbrev pub rows_for : Option ℕ → ℕ
-rows_for it = elim it [ Some id ↦ id + 1 | None ↦ 0 ]
-
-abbrev pub IsBelow : Option ℕ → ℕ → Type 0
-IsBelow id count = rows_for id ≤ count
-
--- Each pair begins with a position in a list of this length.
-abbrev pub StartBelow : {Rest : Type 0} → List (ℕ × Rest) → ℕ → Type 0
-StartBelow pairs count = All (λ pair. pair.0 < count) pairs
-
-abbrev pub len : {Key : Type 0} → IdRange Key → ℕ
-len range = range.end - range.start
-
--- The later range is longer by this many ids.
-abbrev pub HasMore : {Key : Type 0} (first later : IdRange Key) (more : ℕ) → Type 0
-HasMore first later more = later.end ≡ later.start + len first + more

@@ -8,13 +8,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-infixr 5 ◌∷◌
-data List {ℓ} (A : Type ℓ) : Type ℓ where
-  []  : List A
-  ◌∷◌ : A → List A → List A
-
-abbrev bad {ℓ} : {A : Type ℓ} → List A → List A
-bad {A} xs = go xs [] where
-  go : List A → List A → List A
-  go []       acc = acc
-  go (x ∷ ys) acc = go (x ∷ ys) acc

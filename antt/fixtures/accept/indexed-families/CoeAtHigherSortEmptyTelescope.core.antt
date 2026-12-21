@@ -20,25 +20,3 @@ data ℕ : Type 0 where
 data Q (A : Type 0) : Type 0 | Fam : ℕ → Type 0 where
   pt : A → Q A
   gl : (x : Q A) → (y : Q A) → (i : 𝕀) → Q A [i = 0 ↦ x | i = 1 ↦ y]
-  fz : Fam A zero
-
-coeGl : (L : Path (Type 0) ℕ ℕ) (x y : Q (L @ 0)) (j : 𝕀) → Q (L @ 1)
-coeGl = λ L x y (j : 𝕀). coe 0 1 (i. Q (L @ i)) (gl (L @ 0) x y j)
-
--- its normal form, written back as input
-coeGlNf : (L : Path (Type 0) ℕ ℕ) (x y : Q (L @ 0)) (j : 𝕀) → Q (L @ 1)
-coeGlNf = λ L x y. λ (j : 𝕀). hcom 1 0 (Q ℕ) [j = 0 ↦ y'. coe y' 1 (i. Q (L @ i)) (coe 0 y' (i. Q (L @ i)) x) | j = 1 ↦ y'. coe y' 1 (i. Q (L @ i)) (coe 0 y' (i. Q (L @ i)) y)] (gl ℕ (coe 0 1 (i. Q (L @ i)) x) (coe 0 1 (i. Q (L @ i)) y) j)
-
-sameGl : (L : Path (Type 0) ℕ ℕ) (x y : Q (L @ 0)) (j : 𝕀) → Path (Q (L @ 1)) (coeGl L x y j) (coeGlNf L x y j)
-sameGl = λ L x y (j : 𝕀). ⟨_⟩ (coeGl L x y j)
-
--- rule 1 meeting a rule-4 value in a tube: coe through a composite whose k = 0 tube is the path
--- constructor, against the composite of the coes
-coeThrough : (L : Path (Type 0) ℕ ℕ) (x y : Q (L @ 0)) (k : 𝕀) → Q (L @ 1)
-coeThrough = λ L x y (k : 𝕀). coe 0 1 (i. Q (L @ i)) (hcom 0 1 (Q (L @ 0)) [k = 0 ↦ j. gl (L @ 0) x y j | k = 1 ↦ j. x] x)
-
-throughOfCoe : (L : Path (Type 0) ℕ ℕ) (x y : Q (L @ 0)) (k : 𝕀) → Q (L @ 1)
-throughOfCoe = λ L x y (k : 𝕀). hcom 0 1 (Q (L @ 1)) [k = 0 ↦ j. coe 0 1 (i. Q (L @ i)) (gl (L @ 0) x y j) | k = 1 ↦ j. coe 0 1 (i. Q (L @ i)) x] (coe 0 1 (i. Q (L @ i)) x)
-
-sameOther : (L : Path (Type 0) ℕ ℕ) (x y : Q (L @ 0)) (k : 𝕀) → Path (Q (L @ 1)) (coeThrough L x y k) (throughOfCoe L x y k)
-sameOther = λ L x y (k : 𝕀). ⟨_⟩ (coeThrough L x y k)

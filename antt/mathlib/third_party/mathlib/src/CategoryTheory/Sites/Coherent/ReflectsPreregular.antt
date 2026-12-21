@@ -32,37 +32,3 @@ pub mod Functor where
       Faithful, Full, map-Injective, map-preimage, preimage
 
   pub mod EffectivelyEnough where
-    pub from mathlib.CategoryTheory.EffectiveEpi.Enough.Functor.EffectivelyEnough use presentation
-
-pub mod Functor where
-  pub reflects_Preregular {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃preD : Preregular 𝒟⦄ ⦃peeF : PreservesEffectiveEpis F⦄
-      ⦃reeF : ReflectsEffectiveEpis F⦄ ⦃eeF : EffectivelyEnough F⦄ ⦃fullF : Full F⦄
-      ⦃faiF : Faithful F⦄
-      → Preregular 𝒞
-  reflects_Preregular F = Preregular.mk λ X Y Z f g x.
-      obtain (Preregular.exists_fac (F $₁ f) (F $₁ g) ⦃eeg = map_effective_epi F g ⦃eef = x⦄⦄)
-        λ W h. obtain₃ h λ f' w i w'.
-          let P = (Nonempty.some (EffectivelyEnough.presentation W)).p in
-          let e = effective_epi_over F W in
-          let a = preimage F (e ≫ f') in
-          let b = preimage F (e ≫ i) in
-          in_ex P (
-            in_ex a (
-              in_ex
-                (enc (
-                  EffectiveEpi-of_map F a (
-                    subst EffectiveEpi (sym (map-preimage F (e ≫ f'))) (
-                      regular_topology-effective_epi_comp f' ⦃eeπ = dec w⦄ e
-                        ⦃eeπ' = effective_epi_effective_epi_over F W⦄))))
-                (in_ex b (
-                  in_eq (
-                    Injective.unfold (map-Injective F) (b ≫ g) (a ≫ f) (
-                      map-comp F b g
-                      ∙ ap (λ m. m ≫ F $₁ g) (map-preimage F (e ≫ i))
-                      ∙ Category.assoc e i (F $₁ g)
-                      ∙ ap (λ m. e ≫ m) w'
-                      ∙ sym (Category.assoc e f' (F $₁ f))
-                      ∙ ap (λ m. m ≫ F $₁ f) (sym (map-preimage F (e ≫ f')))
-                      ∙ sym (map-comp F a f)))))))

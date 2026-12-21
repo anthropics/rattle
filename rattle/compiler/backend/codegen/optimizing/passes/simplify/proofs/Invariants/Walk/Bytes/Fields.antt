@@ -10,15 +10,3 @@ from Rattle.simplify.specs.Rules.Gathering use Standing
 
 abbrev pub walk-bytes-fields-is_field : goal.walk-bytes-fields-is_field-given {0}
 walk-bytes-fields-is_field = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub walk-bytes-fields-passes_join : goal.walk-bytes-fields-passes_join-given {0}
-walk-bytes-fields-passes_join = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. Standing now.out.now now.at;
-}

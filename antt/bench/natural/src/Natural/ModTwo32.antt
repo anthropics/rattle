@@ -21,25 +21,3 @@ shift (step n i) = step (suc n) i
 -- 2n is in the class of 0
 down : (n : ℕ) → cls zero ≡ cls (n + n)
 down zero = refl
-down (suc n) = down n ∙ step (n + n) ∙ ap (λ k. cls (suc k)) (sym (suc-add n n))
-
-chain : cls 0 ≡ cls 64
-chain = down 32
-
-chain-parity : ap parity chain ≡ refl
-unfolding chain down not-not
-chain-parity = refl
-
-odd-chain : cls 1 ≡ cls 65
-unfolding shift
-odd-chain = ap shift chain
-
-odd-chain-parity : parity (odd-chain 1) ≡ false
-odd-chain-parity = refl
-
-loop-at-zero : cls 0 ≡ cls 0
-loop-at-zero = chain ∙ sym chain
-
-loop-parity : ap parity loop-at-zero ≡ refl
-unfolding chain down loop-at-zero not-not
-loop-parity = refl

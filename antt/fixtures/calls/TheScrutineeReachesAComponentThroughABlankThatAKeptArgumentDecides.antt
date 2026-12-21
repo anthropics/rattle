@@ -7,11 +7,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-data L : Type 0 where
-  lnil : L
-  lcons : ℕ → L → L
-
-abbrev k : (t : ℕ × ℕ) → (m : ℕ) → Id ℕ t.1 m → L → ℕ
-k (a, b) m refl lnil = b
-k (a, b) m refl (lcons x xs) = elim x [ zero ↦ k (a, _) x refl xs | suc j ↦ zero ]

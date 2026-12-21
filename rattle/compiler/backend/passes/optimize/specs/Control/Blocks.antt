@@ -30,34 +30,3 @@ points_of it = map point_of it.stack
 abbrev pub IsInnermost : Blocks → (id : ℕ) → Type 0
 IsInnermost it id = (outer : List ℕ) × (points_of it ≡ outer ++ [ id ])
 
-abbrev pub LeadsTo : Blocks → (id depth : ℕ) → Type 0
-LeadsTo it id depth =
-    (depth < length it.stack)
-    × ((index : ℕ)
-        → index + depth + 1 ≡ length it.stack
-        → (block : Block) × (get_elem? it.stack index ≡ Some block) × (block.point ≡ id))
-
-abbrev pub Marks : (old new : Blocks) → Type 0
-Marks old new =
-    (reading : Reading) (blocks : ℕ → Point) → Covers new reading blocks → Covers old reading blocks
-
-abbrev pub Pushes : (old new : Blocks) → Type 0
-Pushes old new =
-    (reading : Reading) (innermost : Point) (blocks : ℕ → Point)
-    → Covers new reading (push innermost blocks)
-    → Covers old reading blocks
-
-abbrev pub Pops : (old new : Blocks) (id : ℕ) (has_exit : Bool) → Type 0
-Pops old new id has_exit =
-    (reading : Reading) (innermost : Point) (blocks : ℕ → Point)
-    → Covers new reading blocks
-    → (has_exit ≡ true → innermost ≡ at_id id reading)
-    → Covers old reading (push innermost blocks)
-
-pub record Exits (old new : Blocks) (id depth : ℕ) : Type 0 where
-  pub within : depth < length (points_of old)
-  pub marks : Marks old new
-  pub stays : points_of new ≡ points_of old
-  pub leads : (reading : Reading) (blocks : ℕ → Point)
-      → Covers new reading blocks
-      → blocks depth ≡ at_id id reading

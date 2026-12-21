@@ -6,10 +6,3 @@
 -- docs/kernel/theory-data.md, row B6 with S7: a face is in the grammar by its shape. "Its own p̄"
 -- are the declaration's parameter variables themselves, in order.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data D (A : Type 0) : ℕ → Type 0 where
-  c : D A zero
-  p : (x : D A zero) → (i : 𝕀) → D A zero [i = 0 ↦ fcoe 0 1 (k. D (the (Type 0) A) zero) x]

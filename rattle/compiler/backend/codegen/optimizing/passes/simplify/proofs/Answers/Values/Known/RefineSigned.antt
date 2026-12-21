@@ -33,38 +33,3 @@ values-known-refine_signed-returns known = elim known.after-match-cond.branch [
                 GivenLow-both Cond.Sge W A B r₁ _
                   (GivenLow-tightened Cond.Sge W A B _ r₁
                     (GivenLow-at_least W A B (k_of known.low-k.result) fits
-                      known.low-k.ensures.value.0 h)
-                    (rw most at way.range.ensures.value.0))
-                  way.meet.ensures.value.0),
-              way.meet.ensures.value.1),
-            refl))
-  | inr (inl way) ↦
-      let W = width known.args.w in
-      let A = k_of known.args.a in
-      let B = k_of known.args.b in
-      let most = known.greatest_signed-most.ensures.value in
-      let h : known.low-k.result.hi ≤ mask_of W / 2 = omega (way.if-hi-most-in-Sgt.is, most) in
-      let r₁ = k_of way.range-then-hi-most.result in
-      bridge.but (way.value-is 0) (
-        simp way.value-is
-          ((λ fits. rw way.in-Sgt.is (
-                GivenLow-both Cond.Sgt W A B r₁ _
-                  (GivenLow-tightened Cond.Sgt W A B _ r₁
-                    (GivenLow-above W A B (k_of known.low-k.result) fits known.low-k.ensures.value.0
-                      h)
-                    (rw most at way.range-then-hi-most.ensures.value.0))
-                  way.meet-then-hi-most.ensures.value.0),
-              way.meet-then-hi-most.ensures.value.1),
-            refl))
-  | inr (inr way) ↦ elim way.match-cond.branch [
-    | inl way_2 ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-    | inr (inl way_2) ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-    | inr (inr way_2) ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-  ]
-]

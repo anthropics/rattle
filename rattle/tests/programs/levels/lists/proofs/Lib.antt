@@ -10,14 +10,3 @@ keep _ _ = record { returns = λ known. known.requires }
 
 pub apply {m 𝓁} : (generics : _) → needs.apply-needs {m, 𝓁} generics
 apply _ = record {
-  keep-requires = λ known. known.requires;
-  step-requires = λ known. known.keep.ensures.value;
-  returns = λ known. (known.keep.result, known.keep.ensures.value, known.step.ensures.value);
-}
-
-pub apply_any {𝓁} : (generics : _) → needs.apply_any-needs {𝓁} generics
-apply_any _ = record {
-  keep-requires = λ known. known.requires;
-  step-requires = λ known. known.keep.ensures.value;
-  returns = λ known. (known.keep.result, known.keep.ensures.value, known.step.ensures.value);
-}

@@ -19,23 +19,3 @@ from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 pub IsBoundary_of_is_char_start : (text : List ℕ) (at : ℕ)
     → at ≤ length text
     → is_char_start (get_or text at 0) ≡ true
-    → IsBoundary text at
-IsBoundary_of_is_char_start text at inside starts =
-    (inside, λ _ _ found. grind_qf only (starts, or_is text at 0 found))
-
-pub is_char_start_first : (text : List ℕ) → IsUtf8 text → is_char_start (get_or text 0 0) ≡ true
-is_char_start_first [] _ = refl
-is_char_start_first (_ ∷ _) valid = grind_qf only (test_in valid)
-
-pub IsBoundary_after_ascii : (text : List ℕ) (at : ℕ)
-    → IsUtf8 text
-    → at < length text
-    → get_or text at 0 < 0x80
-    → IsBoundary text (at + 1)
-IsBoundary_after_ascii text at valid inside is_ascii =
-    let before = IsBoundary_of_is_char_start text at omega (grind_qf only is_ascii) in
-    let (_, valid_rest) = test_cut at text (test_in valid) before in
-    let starts : drop at text ≡ get_or text at 0 ∷ drop (at + 1) text =
-      rw add-one (drop-eq-get_or-cons text at 0 inside) in
-    before_suffix text (at + 1) omega
-      (sym (ap is_utf8 starts ∙ test_ascii _ (drop (at + 1) text) is_ascii) ∙ valid_rest)

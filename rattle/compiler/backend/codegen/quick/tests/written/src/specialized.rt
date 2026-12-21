@@ -23,28 +23,3 @@ pub fn program(original: &Program, done: &mut HashMap<ItemId, Code>) -> Program 
                 header: None,
                 body: Some(function),
                 hint: Hint::Never,
-                is_generic: false,
-            },
-        );
-    }
-
-    let library = Library::new(&shelf, Vec::new(), CompilationConfig::default());
-    let (root, policy) = (ItemId::root("written"), Policy::new(DEFAULT_FUEL));
-    let mut session = Session::new(root, &library, policy);
-    let (mut backend, mut functions) = (Backend::new(), Vec::new());
-    for (id, function) in &original.functions {
-        let mut new = function.clone();
-        if is_tested(*id)
-            && let Ok(mut written) = session.function(*id)
-            && let Some(machine) = backend.compile_code(&mut written)
-        {
-            done.insert(*id, machine);
-            new = written.header();
-        }
-        functions.push((*id, new));
-    }
-    Program {
-        functions,
-        declarations: Vec::new(),
-    }
-}

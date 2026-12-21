@@ -26,31 +26,3 @@ mod _ {K V : Type 0} (Same : V → V → Type 0) where
     pub value : (a b : Table K V) (key : K) (x y : V)
         → Agree a b
         → computes a key x
-        → computes b key y
-        → Same x y
-    pub next : (a b : Table K V) (key next : K) (y : V)
-        → Agree a b
-        → needs a key next
-        → computes b key y
-        → HasKey b next
-
-  mod _ (can_set : K → V → Type 0) (computes : Table K V → K → V → Type 0)
-      (needs : Table K V → K → K → Type 0) where
-    -- Two engines with the same inputs agree on their results.
-    abbrev pub ResultsAgree : Type 0
-    ResultsAgree =
-        (a b : Build K V)
-        → MatchesCleanBuild can_set computes a
-        → MatchesCleanBuild can_set computes b
-        → SameInputs a b
-        → Agree a.results b.results
-
-    -- If one of them reports a cycle for a goal, the other can't build that goal.
-    abbrev pub CyclesAgree : Type 0
-    CyclesAgree =
-        (a b : Build K V) (goal : K) (cycle : List K)
-        → MatchesCleanBuild can_set computes a
-        → MatchesCleanBuild can_set computes b
-        → SameInputs a b
-        → ReachesCycle needs a.results goal cycle
-        → ¬ HasKey b.results goal

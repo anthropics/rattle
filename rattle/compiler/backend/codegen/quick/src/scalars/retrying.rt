@@ -32,36 +32,3 @@ where
     l >= 1,
     logic l
     requires exist { IsBacked l.old × ValuesExist l.old values }
-    requires sized { IsType accessed }
-    ensures meaning {
-        (count : ℕ) (name : Intrinsic)
-        → retried_by name ≡ Some operator
-        → WritesAnyAction l.old l.new values count name accessed result
-    }
-    ensures exists { StaysListedWith l.old l.new result }
-    ensures flows { KeepsFlow l.old.b l.new.b }
-{
-    if !accessed.is_scalar() {
-        return l.decline();
-    }
-    let (width, pointer, operand) = (accessed.width(), values[0], values[1]);
-    let (guess, again) = (l.b.variable(false), l.b.label());
-    let loaded = l
-        .b
-        .push(op(Kind::Atomic, width, ATOMIC_LOAD, 8, pointer, ANY));
-    let first = bytes::widen(&mut l.b, loaded, width, false);
-    l.b.set(guess, first, false);
-
-    l.b.start_loop(again);
-    let old = l.b.get(guess);
-    let new = l.b.push(op(Kind::Alu, 8, operator, 8, old, operand));
-    let there = l.b.push(Op {
-        c: new,
-        ..op(Kind::Atomic, width, COMPARE_SWAP, 8, pointer, old)
-    });
-    let found = bytes::widen(&mut l.b, there, width, false);
-    l.b.set(guess, found, false);
-    l.b.branch(NOT_EQUAL, 8, found, old, again);
-    l.b.end_loop(again);
-    l.b.get(guess)
-}

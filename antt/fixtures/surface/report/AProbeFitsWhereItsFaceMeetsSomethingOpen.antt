@@ -13,18 +13,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 data Tag {ℓ} : Type 0 where
-  tag : Tag
-abbrev TagD {ℓ} : Type 0
-TagD = Tag {ℓ}
-
-abbrev q1 : (i : 𝕀) → Type 0 [ i = 0 ↦ Tag {0} ]
-q1 i = {! Tag !}
-
-abbrev q2 : (i : 𝕀) → Type 0 [ i = 0 ↦ TagD {1} ]
-q2 i = {! TagD !}
-
-abbrev s4 : ℕ → ℕ
-s4 n = let a : ℕ = {! !} in let g : (i : 𝕀) → (ℕ [ i = 0 ↦ suc a ]) = λ i. {! suc (suc n) !} in zero
-
-abbrev s5 : ℕ → ℕ
-s5 n = let a : ℕ = {! !} in let g : (i : 𝕀) → (ℕ [ i = 0 ↦ suc a ]) → (ℕ [ i = 0 ↦ suc a ]) = λ i x. {! x !} in zero

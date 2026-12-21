@@ -27,31 +27,3 @@ fn adopt(owned: OwnedFd) -> File {
 
 impl From<OwnedFd> for File {
     #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn from(owned: OwnedFd) -> File {
-        adopt(owned)
-    }
-}
-
-impl From<File> for OwnedFd {
-    fn from(file: File) -> OwnedFd {
-        OwnedFd { descriptor: file.into_raw_fd().cast_unsigned() }
-    }
-}
-
-impl FromRawFd for File {
-    #[partial]
-    #[unconfined]
-    unsafe fn from_raw_fd(descriptor: RawFd) -> File {
-        adopt(unsafe { OwnedFd::from_raw_fd(descriptor) })
-    }
-}
-
-impl IntoRawFd for File {
-    fn into_raw_fd(self) -> RawFd {
-        let descriptor = self.descriptor();
-        mem::forget(self);
-        descriptor.cast_signed()
-    }
-}

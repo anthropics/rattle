@@ -19,23 +19,3 @@ from mathlib.CategoryTheory.Monoidal.Cartesian.Grp use Hom-group, yoneda_grp
 from mathlib.CategoryTheory.Monoidal.Cartesian.Mon use Hom-monoid, yoneda_mon
 from mathlib.CategoryTheory.Monoidal.Grp use Grp, Grp-category, Grp-coded, GrpObj-to_mon_obj
 from mathlib.CategoryTheory.Monoidal.Mon use Mon, Mon-category, Mon-coded
-from mathlib.Prelude.Algebra use
-    DivInvMonoid-to_monoid, Group-to_div_inv_monoid, Monoid-to_mul_one_class, MonoidHom-fun_like,
-    MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one
-from mathlib.Prelude.Base use Coded, El-encodes, Mul, Π_encodes, ⇑, ⇓, ≡_encodes, ↥₁◌, ◌*⟬◌⟭◌
-from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, Functor-category, Functor-coded,
-    NatTrans-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ◌⟶⟨◌⟩◌
-
-pub mod Mul where
-  abbrev pub via_opposite_yoneda_mon {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃cmα : CartesianMonoidalCategory catα⦄
-      {a : Mon catα} {b : α ᵒᵖ} (x : Mul (b.unop ⟶⟨ catα ⟩ a.X))
-      → Mul (↥₁ (((yoneda_mon catα).obj a).obj b))
-  via_opposite_yoneda_mon x = record { mul = λ a a''. ⇑ (⇓ a *⟬ x ⟭ ⇓ a'') }
-
-  abbrev pub via_opposite_yoneda_grp {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃cmα : CartesianMonoidalCategory catα⦄
-      {a : Grp catα} {b : α ᵒᵖ} (x : Mul (b.unop ⟶⟨ catα ⟩ a.X))
-      → Mul (↥₁ (((yoneda_grp catα).obj a).obj b))
-  via_opposite_yoneda_grp x = record { mul = λ a a''. ⇑ (⇓ a *⟬ x ⟭ ⇓ a'') }

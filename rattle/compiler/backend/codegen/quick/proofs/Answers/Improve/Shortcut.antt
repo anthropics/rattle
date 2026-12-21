@@ -19,24 +19,3 @@ improve-shortcut-goes_ahead-returns known = λ is.
       known.requires (rw known.op.ensures.value at known.item-first.ensures.value)
       (λ early. grind_qf only (early, known.min.ensures.value))
       (rw known.op-2.ensures.value at (known.is_no_loop.ensures.value is))
-
-pub improve-shortcut-one_fewer-returns : goal.improve-shortcut-one_fewer-returns-goal
-improve-shortcut-one_fewer-returns known =
-    let (whole, placed) = known.requires in
-    let (_, _, (indexed, _, _), _) = whole.0 in
-    let found = known.item-target.ensures.value in
-    let few = indexed.jumps_are_few _ _ found in
-    rw (known.end-b, known.put.ensures.items)
-      (notes known.args.b.old _ _ known.if-jumps-gt1.left whole placed found
-        (elim known.if-jumps-gt1.branch [
-          | inl way ↦ rw way.left-is (omega only few)
-          | inr way ↦ rw way.left-is indexed.has_any
-        ]))
-
-pub improve-shortcut-aim_from-returns : goal.improve-shortcut-aim_from-returns-goal
-improve-shortcut-aim_from-returns known =
-    let (whole, placed) = known.requires in
-    let (_, _, (indexed, _, _), _) = whole.0 in
-    let found = known.item-target.ensures.value in
-    rw (known.end-b, known.put.ensures.items)
-      (notes known.args.b.old _ _ _ whole placed found (indexed.jumps_are_few _ _ found))

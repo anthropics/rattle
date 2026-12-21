@@ -13,17 +13,3 @@ unsafe extern "C" {
     fn callback(function: fn());
     fn optional() -> Option<*const u8>;
     safe fn main() -> u8;
-}
-
-#[rust_path = "a"]
-extern "Rust" {
-    type Opaque;
-
-    fn lasting(text: &'static str);
-    fn raw(pointer: *const Point);
-    fn borrowing(function: extern "C" fn(&u8));
-    fn ours(point: &Point);
-    fn many(values: &[Opaque]);
-    fn inner(value: &Opaque) -> &Opaque;
-    fn unique(value: &mut u8) -> &mut u8;
-}

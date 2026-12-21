@@ -20,24 +20,3 @@ abbrev pub well_formed-scopes-uses-impl-In-are_early_leaves :
     goal.well_formed-scopes-uses-impl-In-are_early_leaves-given {0}
 well_formed-scopes-uses-impl-In-are_early_leaves = record {
   loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index.
-      AllWithin (UsesAtAll (seen now.self.view) now.self.table.now now.self.generics.now now.limit)
-        now.terms.now 0 it-index;
-}
-
-abbrev pub well_formed-scopes-uses-impl-In-most_needed :
-    goal.well_formed-scopes-uses-impl-In-most_needed-given {0}
-well_formed-scopes-uses-impl-In-most_needed = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index.
-      let world = seen now.self.view in
-      record {
-        enough :
-            (limit : ℕ)
-            → now.most ≤ limit
-            → AllWithin (UsesAtAll world now.self.table.now now.self.generics.now limit)
-                now.terms.now 0 it-index;
-        least :
-            (limit : ℕ)
-            → All (UsesAtSome world now.self.table.now now.self.generics.now limit) now.terms.now
-            → now.most ≤ limit;
-      };
-}

@@ -29,33 +29,3 @@ from std.Path use ap, ap₂, refl, ◌∙◌, ◌≡◌
 mod _ (it : Setup) (entered : IsAtEntry (frame it)) (sane : IsSane it.x86.setting it.start.bytes)
     (core : Core) (fits : IsWellFormed core) (gprs : SameBut rax (entry_core it).gpr core.gpr)
     (xmms : core.vec ≡ (entry_core it).vec) (bytes : core.mem ≡ it.start.bytes) where
-  abbrev sent : Place → ℕ
-  sent = word_at (core_in (scene it) it.start)
-
-  stays :
-      (place : Place) → is_register Rax place ≡ false → passed it core (where_of place) ≡ sent place
-  stays (in_register r) other = gprs (register_number r) (grind_qf only other)
-  stays (in_xmm x) _ = ap (λ vec. vec (xmm_number x) % 2 ^ 64) xmms
-  stays (on_stack index) _ =
-      let at = entry_rsp it + 8 + 8 * index in
-      ap (λ mem. load_bytes mem 8 at) bytes ∙ load-eq it.start.bytes sane.has_bytes 8 at
-
-  all_stay : (places : List Place)
-      → Each (λ place. is_register Rax place ≡ false) places
-      → map (passed it core) (map where_of places) ≡ map sent places
-  all_stay [] _ = refl
-  all_stay (first ∷ more) (other, others) = ap₂ ◌∷◌ (stays first other) (all_stay more others)
-
-  pub opening_at_entry : Opening it (entry_rsp it) core
-  opening_at_entry = record {
-    fits = fits;
-    has_rsp = gprs rsp omega;
-    saved = same_on rax _ _ callee_saved gprs refl;
-    has_words =
-        ap (map (passed it core)) it.rewritten.receives.parameters
-        ∙ all_stay _ it.rewritten.receives.spares_scratch;
-    keeps_bytes = λ address _. ap (λ mem. mem address) bytes;
-    has_saved_rsp = λ below lowered.
-        let opened : opened_rsp it ≡ entry_rsp it / 64 * 64 - 8 = rw lowered refl in
-        absurd (omega only (below, opened, entered.is_called.is_aligned));
-  }

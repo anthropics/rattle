@@ -28,33 +28,3 @@ nearest_is n other = omega
 abbrev pub Cut : (n s : ℕ) → Type 0
 Cut n s =
     let f = fraction n in
-    let top = floor_div (signed f) (2 ^ 86) in
-    (n + s * 2 ^ 126
-      ≡ whole_turns n * 2 ^ 126
-        + f / 2 ^ 86 * 2 ^ 84
-        + f / 2 ^ 44 % 2 ^ 42 * 2 ^ 42
-        + f / 2 ^ 2 % 2 ^ 42)
-    × (int top ≡ Q.◌-◌ (nat (f / 2 ^ 86)) (nat (s * 2 ^ 42)))
-    × magnitude top ≤ 2 ^ 41
-    × (s * 2 ^ 42 ≤ f / 2 ^ 86 + 2 ^ 41)
-    × (f / 2 ^ 86 + 1 ≤ s * 2 ^ 42 + 2 ^ 41)
-
-no_less : (u : ℚ) → u ≡ Q.◌-◌ u (nat 0)
-no_less u = lin tt (reify atom) unfold follows in tt
-
-counted_down : (a u w : ℚ) → w ≡ Q.◌+◌ a u → Q.neg a ≡ Q.◌-◌ u w
-counted_down a u w e = lin e (reify atom) unfold follows in tt
-
-pub cut : (n : ℕ) → (s : ℕ) × Cut n s
-cut n = elim (dec_le (2 ^ 127) (fraction n)) [
-  | no h ↦
-      let below : fraction n < 2 ^ 127 = omega in
-      (0, rw ((ltb-eq-true_iff _ _).1 below) (omega, no_less _, omega, omega, omega))
-  | yes h ↦
-      let short : fraction n < 2 ^ 128 = omega in
-      let sum : 1 * 2 ^ 42 ≡ suc ((2 ^ 128 - suc (fraction n)) / 2 ^ 86) + fraction n / 2 ^ 86 =
-        omega in
-      (1,
-        rw ((ltb-eq-false_iff _ _).1 h, (leb-eq-false_iff _ _).1 short)
-          (omega, counted_down _ _ _ (ap nat sum ∙ nat-add _ _), omega, omega, omega))
-]

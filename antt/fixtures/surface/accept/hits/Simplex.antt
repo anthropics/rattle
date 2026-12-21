@@ -21,25 +21,3 @@ data Δ² : Type 0 where
   tri : (i j : 𝕀) → Δ² [ j = 0 ↦ e01 i | i = 1 ↦ e12 j | i = j ↦ e02 i ]
 
 -- the faces by computation, the diagonal among them, and a corner
-abbrev onDiag : (k : 𝕀) → Path {0} Δ² (tri k k) (e02 k)
-onDiag k = λ _. e02 k
-
-abbrev onBase : (i : 𝕀) → Path {0} Δ² (tri i 0) (e01 i)
-onBase i = λ _. e01 i
-
-abbrev atTop : Path {0} Δ² (tri 1 1) v2
-atTop = λ _. v2
-
--- above the diagonal nothing is prescribed: tri 0 1 is a value, not a point constructor
-abbrev interior : Δ²
-interior = tri 0 1
-
--- the triangle as an element of its extension type, and that type's diagonal on a variable
-abbrev TriT : Type 0
-TriT = (i j : 𝕀) → Δ² [ j = 0 ↦ e01 i | i = 1 ↦ e12 j | i = j ↦ e02 i ]
-
-abbrev triE : TriT
-triE = λ i j. tri i j
-
-abbrev varDiag : (t : TriT) (k : 𝕀) → Path {0} Δ² (t k k) (e02 k)
-varDiag t k = λ _. e02 k

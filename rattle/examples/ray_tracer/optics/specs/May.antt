@@ -20,24 +20,3 @@ abbrev pub ◌∈◌ {ℓ κ} : {A : Type ℓ} → A → (A → Type κ) → Typ
 a ∈ set = set a
 
 abbrev pub only {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-only a b = a ≡ b
-
-abbrev pub any {ℓ} : (A : Type ℓ) → A → Type 0
-any A _ = Unit
-
-abbrev pub ◌or◌ {ℓ} : {A : Type ℓ} → May A → May A → May A
-◌or◌ one other a = (a ∈ one) ⊎ (a ∈ other)
-
--- In a `do` block, `a ← set` or `(← set)` picks any member,
-abbrev pub ◌>>=◌ {i j k l} :
-    {A : Type i} {B : Type j} → (A → Type k) → (A → B → Type l) → B → Type (i ⊔ k ⊔ l)
-◌>>=◌ {A} set rest b = (a : A) × (a ∈ set) × (b ∈ rest a)
-
--- and a line with no arrow is a condition that the picks have to meet.
-abbrev pub ◌>>◌ {j k l} : {B : Type j} → Type k → (B → Type l) → B → Type (k ⊔ l)
-◌>>◌ Condition rest b = Condition × (b ∈ rest)
-
--- A list with one pick from each set. ∥ P ∥₁ says that P holds, and forgets its proof.
-unfoldable pub each : {A : Type 0} (count : ℕ) → (ℕ → May A) → May (List A)
-each {A} count set picks =
-    (length picks ≡ count) × ((i : ℕ) (a : A) → get_elem? picks i ≡ some a → ∥ a ∈ set i ∥₁)

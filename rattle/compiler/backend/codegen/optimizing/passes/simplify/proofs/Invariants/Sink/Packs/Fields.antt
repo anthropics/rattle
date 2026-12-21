@@ -14,18 +14,3 @@ sink-packs-fields-has_fields = record {
         λ row-at. Unit;
 }
 
-abbrev pub sink-packs-fields-impl-Tables-find_fields :
-    goal.sink-packs-fields-impl-Tables-find_fields-given {0}
-sink-packs-fields-impl-Tables-find_fields = record {
-  loop-at = λ now.
-      loops.Ranged now.at-initial (λ at. now.at-initial ≤ now.at-end → at ≤ now.at-end) now.at
-        λ at-at. Unit;
-}
-
-abbrev pub sink-packs-fields-impl-Tables-keep_runs :
-    goal.sink-packs-fields-impl-Tables-keep_runs-given {0}
-sink-packs-fields-impl-Tables-keep_runs = record {
-  loop-at = λ now.
-      loops.Ranged now.at-initial (λ at. now.at-initial ≤ now.at-end → at ≤ now.at-end) now.at
-        λ at-at. now.len ≤ 4;
-}

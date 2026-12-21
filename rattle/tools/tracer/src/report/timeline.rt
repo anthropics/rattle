@@ -32,36 +32,3 @@ pub fn threads(text: &mut String, run: &Run, phases: &[Name]) {
                     Some(LOCKED) => '#',
                     Some(WAITING) => '.',
                     Some(rank) => letter(rank),
-                },
-            );
-        }
-        text.push_str(line.trim_end());
-        text.push('\n');
-    }
-}
-
-/// For each column, the time of each activity.
-fn times(thread: &Thread, phases: &[Name], width: u64) -> Vec<u64> {
-    let mut times = vec![0u64; COLUMNS * ACTIVITIES];
-    for stretch in &thread.stretches {
-        let (activity, mut start) = (activity(*stretch, phases), stretch.start);
-        while start < stretch.end {
-            let column = start / width;
-            let end = stretch.end.min((column + 1) * width);
-            times[column as usize * ACTIVITIES + activity] += end - start;
-            start = end;
-        }
-    }
-    times
-}
-
-fn activity(stretch: Stretch, phases: &[Name]) -> usize {
-    match stretch.state {
-        State::Locked => LOCKED,
-        State::Waiting => WAITING,
-        State::Running | State::Kernel => phases
-            .iter()
-            .position(|it| *it == stretch.context.phase)
-            .unwrap_or(OTHER),
-    }
-}

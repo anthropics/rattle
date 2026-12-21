@@ -10,15 +10,3 @@ from std.List use []
 from std.Option use Option, none, some
 
 abbrev pub Functions : Type 0
-Functions = FunctionId → Option Function
-
-abbrev pub with_functions : Program → Functions → Program
-with_functions program functions = record program { functions = functions }
-
-abbrev pub plain_callee : FunctionId → Callee
-plain_callee id = record { id = id; generic_args = [] }
-
--- What a changed function is a copy of.
-abbrev pub origin : (instance : Option Callee) → FunctionId → Callee
-origin (some callee) _ = callee
-origin none id = plain_callee id

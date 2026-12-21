@@ -12,16 +12,3 @@ from Rattle.layout.types use
 use RattleLanguage.Types
 from RattleLanguage.Types use part_of
 from RattleUsable.Conditions use Each
-from std.List use List
-use std.Option as maybe
-
-abbrev pub part_for : Meaning → Wanted → maybe.Option Types.Concrete
-part_for m it = part_of m.program it.depth (value_of m it.witness) it.index
-
-abbrev pub IsPart : Meaning → KnownPart → Type 0
-IsPart m it = Gives it.value (value_of m) (part_for m it.wanted)
-
-pub record PartsStep {S : Type 0} (source : Source S) (before after : S) (old new : List Node)
-    (known learned : List KnownPart) (P : Meaning → Type 0) : Type 0 where
-  pub step :
-      Step source before after old new λ m. Each (IsPart m) known → Each (IsPart m) learned × P m

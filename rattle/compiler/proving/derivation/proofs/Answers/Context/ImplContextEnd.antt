@@ -33,37 +33,3 @@ context-impl-Context-end-mentions-requires known = grind (needs_rules,
 
 pub context-impl-Context-end-loop-index-preserved :
     goal.context-impl-Context-end-loop-index-preserved-goal
-context-impl-Context-end-loop-index-preserved known = elim known.after-match-lifetime.branch [
-  | inl way ↦
-      let index-loop = known.loop-index.invariant in
-      let index-holds = index-loop.holds in
-      let index-starts = index-loop.starts in
-      let index-stays = index-loop.stays in
-      loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-        starts = omega;
-        stays = grind_qf;
-        holds = grind (needs_rules,
-            most-at slot_needs known.loop-index.self-slots known.loop-index.index
-              known.element-value.value
-              (rw (← known.deref-slot.ensures.value) known.element-value.is),
-            most-at owner_needs known.loop-index.self-slots known.loop-index.index
-              known.element-value.value
-              (rw (← known.deref-slot.ensures.value) known.element-value.is));
-      })
-  | inr way ↦ elim way.not-in-Some.branch [
-    | inl way_2 ↦
-        let index-loop = known.loop-index.invariant in
-        let index-holds = index-loop.holds in
-        let index-starts = index-loop.starts in
-        let index-stays = index-loop.stays in
-        loops.ranged_at (known.loop-index.index + 1) grind_qf
-          (record { starts = omega; stays = grind_qf; holds = grind_qf })
-    | inr way_2 ↦
-        let index-loop = known.loop-index.invariant in
-        let index-holds = index-loop.holds in
-        let index-starts = index-loop.starts in
-        let index-stays = index-loop.stays in
-        loops.ranged_at (known.loop-index.index + 1) grind_qf
-          (record { starts = omega; stays = grind_qf; holds = grind_qf })
-  ]
-]

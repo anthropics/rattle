@@ -24,28 +24,3 @@ fn a_deep_tuple_pattern_takes_memory_in_proportion() {
     const DEPTH: usize = 16_000;
     let src = format!(
         "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nabbrev deep : ℕ → ℕ\ndeep {}_{} = zero\n",
-        "(_ , ".repeat(DEPTH),
-        ")".repeat(DEPTH)
-    );
-    antt_terms::with_large_stack(move |stack| {
-        let opts = antt_elab::session::CheckOptions::on(stack);
-        let checked = antt_elab::session::check_file_with(&src, opts);
-        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-        let deep = checked
-            .decls
-            .iter()
-            .find(|d| d.name == "deep")
-            .expect("deep");
-        let kinds: Vec<String> = deep.errors.iter().map(|e| e.kind.name()).collect();
-        assert_eq!(kinds, ["ExpectedRecord"], "{:?}", deep.errors);
-    });
-    let Some(peak) = peak_memory() else {
-        println!("no /proc/self/status here: nothing measured");
-        return;
-    };
-    println!("a tuple pattern {DEPTH} deep: the process peaked at {peak} bytes");
-    assert!(
-        peak < 400 << 20,
-        "a tuple pattern {DEPTH} deep took the process to {peak} bytes, over the ceiling of 400 MiB: is a path copied whole at every level?"
-    );
-}

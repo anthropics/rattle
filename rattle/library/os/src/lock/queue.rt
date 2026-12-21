@@ -26,30 +26,3 @@ pub unsafe fn enqueue(tail: *mut *mut u32, node: *mut u32)
 pub unsafe fn dequeue(tail: *mut *mut u32, node: *mut u32)
     spec rows { specs.lock_rows.Dequeues }
 {
-    unsafe {
-        let last = intrinsics::compare_exchange(tail, node, 0 as *mut u32);
-        if intrinsics::addr(last) == intrinsics::addr(node) {
-            return;
-        }
-        let answer = intrinsics::with_addr(node, intrinsics::addr(node) + 4);
-        intrinsics::store(answer, 0);
-        signal(node);
-        wait_for(answer);
-    }
-}
-
-unsafe fn wait_for(flag: *mut u32)
-    spec rows { specs.lock_rows.Awaits }
-{
-    while unsafe { intrinsics::atomic_load(flag) } == 0 {
-        unsafe { intrinsics::wait(flag, 0) };
-    }
-}
-
-unsafe fn signal(flag: *mut u32)
-    spec rows { specs.lock_rows.Signals }
-{
-    // The flag may be gone as soon as it is set, but waking reads no memory.
-    unsafe { intrinsics::atomic_store(flag, 1) };
-    intrinsics::wake_all(flag);
-}

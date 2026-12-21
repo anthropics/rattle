@@ -26,31 +26,3 @@ mod Nat where
   pub from mathlib.Algebra.Arithmetic.NatPrelude use le_refl, le_trans
 
 pub mod Char where
-  -- Provides a `LinearOrder` instance on `Char`. `Char` is the type of Unicode scalar values.
-  instance abbrev pub linear_order : LinearOrder Char
-  linear_order = record {
-    to_partial_order = record {
-      to_preorder = record {
-        to_le = has_le;
-        to_lt = has_lt;
-        le_refl' = unfold Leᵖ ◌≤ᵖ◌ in λ _. Nat.le_refl _;
-        le_trans' = unfold Leᵖ ◌≤ᵖ◌ in λ _ _ _. Nat.le_trans;
-        lt_iff_le_not_ge' = unfold Leᵖ Ltᵖ ◌<ᵖ◌ ◌≤ᵖ◌ in λ _ _. Nat.lt_iff_le-not-le;
-      };
-      le_antisymm' =
-          unfold Leᵖ ◌≤ᵖ◌ in
-          λ _ _ a b. in_eq (ext (UInt32.eq_of_to_bit_vec-eq (BitVec.le_antisymm a b)));
-    };
-    to_min = record { min = λ a b. if a ≤ᵖ b then a else b };
-    to_max = record { max = λ a b. if a ≤ᵖ b then b else a };
-    to_ord = has_ord;
-    le_total' = unfold Leᵖ ◌≤ᵖ◌ in λ _ _. in_or (Nat.le_total _ _);
-    to_decidable_le = decidable_le;
-    to_decidable_eq = decidable_eq;
-    to_decidable_lt = decidable_lt;
-    min_def' = λ _ _. in_refl;
-    max_def' = λ _ _. in_refl;
-    compare_eq_compare_of_less_and_eq' = λ _ _. in_refl;
-  }
-
-pub from Char use linear_order as Char-linear_order

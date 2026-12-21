@@ -14,19 +14,3 @@ terms-fields-looking-measure_fields = record {
       Opened now.terms.old now.fields.entry (Measures now.terms.old now.fields)
       × ((new step : _)
           → Proceeds now.terms.old now.fields.entry (Measures now.terms.old now.fields) new step
-          → Proceeds now.args.terms.old now.args.fields.entry
-              (Measures now.args.terms.old now.args.fields) new step);
-}
-
-abbrev pub terms-fields-looking-words_of_fields :
-    goal.terms-fields-looking-words_of_fields-given {0}
-terms-fields-looking-words_of_fields = record {
-  variants = λ now.
-      loops.Ranged now.variant-initial
-        (λ at. now.variant-initial ≤ now.variants-end → at ≤ now.variants-end) now.variant
-        λ variants-at. Unit;
-  fields = λ now.
-      loops.Ranged now.index-initial
-        (λ at. now.index-initial ≤ now.fields-end → at ≤ now.fields-end) now.index
-        λ fields-at. Unit;
-}

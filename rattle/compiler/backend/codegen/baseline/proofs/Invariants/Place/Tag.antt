@@ -17,21 +17,3 @@ place-tag-test_tags = record {
   loop-variant = λ now.
       loops.Ranged now.variant-initial
         (λ at. now.variant-initial ≤ now.variant-end → at ≤ now.variant-end) now.variant
-        λ variant-at. record {
-          emits : Emits now.args.pass.old now.pass.old λ plan. TestTags plan now.shape variant-at;
-          frame : now.pass.old.frame ≡ now.args.pass.old.frame;
-        };
-}
-
-abbrev pub place-tag-write_landings : goal.place-tag-write_landings-given {0}
-place-tag-write_landings = record {
-  loop-variant = λ now.
-      loops.Ranged now.variant-initial
-        (λ at. now.variant-initial ≤ now.variant-end → at ≤ now.variant-end) now.variant
-        λ variant-at. record {
-          lands :
-              HasLandings now.args.pass.old now.pass.old now.shape now.found variant-at now.cases;
-          made : IsMade now.pass.old.asm now.found;
-          frame : now.pass.old.frame ≡ now.args.pass.old.frame;
-        };
-}

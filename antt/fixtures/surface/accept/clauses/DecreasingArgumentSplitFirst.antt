@@ -22,27 +22,3 @@ data Tl : ℕ → Type 0 where
   tcons : {n : ℕ} → ℕ → Tl n → Tl (suc n)
 
 abbrev bump : {n : ℕ} → Tl n → Tl n
-bump tnil = tnil
-bump (tcons t T) = tcons (suc t) (bump T)
-
-abbrev proj : {n : ℕ} → Tl n → Fin n → ℕ
-proj tnil j = elim j [ ]
-proj (tcons t T) fzero = t
-proj (tcons t T) (fsuc j) = proj (bump T) j
-
--- each clause holds by computation, whichever argument is split first
-abbrev projZero : {n : ℕ} (t : ℕ) (T : Tl n) → Id ℕ (proj (tcons t T) fzero) t
-projZero t T = refl
-
-abbrev projSuc : {n : ℕ} (t : ℕ) (T : Tl n) (j : Fin n) → Id ℕ (proj (tcons t T) (fsuc j)) (proj (bump T) j)
-projSuc t T j = refl
-
--- both arguments decrease: the leftmost stays first, as before
-abbrev both : ℕ → ℕ → ℕ
-both zero zero = zero
-both zero (suc m) = m
-both (suc n) zero = n
-both (suc n) (suc m) = both n m
-
-abbrev results : ℕ × ℕ
-results = (proj (tcons zero (tcons zero (tcons zero tnil))) (fsuc (fsuc fzero)), both (suc (suc zero)) (suc (suc (suc (suc zero)))))

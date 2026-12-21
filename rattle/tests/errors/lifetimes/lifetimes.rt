@@ -13,17 +13,3 @@ impl<'a> Holder<'a> {
 }
 
 fn in_constructor(short: &u8) {
-    Holder::<'static>(short);
-}
-
-fn in_call(short: &u8) {
-    Holder::<'static>::new(short);
-}
-
-fn in_pattern(short: Holder<'_>) {
-    let Holder::<'static>(held) = short;
-}
-
-fn in_closure(short: &u8) {
-    (|held: &'static u8| *held)(short);
-}

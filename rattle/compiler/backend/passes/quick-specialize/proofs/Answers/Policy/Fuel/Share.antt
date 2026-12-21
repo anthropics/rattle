@@ -22,27 +22,3 @@ policy-fuel-share-survey-reach-requires known =
       are_first = known.ranges.lender-invariant.are_first;
     } in
     let it = known.choose_class-class.ensures.value in
-    (rw it.records known.requires.serves.0,
-      still_serves (surveyed (stood _ _) it) known.requires.serves.1)
-
-pub policy-fuel-share-returns-else-pay-clause-went :
-    goal.policy-fuel-share-returns-else-pay-clause-went-goal
-policy-fuel-share-returns-else-pay-clause-went known = rw (ended_at known.args.s known.end-s) (
-    surveyed
-      (went_on (surveyed (stood _ _) known.choose_class-class.ensures.value)
-        known.survey-reach.ensures.went)
-      known.pay-price.ensures.surveys)
-
-pub policy-fuel-share-returns-else-pay-clause-valid :
-    goal.policy-fuel-share-returns-else-pay-clause-valid-goal
-policy-fuel-share-returns-else-pay-clause-valid known = known.survey-reach.ensures.valid
-
-pub policy-fuel-share-returns-clause-went : goal.policy-fuel-share-returns-clause-went-goal
-policy-fuel-share-returns-clause-went known = rw (ended_at known.args.s known.end-s) (
-    surveyed
-      (went_on (surveyed (stood _ _) known.choose_class-class.ensures.value)
-        known.survey-reach.ensures.went)
-      known.pay-price.ensures.surveys)
-
-pub policy-fuel-share-returns-clause-valid : goal.policy-fuel-share-returns-clause-valid-goal
-policy-fuel-share-returns-clause-valid known = known.survey-reach.ensures.valid

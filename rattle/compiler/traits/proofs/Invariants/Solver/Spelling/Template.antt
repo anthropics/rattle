@@ -14,19 +14,3 @@ solver-spelling-template-write_bound = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index λ index-at. HasAll now.inference.now.table now.arguments.old;
-}
-
-abbrev pub solver-spelling-template-write_dyn : goal.solver-spelling-template-write_dyn-given {0}
-solver-spelling-template-write_dyn = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. HasAll now.inference.now.table now.arguments.old;
-}
-
-abbrev pub solver-spelling-template-write_named :
-    goal.solver-spelling-template-write_named-given {0}
-solver-spelling-template-write_named = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. HasAll now.inference.now.table now.arguments.old;
-}

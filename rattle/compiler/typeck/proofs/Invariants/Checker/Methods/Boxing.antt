@@ -14,19 +14,3 @@ abbrev pub checker-methods-boxing-impl-Checker-src-any_stays_inside :
 checker-methods-boxing-impl-Checker-src-any_stays_inside = record {
   loop-ty = λ now. loops.Counted now.ty-iterator-initial now.ty-iterator λ ty-index. Unit;
 }
-
-abbrev pub checker-methods-boxing-impl-Checker-src-opening_call :
-    goal.checker-methods-boxing-impl-Checker-src-opening_call-given {0}
-checker-methods-boxing-impl-Checker-src-opening_call = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. All (HasExpr now.self.old.cx) now.all;
-}
-
-abbrev pub checker-methods-boxing-impl-Checker-src-operand_types :
-    goal.checker-methods-boxing-impl-Checker-src-operand_types-given {0}
-checker-methods-boxing-impl-Checker-src-operand_types = record {
-  loop-operand = λ now.
-      loops.Counted now.operand-iterator-initial now.operand-iterator
-        λ operand-index. HasTys now.self.now.cx now.types;
-}

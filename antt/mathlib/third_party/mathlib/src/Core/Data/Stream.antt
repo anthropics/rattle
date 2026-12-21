@@ -6,11 +6,3 @@
 from mathlib.Base.Std.Types use List, Option, none, some
 from std.List use [], ◌∷◌
 
-pub mod Std where
-  pub record Stream {ℓ κ} (stream : Type ℓ) (value : Type κ) : Type (ℓ ⊔ κ) where
-    pub next? : stream → Option (value × stream)
-
-  instance abbrev pub stream_list {ℓ} : {α : Type ℓ} → Stream (List α) α
-  stream_list = record { next? = λ x. elim x [ [] ↦ none | a ∷ as' ↦ some (a, as') ] }
-
-pub from Std use stream_list as Std-stream_list

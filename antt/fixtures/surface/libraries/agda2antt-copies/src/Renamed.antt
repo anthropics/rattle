@@ -12,16 +12,3 @@ from agda2antt-copies.Param use List, Pair, [], ◌∷◌
 -- @generated bits
 abbrev pub bits : List Bool
 bits = ◌∷◌ true (◌∷◌ false [])
-
--- @generated both
-abbrev pub both : Pair Bool
-both = record { fst = true ; snd = false }
-
--- @generated length
-abbrev pub length : (x : List Bool) → ℕ
-length = Param⋅.length Bool
-
--- @generated len-bits
-abbrev pub len-bits : Base⋅.◌≡◌ {A = ℕ} (length bits) (suc (suc zero))
-len-bits = refl
-

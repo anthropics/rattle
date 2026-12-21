@@ -9,13 +9,3 @@ data T : Type 0 where
 
 id : T → T
 id = λ x. x
-
-pair : Path T a b → 𝕀 → {v : T; w : T}
-pair = λ q (r : 𝕀). record {v = id (q @ r); w = a}
-
-thm : (p : Path T a b) (i : 𝕀) (Q : T → Type 0) → Q a → T
-thm = λ p (i : 𝕀) Q q.
-  let r : {v : T; w : T} = pair p i in
-  let on : [i = 0] → Q r.v = λ [i = 0]. q in
-  let off : Q r.v = q in
-  a

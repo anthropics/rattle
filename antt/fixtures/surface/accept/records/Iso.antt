@@ -27,32 +27,3 @@ ap f p = λ i. f (p i)
 
 infixr 30 ◌∙◌
 abbrev ◌∙◌ {ℓ} : {A : Type ℓ} {a b c : A} → a ≡ b → b ≡ c → a ≡ c
-◌∙◌ {a = a} p q = λ i. hcom 0 1 (p i) [ i = 0 ↦ j. a | i = 1 ↦ j. q j ]
-
-data Bool : Type 0 where
-  true false : Bool
-
-pub record Iso {ℓ} (A B : Type ℓ) : Type ℓ where
-  pub fun  : A → B
-  pub inv  : B → A
-  pub rinv : (b : B) → fun (inv b) ≡ b
-  pub linv : (a : A) → inv (fun a) ≡ a
-
-abbrev not : Bool → Bool
-not = elim [ true ↦ false | false ↦ true ]
-
-abbrev not-not : (b : Bool) → not (not b) ≡ b
-not-not = elim [ true ↦ refl | false ↦ refl ]
-
-abbrev notIso : Iso Bool Bool
-notIso = record { fun = not ; inv = not ; rinv = not-not ; linv = not-not }
-
-abbrev isoComp {ℓ} : {A B C : Type ℓ} → Iso A B → Iso B C → Iso A C
-isoComp f g = record
-  { fun  = λ a. g.fun (f.fun a)
-  ; inv  = λ c. f.inv (g.inv c)
-  ; rinv = λ c. ap g.fun (f.rinv (g.inv c)) ∙ g.rinv c
-  ; linv = λ a. ap f.inv (g.linv (f.fun a)) ∙ f.linv a }
-
-abbrev rinv-true : not (not (not (not true))) ≡ true
-rinv-true = (isoComp notIso notIso).rinv true

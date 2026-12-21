@@ -18,22 +18,3 @@ error: a borrowed value doesn't live long enough
 note: the borrow is at families.rs:42:11
    |
 42 |     giver(&local).give(1u8)
-   |           ^^^^^^
-
-error: a lifetime may not live long enough
-  --> families.rs:46:17
-   |
-46 |     let given = giver(from).give(1u8);
-   |                 ^^^^^^^^^^^
-
-error: a borrowed value doesn't live long enough
-  --> families.rs:53:1
-   |
-53 | }
-   | ^
-note: the borrow is at families.rs:52:11
-   |
-52 |     later(&local).await
-   |           ^^^^^^
-
-found 5 errors

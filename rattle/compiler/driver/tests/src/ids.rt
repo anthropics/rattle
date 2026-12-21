@@ -20,24 +20,3 @@ fn errors(root: &str, mut files: Memory) -> String {
 
 fn errors_beside_left_out(name: &str) -> String {
     let mut files = Memory::new();
-    files.insert(&format!("src/{name}.rs"), b"#![cfg(any())]".to_vec());
-    errors(&format!("mod {name}; {PLAIN}"), files)
-}
-
-#[test]
-fn a_module_with_the_path_of_a_left_out_file_keeps_its_dialect() {
-    assert_eq!(errors_beside_left_out("plain"), errors_beside_left_out("other"));
-}
-
-#[test]
-fn a_module_with_only_its_id_is_refused() {
-    assert!(errors_beside_left_out("zDGFKAAT9VuVBWu").contains("IdCollision"));
-}
-
-/// The other function's second block has the id of that of `main`.
-#[test]
-fn a_block_with_only_a_malformed_item_has_its_own_id() {
-    let other = "fn zFFJCKAxGy3bOfu() { { fn unused() {} } { fn helper() {} } }";
-    let root = format!("{other} fn main() {{ unsafe move; helper() }}");
-    assert!(errors(&root, Memory::new()).contains("IdCollision"));
-}

@@ -17,21 +17,3 @@ pub record View : Type 0 where
 pub record Extends (old new : View) : Type 0 where
   pub word : (address n : ℕ) → old.word address ≡ some n → new.word address ≡ some n
   pub table_at : (address : ℕ) (table : Table)
-      → old.table_at address ≡ some table
-      → new.table_at address ≡ some table
-
-mod _ (view : View) where
-  abbrev pub Represents : (address : ℕ) → Concrete → Type 0
-  Represents address value = view.table_at address ≡ some (value_table value)
-
-  abbrev pub PointsTo : (address : ℕ) → Concrete → Type 0
-  PointsTo address value = (table : ℕ) × (view.word address ≡ some table) × Represents table value
-
-  abbrev pub IsSet : (address : ℕ) → Type 0
-  IsSet address = (n : ℕ) × (view.word address ≡ some n) × 0 < n
-
--- A search with a limit on its depth finds this value once the limit is `depth`, and nothing
--- before.
-pub record Settles {A : Type 0} (within : ℕ → Option A) (depth : ℕ) (value : A) : Type 0 where
-  pub from_then_on : (limit : ℕ) → depth ≤ limit → within limit ≡ some value
-  pub not_before : (limit : ℕ) → limit < depth → within limit ≡ none

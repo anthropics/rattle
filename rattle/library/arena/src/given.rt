@@ -23,27 +23,3 @@ impl Arena<NoParent> {
 #[derive(Drop)]
 pub struct NoParent;
 
-unsafe impl Owns for NoParent {
-    ghost Value = { Unit };
-    ghost decode = { λ _ _. tt };
-    ghost definition = { specs.given.definition Self-mir };
-}
-
-unsafe impl Allocator for NoParent {
-    ghost heap = { λ model. model };
-    ghost Extra = { specs.Nothing };
-
-    fn allocate(&self, _size: usize, _align: usize) -> Result<*mut u8, AllocError> {
-        Err(AllocError)
-    }
-
-    unsafe fn deallocate(&self, _block: *mut u8, _size: usize, _align: usize) {}
-
-    fn allocate_zeroed(&self, _size: usize, _align: usize) -> Result<*mut u8, AllocError> {
-        Err(AllocError)
-    }
-
-    unsafe fn reallocate(&self, _block: *mut u8, _size: usize, _new: usize, _align: usize) -> Result<*mut u8, AllocError> {
-        Err(AllocError)
-    }
-}

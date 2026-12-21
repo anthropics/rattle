@@ -15,19 +15,3 @@ set -euo pipefail
   /^[^ ]/ {
     file = folder "/" $0
     source = ""
-    while ((getline line < file) > 0) source = source line
-    close(file)
-    source = squeezed(source)
-  }
-
-  /^    / {
-    entry = squeezed($0)
-    gsub(/^-|,$/, "", entry)
-    if (!index(source, entry)) { print file " lacks " entry; failed = 1 }
-    count++
-  }
-
-  END {
-    print count + 0 " entries"
-    exit failed || !count
-  }'

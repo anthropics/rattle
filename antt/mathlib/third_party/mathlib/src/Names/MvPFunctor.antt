@@ -25,29 +25,3 @@ pub mod M where
       Path, Path-Below, bisim, bisim', bisim_lemma, bisim₀, dest'-eq-dest', dest-corec, dest-corec',
       dest-eq-dest', dest-map, map-dest
   unfoldable pub from mathlib.Data.PFunctor.Multivariate.M.MvPFunctor.M use
-      coded, corec, corec', corec_contents, corec_shape, dest, dest', mk, path_dest_left,
-      path_dest_right, unwrap, wrap
-
-  pub mod Path where
-    pub from mathlib.Data.PFunctor.Multivariate.M.MvPFunctor.M.Path use
-        brec_on, brec_on-go, code, code_inj, coded, inhabited, inhabited-dest-eq
-
-pub mod Obj where
-  pub from mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor.Obj use
-      coded, inhabited, lawful_mv_functor, mv_functor
-  pub from mathlib.Data.Qpf.Multivariate.Basic.MvPFunctor.Obj use mv_qpf
-
-pub mod WPath where
-  pub from mathlib.Data.PFunctor.Multivariate.W.MvPFunctor.WPath use coded, inhabited
-
--- ── rulesets
-pub ruleset unmarked = (mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor.Obj.inhabited,
-    mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor.Obj.mv_functor,
-    mathlib.Data.Qpf.Multivariate.Basic.MvPFunctor.Obj.mv_qpf)
-
-pub ruleset simps = (mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor.comp-get-mk,
-    mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor.comp-mk-get,
-    mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor.const-get-map,
-    mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor.const-get-mk,
-    mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor.const-mk-get,
-    mathlib.Data.PFunctor.Multivariate.W.MvPFunctor.w_ind-w_mk)

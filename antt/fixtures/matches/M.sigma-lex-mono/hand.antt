@@ -10,15 +10,3 @@ mod _ (A : Type 0) (B : A → Type 0) (r₁ r₂ : A → A → Type 0) (s₁ s�
     [ left {a₁ = a₁} b₁ {a₂ = a₂} b₂ h ↦ λ e₁ e₂.
         J ((z : A) × B z) (a₁ , b₁) (λ p' _. (q' : (z : A) × B z) (a₂' : A) (b₂' : B a₂') (h' : r₁ a₁ a₂') (e₂' : Id ((z : A) × B z) (a₂' , b₂') q') → Lexᴰ A B r₂ s₂ p' q')
           (λ q' a₂' b₂' h' e₂'. J ((z : A) × B z) (a₂' , b₂') (λ q'' _. (h'' : r₁ a₁ a₂') → Lexᴰ A B r₂ s₂ (a₁ , b₁) q'')
-            (λ h''. left b₁ b₂' (hr a₁ a₂' h'')) q' e₂' h')
-          p e₁ q a₂ b₂ h e₂
-    | right a {b₁ = b₁} {b₂ = b₂} h ↦ λ e₁ e₂.
-        J ((z : A) × B z) (a , b₁) (λ p' _. (q' : (z : A) × B z) (b₂' : B a) (h' : s₁ a b₁ b₂') (e₂' : Id ((z : A) × B z) (a , b₂') q') → Lexᴰ A B r₂ s₂ p' q')
-          (λ q' b₂' h' e₂'. J ((z : A) × B z) (a , b₂') (λ q'' _. (h'' : s₁ a b₁ b₂') → Lexᴰ A B r₂ s₂ (a , b₁) q'')
-            (λ h''. right a (hs a b₁ b₂' h'')) q' e₂' h')
-          p e₁ q b₂ h e₂ ]) refl refl
-  -- the clauses, stated of the hand-written term
-  abbrev cl-1 : (hr : (a b : A) → r₁ a b → r₂ a b) (hs : (i : A) (a b : B i) → s₁ i a b → s₂ i a b) (a₁ : A) (b₁ : B a₁) (a₂ : A) (b₂ : B a₂) (h : r₁ a₁ a₂) → Id (Lexᴰ A B r₂ s₂ (a₁ , b₁) (a₂ , b₂)) (mono·hand hr hs (left b₁ b₂ h)) (left b₁ b₂ (hr a₁ a₂ h))
-  cl-1 hr hs a₁ b₁ a₂ b₂ h = refl
-  abbrev cl-2 : (hr : (a b : A) → r₁ a b → r₂ a b) (hs : (i : A) (a b : B i) → s₁ i a b → s₂ i a b) (i : A) (a b : B i) (h : s₁ i a b) → Id (Lexᴰ A B r₂ s₂ (i , a) (i , b)) (mono·hand hr hs (right i h)) (right i (hs i a b h))
-  cl-2 hr hs i a b h = refl

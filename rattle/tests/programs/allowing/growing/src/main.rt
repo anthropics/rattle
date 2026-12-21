@@ -24,29 +24,3 @@ fn numbers() -> Result<Vec<u8>, AllocError>
 
 fn text() -> Result<String, AllocError>
     spec { λ run. limited_to (λ _. all_but runs_out_of_heap) this-clauses run }
-{
-    let mut text = String::new();
-    text.try_push_str("ab")?;
-    text.try_push('é')?;
-    Ok(text)
-}
-
-fn is_refused(numbers: &mut Vec<u8>) -> bool
-    ensures { result ≡ true → numbers.new ≡ numbers.old }
-    spec { λ run. limited_to (λ _ _. all_but runs_out_of_heap) this-clauses run }
-{
-    match numbers.try_resize(usize::MAX / 2, 0) {
-        Ok(()) => false,
-        Err(_) => true,
-    }
-}
-
-fn main() -> u8
-    spec { λ run. limited_to (λ _. all_but runs_out_of_heap) this-clauses run }
-{
-    let (Ok(mut numbers), Ok(text)) = (numbers(), text()) else {
-        return 1;
-    };
-    let holds = is_refused(&mut numbers) && numbers.as_slice() == &[1, 2, 3, 4, 5] && text.as_str() == "abé";
-    if holds { 0 } else { 2 }
-}

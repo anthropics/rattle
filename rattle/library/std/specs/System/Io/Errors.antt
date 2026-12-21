@@ -9,14 +9,3 @@ from std.Logic use ◌↔◌
 from std.Path use ◌≡◌
 
 -- The number of an error that has only a kind.
-abbrev pub kind_number : ErrorKind → ℕ
-kind_number ErrorKind.NotFound = 2
-kind_number ErrorKind.Interrupted = 4
-kind_number _ = 0
-
-abbrev pub IsKindOf : (error : ℕ) → ErrorKind → Type 0
-IsKindOf error kind =
-    ((kind ≡ ErrorKind.NotFound) ↔ (error ≡ 2)) × ((kind ≡ ErrorKind.Interrupted) ↔ (error ≡ 4))
-
-abbrev pub IsNotFound : (error : ℕ) → Type 0
-IsNotFound error = error ≡ 2

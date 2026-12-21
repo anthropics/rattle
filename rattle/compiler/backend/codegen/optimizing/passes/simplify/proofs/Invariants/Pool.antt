@@ -30,34 +30,3 @@ pool-block = record {
           (nth-at ≤ now.insts.len)
           × Sized now.out.old
           × Open now.f.now now.out.old
-          × (now.out.old.full ≡ false
-              → Partly now.numbers.now now.f.now now.out-initial.old now.out.old now.insts nth-at
-                  now.first now.held);
-}
-
-abbrev pub pool-find_one : goal.pool-find_one-given {0}
-pool-find_one = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub pool-find_two : goal.pool-find_two-given {0}
-pool-find_two = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub pool-write_by : goal.pool-write_by-given {0}
-pool-write_by = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at.
-          (b-at ≤ now.f.now.nblocks)
-          × Sized now.out.old
-          × Open now.f.now now.out.old
-          × (now.out.old.full ≡ false
-              → Filled now.numbers.now now.f.now now.enters.now now.leaves.now now.out-initial.old
-                  now.out.old b-at);
-}

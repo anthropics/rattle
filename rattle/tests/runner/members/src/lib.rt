@@ -13,18 +13,3 @@ pub trait Score {
 
 #[cfg(test)]
 mod tests {
-    use super::Score;
-
-    impl Score for u8 {
-        fn score(&self) -> u8 {
-            0
-        }
-    }
-
-    #[test]
-    fn scores_zero() -> u8
-        ensures { result ≡ 0 }
-    {
-        5u8.score()
-    }
-}

@@ -16,20 +16,3 @@ abbrev inst : N → Box
 inst n = record { elems = n }
 
 infixl 6 ◌+◌
-abbrev ◌+◌ : N → N → N
-z + n = n
-s m + n = s (m + n)
-
-abbrev pow2 : N → N
-pow2 z = s z
-pow2 (s n) = pow2 n + pow2 n
-
-abbrev loop : N → N → N
-loop z x = x
-loop (s n) x = loop n (s x)
-
-abbrev prod : N → N
-prod x = loop (pow2 20) x
-
-same : (x : N) → Id N (univ (inst (prod x))) (prod x)
-same x = refl

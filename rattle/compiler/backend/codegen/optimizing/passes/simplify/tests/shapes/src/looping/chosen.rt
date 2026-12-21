@@ -26,31 +26,3 @@ fn follow(f: &mut Func, entry: Label, next: Label, mark: u64) {
     build::start(f, turn);
     store(f, Width::W64, at(link, 8), imm(mark));
     load(f, Width::W64, link, at(link, 0));
-    branch(f, turn, words(Cond::Ne, link, imm(0)), turn, next);
-}
-
-fn rows(f: &mut Func, grows: bool) {
-    let entry = open(f, 3);
-    let (head, next, after) = (build::label(f), build::label(f), build::label(f));
-    let (long, short) = (build::label(f), build::label(f));
-    let row = local(f);
-    set(f, row, imm(0));
-    jump(f, entry, head);
-    build::start(f, head);
-    branch(f, head, words(Cond::Uge, LEN, imm(16)), long, short);
-    follow(f, long, next, 1);
-    follow(f, short, next, 2);
-    build::start(f, next);
-    bin(f, BinOp::Add, LEN, reg(LEN), imm(grows as u64));
-    bin(f, BinOp::Add, row, reg(row), imm(1));
-    branch(f, next, words(Cond::Ult, row, reg(ROWS)), head, after);
-    build::start(f, after);
-    done(f, after);
-}
-
-pub fn cases(r: &mut Run) {
-    rows(&mut r.f, false);
-    assert!(loops(r.simplified(true)) == 4);
-    rows(&mut r.f, true);
-    assert!(loops(r.simplified(true)) == 3);
-}

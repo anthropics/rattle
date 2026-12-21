@@ -12,17 +12,3 @@ data Bool : Type 0 where
   false : Bool
 
 u : Bool → {}
-u = λ _. record {}
-IsEquivU : Type 0
-IsEquivU = (b : {}) → IsContr {0} (Fiber {0} Bool {} u b)
-uEquiv : IsEquivU → Equiv {0} Bool {}
-uEquiv = λ c. record { 0 = u; 1 = c }
-FU : IsEquivU → 𝕀 → Type 0
-FU = λ c (j : 𝕀). hcom 1 0 (Type 0) [j = 0 ↦ z. V z Bool {} (uEquiv c)] {}
-
-mk : (c : IsEquivU) (j : 𝕀) (t : FU c j) → FU c j
-mk = λ c (j : 𝕀) t. box 1 0 {} [j = 0 ↦ (z. V z Bool {} (uEquiv c)) false]
-  (cap 1 0 {} [j = 0 ↦ z. V z Bool {} (uEquiv c)] t)
-
-bad : (c : IsEquivU) (j : 𝕀) (t : FU c j) → Path (FU c j) (mk c j t) t
-bad = λ c (j : 𝕀) t. ⟨_⟩ t

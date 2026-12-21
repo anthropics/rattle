@@ -10,15 +10,3 @@
 -- The same match made by the function, as a bare `elim [ … ]`, is refused as `IndexEquationNotSolved` (crates/antt-elab/src/tests/lower.rs, `en3`).
 data Bool : Type 0 where
   true false : Bool
-
-data Unit : Type 0 where
-  tt : Unit
-
-data W : Bool → Type 0 where
-  mk : W true
-
-data D : Bool → Type 0 where
-  d : (c : Bool) → W c → D c
-
-abbrev en2 : (i : 𝕀) (b : Bool) (u : Bool [ i = 0 ↦ b ]) (x : D b) → Unit
-en2 i b u x = elim x as (λ c _. Unit) [ d c mk ↦ tt ]

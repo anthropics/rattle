@@ -7,12 +7,3 @@
 -- the section says so (docs/kernel/cubical.md "Dead positions", "Surface text").
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
-
-abbrev dead : ℕ → [ 0 = 1 ] → [ ]
-dead = (◌+ zero)

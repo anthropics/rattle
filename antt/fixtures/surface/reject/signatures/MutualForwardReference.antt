@@ -11,16 +11,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-data ⊤ : Type 0 where
-  tt : ⊤
-
-data ⊥ : Type 0 where
-
-abbrev mutual
-  data EvenNat : Type 0 where
-    mk : (n : ℕ) → IsEven n → EvenNat
-
-  IsEven : ℕ → Type 0
-  IsEven zero = ⊤
-  IsEven (suc n) = IsEven n → ⊥

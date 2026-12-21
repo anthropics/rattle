@@ -15,19 +15,3 @@ data Eq (A : Type 0) (a : A) : A → Type 0 where
   rfl : Eq A a a
 
 abbrev sel : ℕ → ℕ → ℕ
-sel zero a = suc a
-sel (suc m) a = zero
-
-data W (n : ℕ) : Type 0 where
-  wc : W n
-
-abbrev R : (n : ℕ) → W n → Type 0
-R n wc = ℕ × ℕ
-
-abbrev id' {ℓ} : {A : Type ℓ} → A → A
-id' k = k
-
-abbrev f : (n : ℕ) → (w : W n) → R n w → ℕ → ℕ → R n w
-f zero w d k b = d
-f (suc a) w d zero b = d
-f (suc a) w d (suc k) b = let z0 : ℕ = unfold dd in zero in let m : ℕ = _ in let s = f (sel m a) (id' wc) (suc zero, zero) k in let r : ℕ = (s zero).0 in let e : Eq ℕ m zero = rfl in d

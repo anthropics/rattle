@@ -9,14 +9,3 @@
 -- twin: accept/clauses/EachFunctionOfABlockRecursesOnOneOfItsArgumentsTwin.antt; its `g-x`; broken: `g-x` calls `f-x b a`
 data ℕ : Type 0 where
   zero : ℕ
-  suc  : ℕ → ℕ
-
-abbrev mutual
-  f : ℕ → ℕ → ℕ
-  f zero    b       = zero
-  f (suc a) zero    = zero
-  f (suc a) (suc b) = g a b
-  g : ℕ → ℕ → ℕ
-  g zero    b       = zero
-  g (suc a) zero    = zero
-  g (suc a) (suc b) = f b a

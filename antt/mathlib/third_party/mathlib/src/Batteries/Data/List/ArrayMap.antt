@@ -21,26 +21,3 @@ pub mod List where
   unfoldable pub to_array_map {ℓ κ} : {α : Type ℓ} {β : Type κ} (l : List α) (f : α → β) → Array β
   to_array_map l f = foldl (λ acc x. Array.push acc (f x)) (to_array []) l
 
-  pub to_array_map-to_list {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (l : List α) (f : α → β)
-      → (to_array_map l f).to_list ≡ map f l
-  unfolding to_array_map foldl
-  to_array_map-to_list {α} {β} l f = go l []
-    where
-      go : (k : List α) (a : List β)
-          → (foldl (λ acc x. Array.push acc (f x)) (record { to_list = a }) k).to_list
-            ≡ a ++ map f k
-      go [] a = sym (rw (map-nil, append-nil a) refl)
-      go (x ∷ xs) a =
-          go xs (concat a (f x))
-          ∙ ap (λ z. z ++ map f xs) Array.to_list-push
-          ∙ append_assoc a [ f x ] (map f xs)
-          ∙ sym (ap (a ++◌) map-cons)
-
-  pub to_array_map-eq-to_array-map {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (l : List α) (f : α → β)
-      → to_array_map l f ≡ to_array (map f l)
-  to_array_map-eq-to_array-map l f = search (to_array_map-to_list, Array.ext')
-
--- ── rulesets
-pub ruleset simps = (List.to_array_map-eq-to_array-map)

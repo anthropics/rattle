@@ -6,11 +6,3 @@
 
 use crate::string::String;
 use crate::vec::Vec;
-
-impl String {
-    /// The bytes have to be UTF-8 again before the string is next used.
-    #[inline]
-    pub unsafe fn as_mut_vec(&mut self) -> &mut Vec<u8> {
-        &mut self.bytes
-    }
-}

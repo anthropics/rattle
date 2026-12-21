@@ -17,22 +17,3 @@ mentions-add_methods = record {
       WillAdd now.args.out.old (in_methods now.args.methods) now.out.old (in_methods now.methods);
 }
 
-abbrev pub mentions-add_pointees : goal.mentions-add_pointees-given {0}
-mentions-add_pointees = record {
-  loop-part = λ now.
-      WillAdd now.args.out.old (in_parts (parts_of (constant_of now.args.constant.now))) now.out.old
-        (in_parts (parts_left now.part-iterator));
-}
-
-abbrev pub mentions-add_references : goal.mentions-add_references-given {0}
-mentions-add_references = record {
-  loop-references = λ now.
-      WillAdd now.args.out.old (in_references (body_of now.args.references)) now.out.old
-        (in_references (body_of now.references));
-}
-
-abbrev pub mentions-add_terms : goal.mentions-add_terms-given {0}
-mentions-add_terms = record {
-  loop-terms =
-      λ now. WillAdd now.args.out.old (in_terms now.args.terms) now.out.old (in_terms now.terms);
-}

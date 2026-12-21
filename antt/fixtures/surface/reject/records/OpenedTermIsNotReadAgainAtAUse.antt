@@ -18,22 +18,3 @@ add (suc m) n = suc (add m n)
 
 abbrev fst' : ℕ → ℕ → ℕ
 fst' a b = a
-
-abbrev snd' : ℕ → ℕ → ℕ
-snd' a b = b
-
-record Ops (A : Type 0) : Type 0 where
-  op : A → A → A
-
-abbrev mk : {A : Type 0} → (A → A → A) → Ops A
-mk f = record { op = f }
-
-mod _ (m : ℕ → ℕ → ℕ) where
-  open mk m use op as ◌⋆◌
-
-  infixl 70 ◌⋆◌
-  abbrev clause : (ℕ → ℕ → ℕ) → ℕ → ℕ → ℕ
-  clause m a b = a ⋆ b
-
-abbrev chk-clause : Path ℕ (clause fst' snd' zero (suc zero)) (suc zero)
-chk-clause = λ _. suc zero

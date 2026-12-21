@@ -31,36 +31,3 @@ pub fn in_both_arms() {
     let mut held = Box::new(1u8);
     while more() {
         if more() {
-            held = Box::new(2);
-            spend(held);
-        } else {
-            held = Box::new(3);
-            spend(held);
-        }
-    }
-}
-
-pub fn in_an_inner_loop() {
-    let mut held = Box::new(1u8);
-    while more() {
-        loop {
-            held = Box::new(2);
-            spend(held);
-            if more() {
-                break;
-            }
-        }
-    }
-}
-
-pub fn in_both_loops() {
-    let mut held = Box::new(1u8);
-    while more() {
-        held = Box::new(2);
-        spend(held);
-        while more() {
-            held = Box::new(3);
-            spend(held);
-        }
-    }
-}

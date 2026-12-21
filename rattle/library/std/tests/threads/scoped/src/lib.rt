@@ -9,13 +9,3 @@ use std::thread::Scope;
 pub fn seven(scope: &Scope<'_>) -> u32
     ensures { result ≡ 7 }
 {
-    let worker = scope.spawn(|| ensures { result ≡ 7 } { 7u32 });
-    worker.join()
-}
-
-#[partial]
-pub fn never_panics() -> u32
-    panics_only_if { ⊥ }
-{
-    std::thread::scope(|_| panics_only_if { ⊥ } { 1u32 })
-}

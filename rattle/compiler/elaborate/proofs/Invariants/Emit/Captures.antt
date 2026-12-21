@@ -21,26 +21,3 @@ emit-captures-impl-Emitter-captured_future = record {
 
 abbrev pub emit-captures-impl-Emitter-awaits_one : goal.emit-captures-impl-Emitter-awaits_one-given {0}
 emit-captures-impl-Emitter-awaits_one = record {
-  loop-index = λ now.
-      IsEmitter now.self.old
-      × Continues now.self-initial.old now.self.old
-      × Extends now.cx-initial.old.types now.cx.old.types;
-}
-
-abbrev pub emit-captures-impl-Emitter-take_captures_apart :
-    goal.emit-captures-impl-Emitter-take_captures_apart-given {0}
-emit-captures-impl-Emitter-take_captures_apart = record {
-  loop-capture = λ now. loops.Counted now.capture-iterator-initial now.capture-iterator λ _.
-      IsEmitter now.self.old
-      × Continues now.self-initial.old now.self.old
-      × Extends now.cx-initial.old.types now.cx.old.types;
-}
-
-abbrev pub emit-captures-impl-Emitter-house_all_but :
-    goal.emit-captures-impl-Emitter-house_all_but-given {0}
-emit-captures-impl-Emitter-house_all_but = record {
-  loop-capture = λ now. loops.Counted now.capture-iterator-initial now.capture-iterator λ _.
-      IsEmitter now.self.old
-      × Continues now.self-initial.old now.self.old
-      × Extends now.cx-initial.old.types now.cx.old.types;
-}

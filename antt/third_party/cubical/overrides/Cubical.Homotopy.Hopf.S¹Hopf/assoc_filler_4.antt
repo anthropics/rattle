@@ -11,16 +11,3 @@ from cubical.Cubical.Hits.S1.Base use S¹, ◌·◌, base, inv_looper, loop, rot
 -- along i = 1. The filler assoc_filler_4_aux carries the same square at its corners, and the
 -- mixed clauses name its faces, as in assoc_filler_4_endpoint (see those overrides).
 abbrev pub assoc_filler_4 :
-    (x : S¹)
-    → (y : S¹)
-    → PathP {0}
-        (λ j.
-          ◌≡◌ {0} {A = S¹}
-            (◌·◌ (◌·◌ (inv_looper (◌·◌ (◌·◌ y x) (inv_looper y))) (◌·◌ y x)) (rot_inv_1 x y j))
-            (◌·◌ (rev {A = S¹} (λ k. rot_inv_4 y (◌·◌ y x) k) j) x))
-        (λ i. rot_inv_2 (◌·◌ y x) (◌·◌ (◌·◌ y x) (inv_looper y)) i)
-        (assoc_filler_4_endpoint x y)
-assoc_filler_4 base base = λ j i. ◌·◌ (rev_f {A = S¹} (λ _. base) j i) base
-assoc_filler_4 (loop x) base = λ j i. assoc_filler_4_aux-loop_base x j i
-assoc_filler_4 base (loop y) = λ j i. assoc_filler_4_aux-base_loop y j i
-assoc_filler_4 (loop x) (loop y) = λ j i. assoc_filler_4_aux x y j i

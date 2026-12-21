@@ -10,14 +10,3 @@ data T : Type 0 where
 
 f : T → T
 f = λ t. elim T {0} (λ _. T) lf (λ _ a _ b. nd b a) t
-
-g : T → T
-g = λ t. elim T {0} (λ _. T) lf (λ _ a _ b. nd b a) t
-
-h : (α : 𝔽) (pa : [α] → T) (sa : Sub T [α ↦ pa *]) (Q : T → Type 0) (qq : (x : T) → Q x) → Q (g (out_s sa))
-h = λ (α : 𝔽) pa sa Q qq.
-  let x : T = out_s sa in
-  let w1 : [α] → Q (g (pa *)) = λ [α]. qq (f x) in
-  let w2 : [α] → Q (g (pa *)) = λ [α]. qq (f x) in
-  let w3 : [α] → Q (g (pa *)) = λ [α]. qq (f x) in
-  qq (f x)

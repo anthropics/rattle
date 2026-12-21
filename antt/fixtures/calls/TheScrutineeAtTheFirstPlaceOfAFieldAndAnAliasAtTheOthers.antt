@@ -8,13 +8,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-data P : Type 0 where
-  mk : ℕ → ℕ → P
-
-data Lk : P → ℕ → Type 0 where
-  lk : (a b : ℕ) → Lk (mk a b) b
-
-abbrev f : (p : P) → (w : ℕ) → Lk p w → ℕ
-f p w (lk zero b) = b
-f p w (lk (suc m) b) = let j0 : ℕ = b in elim b [ zero ↦ zero | suc j ↦ suc (f (mk m b) j0 (lk m j0)) ]

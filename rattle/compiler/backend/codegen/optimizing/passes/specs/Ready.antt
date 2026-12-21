@@ -13,18 +13,3 @@ from Rattle.simplify.specs.Bounds.Lent use SavedSized, ScratchSized as SimplifyS
 from Rattle.wide_low.specs.Grown use Sized as LowSized
 from Rattle.x64_select.specs.Shorter use ShorterSized
 from Rattle.x64_select.specs.Steps use ScratchSized as SelectSized
-
-abbrev pub MiddleReady : Middle → Type 0
-MiddleReady it = MidSized it.spare.old × SavedSized it.saved.old × SimplifySized it.simplify.old
-
-abbrev pub BackReady : Back → Type 0
-BackReady it =
-    LowSized it.selected.old
-    × LowSized it.spare.old
-    × LowSized it.allocated.old
-    × SelectSized it.select.old
-    × AllocatorSized it.allocator.old
-    × ShorterSized it.shorter.old
-
-abbrev pub Ready : Tables → Type 0
-Ready it = MiddleReady it.middle × BackReady it.back × StateOk it.equations.old.state

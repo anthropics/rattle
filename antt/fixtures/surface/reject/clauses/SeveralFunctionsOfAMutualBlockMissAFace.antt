@@ -10,14 +10,3 @@ data ℕ : Type 0 where
 data Ring : Type 0 where
   here : Ring
   next : Ring → Ring
-  turn : (i : 𝕀) → Ring [ i = 0 ↦ here | i = 1 ↦ next here ]
-
-mutual
-  forth : Ring → ℕ
-  forth here     = zero
-  forth (next r) = back r
-  forth (turn i) = zero
-  back : Ring → ℕ
-  back here     = suc zero
-  back (next r) = forth r
-  back (turn i) = suc zero

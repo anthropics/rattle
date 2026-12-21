@@ -16,21 +16,3 @@ pub mod Fintype where
   pub from mathlib.Data.Fintype.OfMap.Fintype use of_equiv
 
 pub mod Shrink where
-  instance abbrev pub fintype {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ → Fintype (Shrink {ℓ, κ} α)
-  fintype {α} = Fintype.of_equiv α (equiv_shrink α)
-
-  instance pub finite {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ → Finite (Shrink {ℓ, κ} α)
-  finite {α} = Finite.of_equiv α (equiv_shrink α)
-
-pub from Shrink use fintype as Shrink-fintype, finite as Shrink-finite
-
-pub mod Fintype where
-  pub card-Shrink {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ ⦃ftα' : Fintype (Shrink {ℓ, κ} α)⦄
-      → card (Shrink α) ⦃ftα = ftα'⦄ ≡ card α
-  card-Shrink {α} = card_congr ⦃ftα = _⦄ (Equiv.symm (equiv_shrink α))
-
--- ── rulesets
-pub ruleset simps = (Fintype.card-Shrink)

@@ -11,16 +11,3 @@ from X86User.Linux.Kernel use linux
 use X86User.Linux.Mm.Allocator
 from X86User.Linux.Mm.Allocator use Allocator
 from X86User.Machine.UserConfig use UserConfig
-
-mod _ {source : Source} {host : UserConfig} {may_hang : HangingCalls} {start : Process} where
-  pub usually_runs_as :
-      ((allocator : Allocator) → RunsAs source host may_hang start (linux_with allocator))
-      → RunsAs source host may_hang start linux
-  unfolding Allocator.any
-  usually_runs_as each = each Allocator.any
-
-  pub usually_runs_well {κ μ} : {claim : Claim {κ, μ}}
-      → ((allocator : Allocator) → RunsWell source claim host may_hang start (linux_with allocator))
-      → RunsWell source claim host may_hang start linux
-  unfolding Allocator.any
-  usually_runs_well each = each Allocator.any

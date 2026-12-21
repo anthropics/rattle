@@ -18,22 +18,3 @@ cleared n k fits few =
 
 abbrev IsRounded : (offset align : ℕ) → Type 0
 IsRounded offset align =
-    let up = bit_and (offset + align - 1) (2 ^ 32 - 1 - (align - 1)) in
-    (offset ≤ up) × (up < offset + align) × (up % align ≡ 0)
-
-rounds :
-    (offset align : ℕ) → offset + 64 < 2 ^ 32 → 0 < align → 64 % align ≡ 0 → IsRounded offset align
-rounds offset align fits positive divides =
-    by_divisor (IsRounded offset) (grind_qf only (cleared (offset + 1 - 1) 0 omega omega),
-        grind_qf only (cleared (offset + 2 - 1) 1 omega omega),
-        grind_qf only (cleared (offset + 4 - 1) 2 omega omega),
-        grind_qf only (cleared (offset + 8 - 1) 3 omega omega),
-        grind_qf only (cleared (offset + 16 - 1) 4 omega omega),
-        grind_qf only (cleared (offset + 32 - 1) 5 omega omega),
-        grind_qf only (cleared (offset + 64 - 1) 6 omega omega))
-      align (positive, divides)
-
-pub allocate-objects-round_up-returns : goal.allocate-objects-round_up-returns-goal
-allocate-objects-round_up-returns known =
-    let (some, divides, fits) = known.requires in
-    rounds known.args.offset known.args.align fits some divides

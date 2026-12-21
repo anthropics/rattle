@@ -31,35 +31,3 @@ thunks-forward_all = record {
     code :
         (plan : Plan)
         → StartsAs plan now.table.now
-        → HaveReprs (plan_of plan now.function.now now.layouts.now)
-            (map ty_of now.ty-iterator-initial)
-        → HaveReprs (plan_of plan now.function.now now.layouts.now) (map ty_of now.ty-iterator)
-          × ((last : Draft)
-              → Appends now.asm.old last (
-                  ForwardAll (plan_of plan now.function.now now.layouts.now)
-                    (map ty_of now.ty-iterator) now.index (taken_from now.slots))
-              → Appends now.asm-initial.old last (
-                  ForwardAll (plan_of plan now.function.now now.layouts.now)
-                    (map ty_of now.ty-iterator-initial) 0 none_taken));
-  };
-}
-
-abbrev pub thunks-load_spilled : goal.thunks-load_spilled-given {0}
-thunks-load_spilled = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. at ≤ 7) now.index
-        λ index-at.
-          Appends now.asm-initial.old now.asm.old (ForEach index-at (LoadsBack now.args.lowest))
-          × Settles now.asm-initial.old now.asm.old;
-}
-
-abbrev pub thunks-save_registers : goal.thunks-save_registers-given {0}
-thunks-save_registers = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Appends now.asm-initial.old now.asm.old
-            (ForEach index-at λ index. StoreWord (frame_word (3 + index)) (word_register index))
-          × Settles now.asm-initial.old now.asm.old;
-}

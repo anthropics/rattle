@@ -17,22 +17,3 @@ pub mod Cat where
   pub from mathlib.CategoryTheory.Category.Cat.Cat use category, of, quiver, str
 
 pub mod Quiver where
-  unfoldable abbrev pub Hom-cast_to_quiver {ℓ κ} :
-      {a b : Cat {ℓ, κ}} (x : Cat.of (Cat.str a ×ᶜ Cat.str b) ⟶q⟨ Cat.quiver ⟩ Cat.of (Cat.str b))
-      → Cat.of (Cat.str a ×ᶜ Cat.str b) ⟶⟨ Cat.category ⟩ b
-  unfolding Bundled-α
-  Hom-cast_to_quiver x = x
-
-  unfoldable abbrev pub Hom-cast_quiver_to_cat {ℓ κ} :
-      {a b : Cat {ℓ, κ}} (x : Cat.of (Cat.str a ×ᶜ Cat.str b) ⟶q⟨ Cat.quiver ⟩ Cat.of (Cat.str a))
-      → Cat.of (Cat.str a ×ᶜ Cat.str b) ⟶⟨ Cat.category ⟩ a
-  unfolding Bundled-α
-  Hom-cast_quiver_to_cat x = x
-
-pub mod Cat where
-  unfoldable abbrev pub is_limit_prod_cone-cast {ℓ κ} :
-      {a b : Cat {ℓ, κ}} {c : BinaryFan category a b}
-      (x : of (str c.pt) ⟶q⟨ quiver ⟩ of (str a ×ᶜ str b))
-      → c.pt ⟶⟨ category ⟩ of (str a ×ᶜ str b)
-  unfolding Bundled-α
-  is_limit_prod_cone-cast x = x

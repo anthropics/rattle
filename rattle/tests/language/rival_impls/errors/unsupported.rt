@@ -14,18 +14,3 @@ impl Iterator for Wide {
     fn next(&mut self) -> Option<u16> {
         None
     }
-}
-
-trait Gives {
-    type Out;
-}
-
-impl<T: Iterator<Item = u8>> Gives for Holder<T> {
-    type Out = u8;
-}
-
-impl Gives for Holder<Wide> {
-    type Out = String;
-}
-
-fn main() {}

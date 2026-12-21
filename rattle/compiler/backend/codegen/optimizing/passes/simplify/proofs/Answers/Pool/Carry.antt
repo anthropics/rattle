@@ -11,15 +11,3 @@ from std.Option use none
 from std.Path use sym, ◌∙◌
 
 pub pool-carry-at-returns : goal.pool-carry-at-returns-goal
-pool-carry-at-returns known =
-    let registers = known.args.registers.now in
-    elim known.if-block-len.branch [
-      | inl way ↦
-          way.value-is
-          ∙ sym (bridge.element_is registers known.args.block _ none way.element-registers.is)
-      | inr way ↦
-          way.value-is
-          ∙ sym (
-              get_or_past registers known.args.block none
-                (omega (way.if-block-len.is, known.len.ensures.value)))
-    ]

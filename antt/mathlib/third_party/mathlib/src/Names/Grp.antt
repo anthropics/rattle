@@ -25,30 +25,3 @@ pub from mathlib.CategoryTheory.Monoidal.Grp.Grp use
     zero-hom, δ_def, ε_def, η_def, μ_def
 unfoldable pub from mathlib.CategoryTheory.Monoidal.Grp.Grp use
     fully_faithful_forget₂_mon, mk_iso', of_hom
-pub mod Hom where
-  pub from mathlib.CategoryTheory.Monoidal.Cartesian.Grp.Grp.Hom use
-      hom-hom-div, hom-hom-inv, hom-hom-zpow, hom-mul, hom-one, hom-pow
-
--- ── rulesets
-pub ruleset simps = (mathlib.CategoryTheory.Monoidal.Cartesian.Grp.Grp.Hom.hom-hom-div,
-    mathlib.CategoryTheory.Monoidal.Cartesian.Grp.Grp.Hom.hom-hom-inv,
-    mathlib.CategoryTheory.Monoidal.Cartesian.Grp.Grp.Hom.hom-hom-zpow,
-    mathlib.CategoryTheory.Monoidal.Cartesian.Grp.Grp.Hom.hom-mul,
-    mathlib.CategoryTheory.Monoidal.Cartesian.Grp.Grp.Hom.hom-one,
-    mathlib.CategoryTheory.Monoidal.Cartesian.Grp.Grp.Hom.hom-pow,
-    mathlib.CategoryTheory.Monoidal.Grp.Grp.associator-hom-hom-hom,
-    mathlib.CategoryTheory.Monoidal.Grp.Grp.associator-inv-hom-hom,
-    mathlib.CategoryTheory.Monoidal.Grp.Grp.braiding-hom-hom-hom,
-    mathlib.CategoryTheory.Monoidal.Grp.Grp.braiding-inv-hom-hom,
-    mathlib.CategoryTheory.Monoidal.Grp.Grp.comp',
-    mathlib.CategoryTheory.Monoidal.Grp.Grp.comp-hom-hom,
-    mathlib.CategoryTheory.Monoidal.Grp.Grp.id', mathlib.CategoryTheory.Monoidal.Grp.Grp.id-hom-hom,
-    mathlib.CategoryTheory.Monoidal.Grp.Grp.left_unitor-hom-hom-hom,
-    mathlib.CategoryTheory.Monoidal.Grp.Grp.left_unitor-inv-hom-hom,
-    mathlib.CategoryTheory.Monoidal.Grp.Grp.lift-hom,
-    mathlib.CategoryTheory.Monoidal.Grp.Grp.mk_iso'-hom-hom-hom,
-    mathlib.CategoryTheory.Monoidal.Grp.Grp.mk_iso'-inv-hom-hom,
-    mathlib.CategoryTheory.Monoidal.Grp.Grp.right_unitor-hom-hom-hom,
-    mathlib.CategoryTheory.Monoidal.Grp.Grp.right_unitor-inv-hom-hom)
-
-pub ruleset unmarked = (mathlib.CategoryTheory.Monoidal.Grp.Grp.is_iso_hom_hom_mon)

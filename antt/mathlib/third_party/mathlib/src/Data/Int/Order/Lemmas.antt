@@ -28,32 +28,3 @@ pub mod Int where
 mod Nat where
   pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
   pub from mathlib.Data.Nat.Sqrt.Nat use le-sqrt
-
--- ### nat abs
-
-pub mod Int where
-  pub nat_abs-eq_iff_mul_self_eq : {a b : ℤ} → nat_abs a ≡ nat_abs b ↔ a * a ≡ b * b
-  nat_abs-eq_iff_mul_self_eq {a} {b} =
-      Iff.trans (Iff.symm nat_cast_inj)
-        (rw (abs-eq-nat_abs a, abs-eq-nat_abs b) at (abs-eq_iff_mul_self_eq {a = a} {b = b}))
-
-  pub nat_abs-lt_iff_mul_self_lt : {a b : ℤ} → nat_abs a < nat_abs b ↔ a * a < b * b
-  nat_abs-lt_iff_mul_self_lt {a} {b} =
-      Iff.trans (Iff.symm of_nat-lt)
-        (rw (abs-eq-nat_abs a, abs-eq-nat_abs b) at (abs-lt_iff_mul_self_lt {a = a} {b = b}))
-
-  pub nat_abs-le_iff_mul_self_le : {a b : ℤ} → nat_abs a ≤ nat_abs b ↔ a * a ≤ b * b
-  nat_abs-le_iff_mul_self_le {a} {b} =
-      Iff.trans (Iff.symm of_nat-le)
-        (rw (abs-eq-nat_abs a, abs-eq-nat_abs b) at (abs-le_iff_mul_self_le {a = a} {b = b}))
-
-  -- ### Integer sqrt
-
-  pub abs-le-sqrt : {a b : ℤ} (hn : # 0 ≤ b) → ∣ a ∣ ≤ sqrt b ↔ a * a ≤ b
-  abs-le-sqrt {a} hn =
-      rw (← abs-mul-abs_self a, eq-nat_cast-to_nat.1 hn, eq-nat_cast-to_nat.1 (abs_nonneg a),
-          sqrt-nat_cast, ← nat_cast-mul)
-        (simp (Nat.cast-le, Nat.le-sqrt) Iff.rfl)
-
-  pub abs-le-sqrt_iff_sq-le : {a b : ℤ} (hn : # 0 ≤ b) → ∣ a ∣ ≤ sqrt b ↔ a ^ₙ 2 ≤ b
-  abs-le-sqrt_iff_sq-le {a} hn = rw (pow-two a) (abs-le-sqrt hn)

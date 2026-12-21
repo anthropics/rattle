@@ -23,27 +23,3 @@ from mathlib.Prelude.Base use Coded, SMul, VAdd, ↥◌, ◌+ᵥ◌, ◌•◌, 
 pub mod SMul where
   pub via_subgroup-mem-to_submonoid {ℓ} :
       {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {a : Subgroup α} (a' : ↥ (Subgroup.op a))
-      → a'.0 ∈ (Subgroup.op a).to_submonoid
-  unfolding SetLike.coe ◌∈ᵖ◌
-  via_subgroup-mem-to_submonoid a' = a'.1
-
-  abbrev pub via_subgroup {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {a : Subgroup α}
-      (x : SMul (↥ (Subgroup.op a).to_submonoid) α)
-      → SMul (↥ (Subgroup.op a)) α
-  via_subgroup x = record { smul = λ a. ◌•◌ ⦃i = x⦄ (a.0, via_subgroup-mem-to_submonoid a) }
-
-pub mod VAdd where
-  pub via_add_subgroup-mem-to_add_submonoid {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {a : AddSubgroup α} (a' : ↥ (AddSubgroup.op a))
-      → a'.0 ∈ (AddSubgroup.op a).to_add_submonoid
-  unfolding SetLike.coe ◌∈ᵖ◌
-  via_add_subgroup-mem-to_add_submonoid a' = a'.1
-
-  abbrev pub via_add_subgroup {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {a : AddSubgroup α}
-      (x : VAdd (↥ (AddSubgroup.op a).to_add_submonoid) α)
-      → VAdd (↥ (AddSubgroup.op a)) α
-  via_add_subgroup x = record {
-    vadd = λ a. ◌+ᵥ◌ ⦃i = x⦄ (a.0, via_add_subgroup-mem-to_add_submonoid a);
-  }

@@ -9,14 +9,3 @@ from cubical.Cubical.Foundations.Function use ◌∘◌
 -- side, conn' p i 0, instead of rev p i — the same path up to the choice of square, with all
 -- the faces the type asks for holding on the nose.
 abbrev pub strict_contr_fibers {ℓ ℓ'} :
-    {A : Type ℓ}
-    → {B : Type ℓ'} → (f : A → B) → (g : B → A) → (b : B)
-    → (t : Fiber {ℓ, ℓ'} {A = A} {B = B} f (f (g b))) × ((t' : Fiber {ℓ, ℓ'} {A = A} {B = B} f b)
-        → ◌≡◌ {ℓ ⊔ ℓ'} {A = Fiber {ℓ, ℓ'} {A = A} {B = B} f (f (g b))} t (
-          g (f t'.0),
-          cong {ℓ', ℓ'} {A = B} {B = λ x. B} {x = f t'.0} {y = b}
-              (◌∘◌ {ℓ', ℓ, ℓ'} {A = B} {B = λ x. A} {C = λ a x. B} (λ a. f) g)
-              t'.1,
-        ))
-strict_contr_fibers {A = A} {B = B} f g b =
-    ((g b, refl), λ t'' i. (g (conn' (λ m. t''.1 m) i 0), λ j. f (g (conn' (λ m. t''.1 m) i j))))

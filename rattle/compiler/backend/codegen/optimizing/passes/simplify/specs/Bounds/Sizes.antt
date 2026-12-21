@@ -13,17 +13,3 @@ from native.List use get_or, length
 from std.Path use ◌≡◌
 
 pub record EdgesSized (es : EdgeTables) : Type 0 where
-  pub entered : length es.entered ≡ BLOCKS
-  pub walked : length es.walked ≡ BLOCKS
-
-abbrev pub InputsOk : Inputs → Type 0
-InputsOk Inputs.None = Unit {0}
-InputsOk (Inputs.Same v k) = Ordered (k_of k)
-InputsOk (Inputs.Differs k) = Ordered (k_of k)
-
-pub record PhisSized (ps : PhiTables) : Type 0 where
-  pub inputs : length ps.inputs ≡ PHIS
-  pub last : length ps.last ≡ PHIS
-  pub rows : (n : ℕ) → InputsOk (get_or ps.inputs n Inputs.None)
-  pub later : length ps.later ≡ PHIS
-  pub later_rows : (n : ℕ) → InputsOk (get_or ps.later n Inputs.None)

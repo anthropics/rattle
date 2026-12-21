@@ -12,16 +12,3 @@ from mathlib.Prelude.Basic use
     Set-has_insert, WithBot, WithBot-bot, WithBot-unwrap-cast, WithTop, WithTop-top,
     WithTop-wrap-cast, ⊤, ⊥ₒ, ↑⊥◌, ◌∘◌
 pub mod WithBot where
-  unfoldable pub from mathlib.Order.TypeTags.WithBot use some
-
-pub mod WithBot where
-  pub range-eq {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : WithBot α → β)
-      → Set.range f ≡ insert (f ⊥ₒ) (Set.range (f ∘ ↑⊥◌))
-  unfolding WithBot some
-  range-eq f = Option.range-eq f
-
-pub mod WithTop where
-  pub range-eq {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : WithTop α → β)
-      → Set.range f ≡ insert (f ⊤) (Set.range (f ∘ λ (a : α). ⇑ (⇓ (↑⊥ a))))
-  unfolding WithBot.some WithTop
-  range-eq f = Option.range-eq f

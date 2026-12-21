@@ -14,18 +14,3 @@ struct MaybeUninit<T>;
 unsafe fn uninit<Room>() -> Room;
 
 #[intrinsic = "forget"]
-fn forget<T>(value: T);
-
-#[intrinsic = "saturating_cast"]
-fn saturating_cast<From, To>(value: From) -> To;
-
-#[inline(never)]
-fn take(room: MaybeUninit<[u8; 100000]>) -> u8 {
-    forget(room);
-    14
-}
-
-/// O3 leaves this cast to the baseline generator.
-fn main() -> u8 {
-    saturating_cast(take(unsafe { uninit() }) as u128 / 2)
-}

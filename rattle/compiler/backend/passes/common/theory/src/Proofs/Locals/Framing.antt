@@ -28,32 +28,3 @@ pub with_more_terms :
     → Grows earlier (add_terms target part terms earlier)
 with_more_terms _ _ [] _ _ _ p = p
 with_more_terms target part (term ∷ rest) earlier i a p =
-    let next = [ concrete_term target part earlier term ] in
-    with_more_terms target part rest (earlier ++ next) i a (appended earlier next i a p)
-
-pub same_concrete : (target : Target) (fewer more : Environment)
-    → Grows fewer more
-    → (ty : Ty) (own : Concrete) → concrete_type target fewer ty ≡ some own
-    → concrete_type target more ty ≡ some own
-same_concrete _ fewer _ grows (generic index) _ p =
-    let (found, has, is) = bind_found (get_elem? fewer index) (λ it. it) p in
-    (λ i. bind (grows index found has i) λ it. it) ∙ is
-same_concrete target fewer more grows (array ty count) _ p =
-    let (inner, has, is) = bind_found (concrete_type target fewer ty) _ p in
-    (λ i.
-      bind (same_concrete target fewer more grows ty inner has i)
-        λ it. some (Concrete.array_of it count))
-    ∙ is
-same_concrete target fewer more grows (simd ty count) _ p =
-    let (inner, has, is) = bind_found (concrete_type target fewer ty) _ p in
-    (λ i.
-      bind (same_concrete target fewer more grows ty inner has i)
-        λ it. some (Concrete.simd_of it count))
-    ∙ is
-same_concrete target fewer more grows (maybe_uninit ty) _ p =
-    let (inner, has, is) = bind_found (concrete_type target fewer ty) _ p in
-    (λ i.
-      bind (same_concrete target fewer more grows ty inner has i)
-        λ it. some (Concrete.maybe_uninit_of it))
-    ∙ is
-same_concrete _ _ _ _ _ _ p = p

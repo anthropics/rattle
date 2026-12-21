@@ -28,33 +28,3 @@
                                                                                                 \
   static void *run_##size(void *make) { return (void *)(uintptr_t)call_##size(make); }          \
   _Bool call_on_new_thread_##size(Make##size *make) { return on_new_thread(run_##size, make); }
-
-// A call on a thread that C started borrows a stack, and gives it back on the way out.
-static _Bool on_new_thread(void *run(void *), void *argument) {
-  pthread_t thread;
-  void *result;
-  if (pthread_create(&thread, 0, run, argument) || pthread_join(thread, &result)) abort();
-  return result != 0;
-}
-
-CASE(17)
-CASE(21)
-CASE(24)
-CASE(33)
-CASE(40)
-CASE(49)
-CASE(56)
-CASE(57)
-
-typedef struct { double a; float b, c; int64_t d; double e; } Mixed;
-
-Mixed mixed(double by) { return (Mixed){by, 2 * by, 3 * by, -4, 5 * by}; }
-
-double sum_mixed(Mixed make(double)) {
-  Mixed it = make(1.5);
-  return it.a + it.b + it.c + it.d + it.e;
-}
-
-Mixed exported(double by);
-
-double sum_exported(void) { return sum_mixed(exported); }

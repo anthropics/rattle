@@ -33,38 +33,3 @@ copy_law_use law = copy_impl law.id λ _. law.condition
 
 abbrev pub bounded_in : TypeHead → (bounded : List ℕ) (arguments : Name) → Name
 bounded_in head bounded a = field_names (map (parameter_in head a) bounded)
-
-abbrev pub HasHead : TypeHead → Name → Type 0
-HasHead head (item c id a) = (false ≡ head.is_elastic) × ((fixed_in a).self ≡ c) × (head.id ≡ id)
-HasHead head (elastic c id a) = (true ≡ head.is_elastic) × ((fixed_in a).self ≡ c) × (head.id ≡ id)
-HasHead _ _ = ⊥
-
-abbrev pub copy_if : TypeHead → (bounded : List ℕ) → CopyImpl
-copy_if head bounded = record {
-  Covers = λ T. Lift {0, 𝓁} (HasHead head T);
-  Part = ℕ;
-  part = λ T. field_at (bounded_in head bounded (arguments_of T));
-}
-
-abbrev pub IsTable : (id : ℕ) → Name → Type 0
-IsTable id (item c own_id (args (fixed _) _)) = (reference ≡ c) × (id ≡ own_id)
-IsTable _ _ = ⊥
-
-abbrev pub IsPointer : (id : ℕ) → Name → Type 0
-IsPointer id (item c own_id (args (datum (a_witness d)) (args (region _) (args _ nothing)))) =
-    (d ≡ c) × (id ≡ own_id)
-IsPointer _ _ = ⊥
-
-abbrev pub copy_table : TypeHead → List ℕ → CopyImpl
-copy_table head _ = unconditional λ T. Lift {0, 𝓁} (IsTable head.id T)
-
-abbrev pub copy_dyn : TypeHead → List ℕ → CopyImpl
-copy_dyn head _ = unconditional λ T. Lift {0, 𝓁} (IsPointer head.id T)
-
--- `uses` has the type's layout, and all that is known of its fields' types.
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  abbrev pub CopyGoal : List Use → CopyLaw → Type (𝓁 + 1)
-  CopyGoal uses law =
-      (runtime : HasRuntime) (markers : Markers) (callees : ℕ)
-      → AllHold runtime markers callees (law.owns ∷ uses)
-      → Preserves CopyLaws law.condition

@@ -15,19 +15,3 @@ Inner-app B y c = R-app {A = B} {Z = ℕ} c
 abbrev pub Inner-fst0 : {B : Type 0} → (y : R (R B ℕ) (B → ℕ)) → (c : R B ℕ) → B
 Inner-fst0 {B = B} y c = (c).fst0
 
--- @generated Inner-inner
-abbrev pub Inner-inner : {B : Type 0} → (y : R (R B ℕ) (B → ℕ)) → (c : R B ℕ) → Fn B ℕ
-Inner-inner {B = B} y c = (c).inner
-
--- @generated Alone-app
-abbrev pub Alone-app : (B : Type 0) → (c : R B ℕ) → (c' : B) → ℕ
-Alone-app B c = R-app {A = B} {Z = ℕ} c
-
--- @generated Alone-fst0
-abbrev pub Alone-fst0 : {B : Type 0} → (c : R B ℕ) → B
-Alone-fst0 {B = B} c = (c).fst0
-
--- @generated Alone-inner
-abbrev pub Alone-inner : {B : Type 0} → (c : R B ℕ) → Fn B ℕ
-Alone-inner {B = B} c = (c).inner
-

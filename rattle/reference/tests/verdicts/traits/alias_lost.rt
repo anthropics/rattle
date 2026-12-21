@@ -4,9 +4,3 @@
 //= invalid: a bound doesn't hold
 
 trait B {}
-trait A {
-    type X: B;
-}
-fn g<T: B>() {}
-fn h<U, T: A<X = U>>() { g::<U>(); }
-fn main() -> u8 { 0 }

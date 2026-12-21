@@ -20,25 +20,3 @@ references-check = record {
         (take it-index now.references.now);
 }
 
-abbrev pub references-has : goal.references-has-given {0}
-references-has = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
-}
-
-abbrev pub references-heads : goal.references-heads-given {0}
-references-heads = record {
-  loop-terms =
-      λ now. FindsHeads (map term_of now.args.terms) now.of_impls now.ids (map term_of now.terms);
-}
-
-abbrev pub references-is_used : goal.references-is_used-given {0}
-references-is_used = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
-}
-
-abbrev pub references-without_copies : goal.references-without_copies-given {0}
-references-without_copies = record {
-  loop-it = λ now.
-      loops.Counted now.it-iterator-initial now.it-iterator
-        λ it-index. Every (IsNamedOrUsed now.named now.uses.now) (take it-index now.references.now);
-}

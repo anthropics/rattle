@@ -27,31 +27,3 @@ walk-bytes-fields-field-returns-then-not-passes_join known = bridge.but known.ar
           known.requires.2,
         refl))
 
-pub walk-bytes-fields-field-value-requires : goal.walk-bytes-fields-field-value-requires-goal
-walk-bytes-fields-field-value-requires known =
-    let wd = known.narrowest.result in
-    let ok = known.requires.0 in
-    rw known.imm.ensures.value (ok, known.requires.1,
-      (ok.readable, known.requires.2, tt, width_above wd), tt,
-      Fitted-alone _ _ known.args.word wd known.known_of.result known.known_of.ensures.value
-        (grind usual) known.narrowest.ensures.value)
-
-pub walk-bytes-fields-field-returns : goal.walk-bytes-fields-field-returns-goal
-walk-bytes-fields-field-returns known = elim known.match-value.branch [
-  | inl way ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (Valued-alone known.args.w.old _ known.args.dest known.args.word _
-            (rw known.imm.ensures.value at (rw way.in-Some.is at known.value.ensures.value)),
-          refl))
-  | inr way ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (rw (rw way.in-None.is at known.value.ensures.value) (
-            Valued-Operand known.args.w.old known.args.dest known.args.word known.requires.0
-              known.requires.2),
-          refl))
-]
-
-pub walk-bytes-fields-zext-returns : goal.walk-bytes-fields-zext-returns-goal
-walk-bytes-fields-zext-returns known =
-    Valued-again known.args.w.old _ _ known.args.dest _ _ _ _ known.zext-plain.ensures.value
-      known.field.ensures.value

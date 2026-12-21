@@ -20,24 +20,3 @@ pub fn replaced(base: &str) -> usize
     path.as_path().as_os_str().as_bytes().len()
 }
 
-pub fn root_has_no_name() -> bool
-    ensures { result ≡ true }
-{
-    Path::new("/").file_name().is_none()
-}
-
-pub fn empty_stays() -> bool
-    ensures { result ≡ false }
-{
-    PathBuf::new().pop()
-}
-
-#[partial]
-pub fn equal_paths_start_alike(one: &Path, other: &Path) -> bool
-    ensures { result ≡ true }
-{
-    if one == other {
-        return one.starts_with(other);
-    }
-    true
-}

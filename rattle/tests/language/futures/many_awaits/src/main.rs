@@ -35,39 +35,3 @@ macro_rules! shifts {
         async fn $name(given: Ticket, is_early: bool) -> u32 {
             let (mut total, moved, mut replaced, maybe) = (0, Ticket(1), Ticket(2), Ticket(3));
             let (mut refilled, mut unshared) = (Ticket(4), Ok(Rc::new(1000u32)));
-            $(let (_held, $weight) = (Ticket($number), Weight($number));)*
-            drop(refilled);
-            total += match unshared { Ok(it) | Err(it) => Rc::unwrap_or_clone(it) };
-            $repeat! { total += rest().await; }
-            drop(moved);
-            if is_early { drop(maybe); }
-            (replaced, refilled, unshared) = (Ticket(5), Ticket(6), Err(Rc::new(2000)));
-            total += match unshared { Ok(it) | Err(it) => Rc::unwrap_or_clone(it) };
-            $repeat! { total += rest().await; }
-            total + given.0 $(+ $weight.0)*
-        }
-    };
-}
-
-shifts! {[
-    a 20 b 21 c 22 d 23 e 24 f 25 g 26 h 27 i 28 j 29
-    k 30 l 31 m 32 n 33 o 34 p 35 q 36 r 37 s 38 t 39
-]}
-
-/// Polls it this many times, and then drops it.
-fn run(future: impl Future<Output = u32> + Send, polls: u32) {
-    let (mut future, mut outcome) = (Box::pin(future), Poll::Pending);
-    for _ in 0..polls {
-        outcome = future.as_mut().poll(&mut Context::from_waker(Waker::noop()));
-    }
-    print!(" |");
-    drop(future);
-    println!(" | {outcome:?}");
-}
-
-fn main() {
-    for (few, many) in [(0, 0), (1, 37), (2, 65), (2, 128), (3, 129)] {
-        run(short(Ticket(7), many < 100), few);
-        run(long(Ticket(7), many < 100), many);
-    }
-}

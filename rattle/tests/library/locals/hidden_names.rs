@@ -7,11 +7,3 @@ use std::cell::Cell;
 #[allow(non_camel_case_types, dead_code)]
 struct bool;
 
-thread_local! {
-    static COUNT: Cell<u8> = Cell::new(2);
-    static FIXED: Cell<u8> = const { Cell::new(4) };
-}
-
-fn main() {
-    println!("{} {:?}", COUNT.replace(3), FIXED.try_with(Cell::get));
-}

@@ -8,12 +8,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-data AtN : ℕ → Type 0 where
-  hereN : (v : ℕ) → AtN v
-
-abbrev mkN : {v : ℕ} → AtN v
-mkN {v} = hereN v
-
-abbrev k : ℕ
-k = let a = mkN in elim a [ hereN v ↦ zero ]

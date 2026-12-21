@@ -19,24 +19,3 @@ abbrev mutual
 
       pair : (i : 𝕀) → [ i = 0 ∨ i = 1 ] → T × T
       pair i = (k0, n)
-  f _ = k0
-
-  g : T → T
-  g (un n) = f n
-  g _ = k1
-
-f_is : Id T (f (un k1)) (bin (bin k0 k1) (bin k1 k1))
-f_is = refl
-
--- Where a face holds as it is written, its branch alone is taken: with both, this term would double at each call.
-mutual
-  deep : T → T
-  deep (un n) = bin (other n) (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n n))))))))))))))))))))))))
-    where
-      second : (i : 𝕀) → [ i = 0 ∨ i = 1 ] → T → T → T
-      second i a b = un b
-  deep _ = k0
-
-  other : T → T
-  other (un n) = deep n
-  other _ = k1

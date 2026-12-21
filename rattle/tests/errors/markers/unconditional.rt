@@ -8,12 +8,3 @@ trait Locked {
 
     fn enter(&self)
         requires { is_open self.now };
-}
-
-trait Plain {}
-
-fn alone(it: &(dyn Plain + Unconditional)) {}
-
-fn with_ghosts(it: &(dyn Fn() + Locked + Unconditional)) {}
-
-fn accepted(it: &(dyn Fn() + Plain + Unconditional)) {}

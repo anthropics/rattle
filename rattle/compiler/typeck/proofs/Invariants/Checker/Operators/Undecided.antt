@@ -13,18 +13,3 @@ abbrev pub checker-operators-undecided-impl-Checker-decide_operators :
 checker-operators-undecided-impl-Checker-decide_operators = record {
   loop-self = λ now. Grows now.self-initial.old.cx now.self.old.cx;
 }
-
-abbrev pub checker-operators-undecided-impl-Checker-default_operands :
-    goal.checker-operators-undecided-impl-Checker-default_operands-given {0}
-checker-operators-undecided-impl-Checker-default_operands = record {
-  loop-index = λ now.
-      loops.Counted now.index-iterator-initial now.index-iterator
-        λ index-index. Grows now.self-initial.old.cx now.self.old.cx;
-}
-
-abbrev pub checker-operators-undecided-impl-Checker-first_contested_operator :
-    goal.checker-operators-undecided-impl-Checker-first_contested_operator-given {0}
-checker-operators-undecided-impl-Checker-first_contested_operator = record {
-  loop-index =
-      λ now. loops.Counted now.index-iterator-initial now.index-iterator λ index-index. Unit;
-}

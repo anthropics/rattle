@@ -23,28 +23,3 @@ pub data Ways (G : Graph) (exit test : ℕ) (Closes : List Line → Type 0)
       → get_elem? G.blocks b ≡ some c
       → Closes (before ++ c.0)
       → Ways G exit test Closes before b
-  on : {before : List Line} {b : ℕ} (c : Code)
-      → get_elem? G.blocks b ≡ some c
-      → ((ρ : Regs) (l : ℕ)
-          → next c.1 ρ ≡ some l
-          → ¬ (l ≡ exit)
-          → Ways G exit test Closes (before ++ c.0) l)
-      → Ways G exit test Closes before b
-
-pub record Shrinks (measure : Regs → ℕ) (lines : List Line) : Type 0 where
-  pub falls : (area : ℕ) (m : Mem) (ρ after : Regs)
-      → run area m lines ρ ≡ some after
-      → 0 < measure ρ
-      → measure after < measure ρ
-
-pub record Counted (G : Graph) (exit test : ℕ) : Type 0 where
-  pub code : Code
-  pub found : get_elem? G.blocks test ≡ some code
-  pub measure : Regs → ℕ
-  pub stay : ℕ
-  pub stays :
-      (ρ : Regs) (l : ℕ) → next code.1 ρ ≡ some l → ¬ (l ≡ exit) → (l ≡ stay) × (0 < measure ρ)
-  pub rounds : Ways G exit test (Shrinks measure) [] stay
-
-abbrev pub Reaches : Graph → (exit test block : ℕ) → Type 0
-Reaches G exit test = Ways G exit test (λ _. Unit {0}) []

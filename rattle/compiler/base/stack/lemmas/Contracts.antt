@@ -34,39 +34,3 @@ mod _ {State Task Frame Value : Type 0} (it : Contract {0} State Task Frame Valu
 
   pub goes_on_lifted :
       (frame : Frame) (now : State) (value : Value) (new : State) (step : Step Task Frame Value)
-      → GoesOn it frame now value new step
-      → GoesOn (lifted it) frame now value new step
-  goes_on_lifted frame now value new step goes how =
-      goes_lifted how.old how.task new step (goes (can_resume_lowered frame now value how))
-
-mod _ {State Plain Names Task Frame Value : Type 0} (view : State → Plain) (names : State → Names)
-    (it : Contract {1} Plain Task Frame Value) where
-  pub goes_borrowed : (old : State) (task : Task) (new : State) (step : Step Task Frame Value)
-      → names new ≡ names old
-      → Goes it (view old) task (view new) step
-      → Goes (borrowed view names it) old task new step
-  goes_borrowed _ _ _ (Step.Done _) same goes = (same, goes)
-  goes_borrowed _ _ _ (Step.Tail _) same goes =
-      (goes.0, λ last value done. (done.0 ∙ same, goes.1 (view last) value done.1))
-  goes_borrowed _ _ _ (Step.Call _ _) same goes = (goes.0, (same, goes.1))
-
-  abbrev pub can_resume_plain : (frame : Frame) (now : State) (value : Value)
-      → CanResume (borrowed view names it) frame now value
-      → CanResume it frame (view now) value
-  can_resume_plain _ _ _ how = record {
-    old = view how.old;
-    task = how.task;
-    middle = view how.middle;
-    inner = how.inner;
-    awaits = how.awaits.1;
-    returned = how.returned.1;
-  }
-
-  pub goes_on_borrowed :
-      (frame : Frame) (now : State) (value : Value) (new : State) (step : Step Task Frame Value)
-      → names new ≡ names now
-      → GoesOn it frame (view now) value (view new) step
-      → GoesOn (borrowed view names it) frame now value new step
-  goes_on_borrowed frame now value new step same goes how =
-      goes_borrowed how.old how.task new step (same ∙ how.returned.0 ∙ how.awaits.0)
-        (goes (can_resume_plain frame now value how))

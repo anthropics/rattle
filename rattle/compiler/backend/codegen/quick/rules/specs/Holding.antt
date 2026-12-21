@@ -23,28 +23,3 @@ from std.Path use ◌≡◌
 abbrev pub Hiding : Type 0
 Hiding = BlockId → Option ℕ
 
-mod _ (this : Activation) (hiding : Hiding) (now : MirState) where
-  -- A pointer that others couldn't follow is marked.
-  abbrev pub Stands : Byte → Flat.Byte → Type 0
-  Stands uninit _ = Unit
-  Stands (byte n provenance) it =
-      ((m : ℕ) × (it.bits ≡ some m) × (m % 256 ≡ n))
-      × (Public this now provenance
-          ⊎ ((id : BlockId) × (object : ℕ) × (provenance ≡ to_block id)
-              × (hiding id ≡ some object)
-              × (it.mark ≡ some object)))
-
-  abbrev pub IsInWords : (size : ℕ) → Bytes → (words : ℕ → Word) → Type 0
-  IsInWords size image words = (i : ℕ) → i < size → Stands (image i) (words (i / 8) (i % 8))
-
-  -- A live block in the shadow has its object's address and bytes.
-  abbrev pub AreHidden : Placement → Slots → State → Type 0
-  AreHidden placement slots state =
-      (id : BlockId) (block : Block) (object : ℕ)
-      → slots id ≡ some block
-      → hiding id ≡ some object
-      → (placement.is_hidden object ≡ true)
-        × (block.addresses.start ≡ address_of placement state.base object)
-        × ((i : ℕ)
-            → i < block.addresses.size
-            → Stands (block.contents (block.addresses.start + i)) (state.hidden object i))

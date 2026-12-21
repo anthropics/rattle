@@ -5,9 +5,3 @@
 -- t agree in arity and in their field and differ in the constructor.
 
 data Walk : Type 0 where
-  stop : Walk
-  left : Walk → Walk
-  right : Walk → Walk
-
-bad : Path Walk (left (left stop)) (left (right stop))
-bad = ⟨_⟩ left (left stop)

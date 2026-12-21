@@ -10,15 +10,3 @@ DEPS = [
 
 program_test(
     name = "sent",
-    # It owes goals, and has no proofs.
-    proved = False,
-    deps = DEPS,
-)
-
-errors_test(
-    name = "refused_test",
-    size = "small",
-    src = "refused.rt",
-    expected = "refused.stderr",
-    deps = DEPS + ["//library/core"],
-)

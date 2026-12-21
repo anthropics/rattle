@@ -23,27 +23,3 @@ abbrev pub allocate-advice-impl-Advice-rank_values :
 allocate-advice-impl-Advice-rank_values = record {
   loop-later = λ now.
       loops.Ranged now.later-initial (λ at. now.later-initial ≤ now.later-end → at ≤ now.later-end)
-        now.later λ later-at. AreRanked now.self.old.ranked (length now.s.now.lives);
-}
-
-abbrev pub allocate-advice-impl-Advice-rank_variables :
-    goal.allocate-advice-impl-Advice-rank_variables-given {0}
-allocate-advice-impl-Advice-rank_variables = record {
-  loop-number = λ now.
-      loops.Ranged now.number-initial
-        (λ at. now.number-initial ≤ now.number-end → at ≤ now.number-end) now.number
-        λ number-at. AreRanked now.self.old.ranked (length now.s.now.lives);
-}
-
-abbrev pub allocate-advice-share_out : goal.allocate-advice-share_out-given {0}
-allocate-advice-share_out = record {
-  loop-place = λ now.
-      loops.Ranged now.place-initial (λ at. now.place-initial ≤ now.place-end → at ≤ now.place-end)
-        now.place λ place-at. length now.registers.old ≡ length now.args.registers.old;
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-  loop-index-2 = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}

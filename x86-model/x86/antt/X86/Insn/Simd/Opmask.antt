@@ -32,36 +32,3 @@ writeLowMask k x = writeMask k (Bits.zext 64 x)
 unfoldable pub MaskMove-run : (size : Size) → MaskMove → Sem Unit
 MaskMove-run size (copy dst src) = do writeLowMask dst (← readLowMask (Size-bits size) src)
 MaskMove-run size (fromGpr dst src) = do writeLowMask dst (← readGpr size src)
-MaskMove-run size (toGpr dst src) = do writeGprZx dst (← readLowMask (Size-bits size) src)
-MaskMove-run size (fromMem dst src) = do writeLowMask dst (← readMem size src)
-MaskMove-run size (toMem dst src) = do writeMem size dst (← readLowMask (Size-bits size) src)
-
-unfoldable pub run : Opmask → Sem Unit
-run (kmov size operands) = MaskMove-run size operands
-run (binary op size dst left right) = do
-  writeLowMask dst
-      (MaskOp-apply (← readLowMask (Size-bits size) left) (← readLowMask (Size-bits size) right) op)
-run (knot size dst src) = do writeLowMask dst (~~~ (← readLowMask (Size-bits size) src))
-run (kshift direction size dst src count) = do
-  writeLowMask dst
-      (Direction-shift (← readLowMask (Size-bits size) src) (Bits.toNat count) direction)
-run (kunpck half dst high low) = do
-  writeLowMask dst (
-      (← readLowMask (Size-bits (Size32Down-size half)) high)
-      +++ (← readLowMask (Size-bits (Size32Down-size half)) low))
-run (ktest size left right) = do
-  setTestFlags (← readLowMask (Size-bits size) left) (← readLowMask (Size-bits size) right)
-run (kortest size left right) = do
-  let x = (← readLowMask (Size-bits size) left) ||| (← readLowMask (Size-bits size) right)
-  setZeroCarry (x == 0 # Size-bits size) (x == Bits.allOnes (Size-bits size))
-run (signsToMask lane length dst src) = do
-  writeMask dst (signBits (Size-bits lane) (← readVec (Length-bits length) src))
-run (maskToLanes lane length dst src) = do
-  k ← readMask src
-  writeVec evex dst (
-      Bits.ofLanes (Length-bits length) (Size-bits lane)
-        λ i. filled (Size-bits lane) (Bits.bit k i))
-run (vpbroadcastmb2q length dst src) = do
-  writeVec evex dst (replicate (Length-bits length) (Bits.zext 64 (← readLowMask 8 src)))
-run (vpbroadcastmw2d length dst src) = do
-  writeVec evex dst (replicate (Length-bits length) (Bits.zext 32 (← readLowMask 16 src)))

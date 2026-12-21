@@ -31,36 +31,3 @@ codeOf A = 0
 codeOf B = 1
 codeOf (C n) = n
 
-record Arm (k v : Kind) : Type 0 where
-  given : k ≡ v
-
-a-table's-arm : (k : Kind) (c : Arm k A) → 0 ≡ codeOf k
-a-table's-arm k c = search
-
-an-arm-with-a-bound-field : (k : Kind) (n : ℕ) (c : Arm k (C n)) → n ≡ codeOf k
-an-arm-with-a-bound-field k n c = search
-
--- As a generated need has the two arms above: one hypothesis, a record of records of what is at hand, and sides that are calls. Each side computes to a projection of `c`, and throws away
--- arguments each of which alone passes a small share of steps. So the first turn is cut short, and the sides' head forms, which compute none of those arguments, show the projections.
-abbrev idle : ℕ → ℕ
-idle zero = zero
-idle (suc n) = idle n
-
-abbrev pick : ℕ → ℕ → ℕ
-pick x _ = x
-
-record Args : Type 0 where
-  p : E
-  w : ℕ
-
-record Given (a : Args) : Type 0 where
-  y : ℕ
-  matched : a.p ≡ P y
-  required : a.p ≡ P a.w
-
-record Known : Type 0 where
-  args : Args
-  given : Given args
-
-as-a-need-has-it : (c : Known) → pick (pick (pick (pick c.given.y (idle 30000)) (idle 30001)) (idle 30002)) (idle 30003) ≡ pick (pick (pick c.args.w (idle 30010)) (idle 30011)) (idle 30012)
-as-a-need-has-it c = search

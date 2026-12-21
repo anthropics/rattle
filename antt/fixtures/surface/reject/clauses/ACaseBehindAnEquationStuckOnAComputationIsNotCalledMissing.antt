@@ -9,13 +9,3 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + m = m
-suc k + m = suc (k + m)
-data T : ℕ → ℕ → ℕ → Type 0 where
-  both : {m n k : ℕ} → T (suc m) (suc n) (suc k)
-  last : {m n : ℕ} → T m n zero
-
-abbrev f : (a b : ℕ) → T (a + b) b zero → ℕ
-f a b v = elim v [ last ↦ zero ]

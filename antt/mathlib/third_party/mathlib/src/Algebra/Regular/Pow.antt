@@ -23,28 +23,3 @@ pub mod IsRegular where
 pub mod IsRightRegular where
   pub from mathlib.Algebra.Regular.Basic.IsRightRegular use mul
 
-pub mod IsLeftRegular where
-  pub prod {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃mR : CommMonoid R⦄ {s : Finset ι}
-      {f : ι → R} (h : (i : ι) → i ∈ s → IsLeftRegular (f i))
-      → IsLeftRegular (∏∈ s f)
-  prod {f} h =
-      Finset.prod_induction f (λ c. El (IsLeftRegularᵖ c)) (λ a b. mul)
-        (IsRegular.left IsRegular.one) h
-
-pub mod IsRightRegular where
-  pub prod {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃mR : CommMonoid R⦄ {s : Finset ι}
-      {f : ι → R} (h : (i : ι) → i ∈ s → IsRightRegular (f i))
-      → IsRightRegular (∏∈ s f)
-  prod {f} h =
-      Finset.prod_induction f (λ c. El (IsRightRegularᵖ c)) (λ a b. mul)
-        (IsRegular.right IsRegular.one) h
-
-pub mod IsRegular where
-  pub prod {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃mR : CommMonoid R⦄ {s : Finset ι}
-      {f : ι → R} (h : (i : ι) → i ∈ s → IsRegular (f i))
-      → IsRegular (∏∈ s f)
-  prod h =
-      mk (IsLeftRegular.prod λ a ha. left (h a ha)) (IsRightRegular.prod λ a ha. right (h a ha))

@@ -26,31 +26,3 @@ pub fn spare(specs: Header) -> u8 {
     specs.result - specs.types
 }
 
-pub fn keep(result: Header, count: &mut u8)
-    ensures { count.new ≡ 0 }
-{
-    *count = result.types - result.types;
-}
-
-/// Its loop's invariant has the events as `io`, and the variable as `io-2`.
-pub fn halve(number: u8) -> u8
-    always io { ⊤ }
-{
-    let mut io = number;
-    while io > 1 {
-        io /= 2;
-    }
-    prove! { io ≤ 1 };
-    io
-}
-
-pub fn three() -> u8
-    ensures { result ≡ 3 }
-{
-    let same = |types: u8| -> u8
-        ensures { result ≡ types }
-    {
-        types
-    };
-    header(&same(3)).types
-}

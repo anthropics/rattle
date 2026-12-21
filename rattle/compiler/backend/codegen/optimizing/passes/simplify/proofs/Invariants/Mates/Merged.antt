@@ -26,31 +26,3 @@ mates-merged-impl-Tables-may_pass = record {
 abbrev pub mates-merged-impl-Tables-note_block : goal.mates-merged-impl-Tables-note_block-given {0}
 mates-merged-impl-Tables-note_block = record {
   loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
-}
-
-abbrev pub mates-merged-impl-Tables-note_flows : goal.mates-merged-impl-Tables-note_flows-given {0}
-mates-merged-impl-Tables-note_flows = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. Unit;
-}
-
-abbrev pub mates-merged-impl-Tables-reach_stores :
-    goal.mates-merged-impl-Tables-reach_stores-given {0}
-mates-merged-impl-Tables-reach_stores = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. Unit;
-}
-
-abbrev pub mates-merged-impl-Tables-seat_merged :
-    goal.mates-merged-impl-Tables-seat_merged-given {0}
-mates-merged-impl-Tables-seat_merged = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. Unit;
-}

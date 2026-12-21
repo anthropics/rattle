@@ -28,32 +28,3 @@ use X86.Decode.DecodeM.{pure, ◌>>=◌, ◌>>◌}
 use X86.Decode.Field.{rmGpr, unsigned}
 use X86.Decode.Head.MandatoryPrefix.{pF2, pF3}
 use X86.Decode.Line.{Line, given, vector, vexOrApx}
-use X86.Decode.Line.WBit.{w0, wig}
-use X86.Decode.Line.When.{digit, only64, register}
-use X86.Decode.SystemField.{checkMsrImmW}
-use X86.Init.{List, [], ◌∷◌}
-use X86.Syntax.Instr.Instr.{privileged, system}
-use X86.Syntax.Operand.{RegImm}
-use X86.Syntax.System.{Privileged, SystemInstr}
-
-unfoldable pub map7Lines : List Line
-map7Lines = [
-  given [ register, digit 0, only64 ] (
-      vector pF3 0x07F6 [ vexOrApx [ msrImm ] wig ] do
-        checkMsrImmW
-        src ← rmGpr
-        pure (privileged (Privileged.wrmsrnsImm (← unsigned 32) src))),  -- WRMSRNS
-  given [ register, digit 0, only64 ] (
-      vector pF2 0x07F6 [ vexOrApx [ msrImm ] wig ] do  -- RDMSR
-        checkMsrImmW
-        pure (privileged (Privileged.rdmsrImm (← rmGpr) (← unsigned 32)))),
-  -- UWRMSR
-  given [ register, digit 0, only64 ] (
-      vector pF3 0x07F8 [ vexOrApx [ userMsr ] w0 ] do
-        src ← rmGpr
-        pure (system (SystemInstr.uwrmsr (RegImm.imm (Bits.zext 64 (← unsigned 32))) src))),
-  -- URDMSR
-  given [ register, digit 0, only64 ] (
-      vector pF2 0x07F8 [ vexOrApx [ userMsr ] w0 ] do
-        pure (system (SystemInstr.urdmsr (← rmGpr) (RegImm.imm (Bits.zext 64 (← unsigned 32)))))),
-]

@@ -31,35 +31,3 @@ pub mod CommSq where
   pub mod HasLift where
     pub from mathlib.CategoryTheory.CommSq.CommSq.HasLift use mk
 
-pub mod HasLiftingProperty where
-  pub from mathlib.CategoryTheory.LiftingProperties.Basic.HasLiftingProperty use mk
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
-pub mod CommSq where
-  pub mod HasLift where
-    pub over {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {S : C} {X₁ X₂ X₃ X₄ : Over 𝒞 S}
-        {t : X₁ ⟶⟨ Overᶜ 𝒞 S ⟩ X₂} {l : X₁ ⟶⟨ Overᶜ 𝒞 S ⟩ X₃} {r : X₂ ⟶⟨ Overᶜ 𝒞 S ⟩ X₄}
-        {b : X₃ ⟶⟨ Overᶜ 𝒞 S ⟩ X₄} {sq : CommSq t l r b}
-        ⦃liftSsq : HasLift (map (Over.forget 𝒞 S) sq)⦄
-        → HasLift sq
-    over ⦃𝒞⦄ {S} {X₂} {X₃} {X₄} {b} {sq} =
-        let q = map (Over.forget 𝒞 S) sq in
-        let w : lift q ≫ X₂.hom ≡ Over.hom X₃ =
-          rw (← Over.w b, ← fac_right_assoc q X₄.hom, Over.w) in
-        let e = Over.hom_mk_left (lift q) (in_eq w) in
-        mk (Nonempty.intro (record {
-          l = Over.hom_mk (lift q) (in_eq w);
-          fac_left' = in_eq (Over.OverMorphism-ext (simp (Over.comp_left, e, fac_left q)));
-          fac_right' = in_eq (Over.OverMorphism-ext (simp (Over.comp_left, e, fac_right q)));
-        }))
-
-pub mod HasLiftingProperty where
-  pub over {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {S : C} {A B X Y : Over 𝒞 S}
-      (i : A ⟶⟨ Overᶜ 𝒞 S ⟩ B) (p : X ⟶⟨ Overᶜ 𝒞 S ⟩ Y)
-      ⦃lpip : HasLiftingProperty (Over.Hom.left i) (Over.Hom.left p)⦄
-      → HasLiftingProperty i p
-  over i p = mk λ _ _ _. CommSq.HasLift.over

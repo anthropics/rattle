@@ -15,19 +15,3 @@ pub flags-of_sum-returns : goal.flags-of_sum-returns-goal
 flags-of_sum-returns known = elim known.match-op.branch [
   | inl way ↦
       let same : known.in-Copied.to.n ≡ known.args.reg.n = known.if-n-n.is in
-      bridge.but (way.value-is 0) (
-        simp way.value-is
-          (rw (known.in-Copied.is, way.in-Add.is, same)
-              (Follows-add known.args.w known.args.reg known.in-Copied.from known.args.b
-                (let said = known.if-n-n.is in grind_qf) known.requires),
-            refl))
-  | inr (inl way) ↦
-      let same : known.in-Copied.to.n ≡ known.args.reg.n = known.if-n-n.is in
-      bridge.but (way.value-is 0) (
-        simp way.value-is
-          (rw (known.in-Copied.is, way.in-Sub.is, same)
-              (Follows-sub known.args.w known.args.reg known.in-Copied.from known.args.b
-                (let said = known.if-n-n.is in grind_qf) known.requires),
-            refl))
-  | inr (inr way) ↦ grind_qf
-]

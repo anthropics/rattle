@@ -7,12 +7,3 @@
 -- another sort of the declaration has an index does not count.
 
 data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data A : Type 0 | B : ℕ → Type 0 where
-  a0 : A
-  b0 : B zero
-
-claim : {f : A; t : B zero}
-claim = record {f = fcoe 0 1 (z. A) a0; t = tcoe 0 1 (z. B) ⟨zero⟩ b0}

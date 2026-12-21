@@ -15,19 +15,3 @@ from mathlib.RingTheory.MvPowerSeries.Basic use MvPowerSeries, MvPowerSeries-wra
 
 pub mod TopologicalSpace where
   abbrev pub via_mv_power_series {ℓ κ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} (x : TopologicalSpace ((α₁ →₀ ℕ) → α₂))
-      → TopologicalSpace (MvPowerSeries α₁ α₂)
-  via_mv_power_series x = record {
-    IsOpen = λ a. x.IsOpen (⇑ λ a'. ⇓ a (⇑ a'));
-    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
-    is_open_inter' = unfold MvPowerSeries Set in x.is_open_inter';
-    is_open_s_union' = unfold MvPowerSeries Set in x.is_open_s_union';
-  }
-
-pub mod MvPowerSeries where
-  pub mod WithPiTopology where
-    unfoldable abbrev pub uniform_space-cast {ℓ κ} :
-        {α₁ : Type ℓ} {α₂ : Type κ} (x : Filter (((α₁ →₀ ℕ) → α₂) × ((α₁ →₀ ℕ) → α₂)))
-        → Filter (MvPowerSeries α₁ α₂ × MvPowerSeries α₁ α₂)
-    unfolding MvPowerSeries
-    uniform_space-cast x = x

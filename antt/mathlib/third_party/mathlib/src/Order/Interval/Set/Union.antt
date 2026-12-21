@@ -34,38 +34,3 @@ mod Set where
   pub mod Ioc where
     pub from mathlib.Order.Interval.Set.Basic.Set.Ioc use eq-empty
     pub from mathlib.Order.Interval.Set.LinearOrder.Set.Ioc use subset-Ioc-union-Ioc
-
--- Union of consecutive intervals contains the interval defined by the initial and final points.
-pub Ioc-subset-bi_union-Ioc {ℓ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃oX : LinearOrder X⦄ (N : ℕ) (a : ℕ → X)
-    → Set.Ioc (a 0) (a N) ⊆ ⋃∈ (Finset.range N) λ (i : ℕ). Set.Ioc (a i) (a (i + 1))
-Ioc-subset-bi_union-Ioc N a = go N
-  where
-    go : (n : ℕ) → Set.Ioc (a 0) (a n) ⊆ ⋃∈ (Finset.range n) λ (i : ℕ). Set.Ioc (a i) (a (i + 1))
-    go zero = rw (Set.Ioc.eq-empty (lt_self_iff_false (a 0)).0) (Set.empty-subset _)
-    go (suc n) = le_trans (Set.Ioc.subset-Ioc-union-Ioc {b = a n}) (
-        simp (Finset.range-add-one, Finset.mem-insertᵖ)
-          (rw Set.i_union-i_union-eq-or_left
-            let s =
-                Set.union-subset_iff.0
-                  (Set.union-subset-union_right (Set.Ioc (a n) (a (n + 1))) (go n)) in
-              Set.union-subset_iff.1 (s.1, s.0)))
-
--- Union of consecutive intervals contains the interval defined by the initial and final points.
-pub Ico-subset-bi_union-Ico {ℓ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃oX : LinearOrder X⦄ (N : ℕ) (a : ℕ → X)
-    → Set.Ico (a 0) (a N) ⊆ ⋃∈ (Finset.range N) λ (i : ℕ). Set.Ico (a i) (a (i + 1))
-Ico-subset-bi_union-Ico zero a =
-    rw (Set.Ico.eq-empty (lt_self_iff_false (a 0)).0) (Set.empty-subset _)
-Ico-subset-bi_union-Ico (suc N) a =
-    let s =
-      Set.union-subset_iff.0
-        (Set.union-subset-union_right (Set.Ico (a N) (a (N + 1))) (Ico-subset-bi_union-Ico N a)) in
-    le_trans (Set.Ico.subset-Ico-union-Ico {b = a N}) (
-      simp
-        (λ (i : ℕ).
-            Set.i_union_congr_Prop {p = i ∈ᵖ Finset.range (N + 1)}
-              {q = i ≡ᵖ N ∨ᵖ i ∈ᵖ Finset.range N} {f₁ = λ _. Set.Ico (a i) (a (i + 1))}
-              (iff_by (ap (i ∈ᵖ◌) Finset.range-add-one ∙ Finset.mem-insertᵖ)) λ _. refl,
-          Set.i_union-i_union-eq-or_left)
-        (Set.union-subset_iff.1 (s.1, s.0)))

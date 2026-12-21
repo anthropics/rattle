@@ -14,19 +14,3 @@ fn replace() -> io::Result<()>
 {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
-    let mut file = options.open("new")?;
-    let _started = Instant::now();
-    Logged::set_len(&mut file, 4096)?;
-    Logged::sync_all(&mut file)?;
-    let _closed = file.close()?;
-    File::rename("new", "out")
-}
-
-fn main() -> u8
-    always io { specs.Kept specs.AllExpected io.log }
-{
-    match replace() {
-        Ok(()) => 0,
-        Err(_) => 1,
-    }
-}

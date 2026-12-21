@@ -10,15 +10,3 @@ open import LeftOut
 
 z : W
 z = w0 zero
-
-q : Sq
-q = sq zero refl
-
-r : E2
-r = e2 lzero
-
-t : D lzero
-t = d (c ℕ)
-
-untouched : ℕ
-untouched = suc zero

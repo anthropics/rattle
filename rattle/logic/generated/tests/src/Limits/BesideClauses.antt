@@ -25,29 +25,3 @@ mod _ (bounds : List (List Method)) where
             (λ call _. End call)
             (λ call _. panics_only_if (Panic call))
             requires run ensures)
-        (λ call _. BoundsEnd bounds call)
-        λ call _. panics_only_if (BoundsPanic bounds call)
-  is_total = (refl, refl)
-
-  never_panics :
-      Means
-        (λ _ _ Panic partial _ _ requires ensures run.
-          partial (λ call _. panics_only_if (Panic call)) requires run ensures)
-        (λ _ _. Lift {0, 𝓁} ⊥)
-        λ call _. panics_only_if (BoundsPanic bounds call)
-  never_panics = (refl, refl)
-
-  is_partial :
-      Means
-        (λ _ _ _ partial _ _ requires ensures run.
-          partial (λ _ _. any_effects) requires run ensures)
-        (λ _ _. Lift {0, 𝓁} ⊥)
-        λ _ _. any_effects
-  is_partial = (refl, refl)
-
-  ends_whatever_its_bounds_do :
-      Means
-        (λ _ _ _ _ total _ requires ensures run. total (λ _ _. no_effects) requires run ensures)
-        (λ _ _. Unit)
-        λ _ _. no_effects
-  ends_whatever_its_bounds_do = (refl, refl)

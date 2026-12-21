@@ -15,20 +15,3 @@ data Unit : Type 0 where
   tt : Unit
 
 -- bare: the builtins, nothing nearer bears the names
-UnitContr : Type 0
-UnitContr = IsContr {0} Unit
-
-EquivTy : Type 0 → Type 0 → Type 0
-EquivTy = λ A B. Equiv {0} A B
-
--- the file's own IsContr, another thing entirely; it shadows the builtin from here on
-IsContr : Type 1
-IsContr = Type 0 → Type 0
-
-F : IsContr
-F = λ X. X
-
--- … while Prim.IsContr is still the kernel's, and UnitContr (read before the shadow) converts
--- with it: the center tt, the contraction toward it by Unit's eliminator
-contract : Prim.IsContr {0} Unit
-contract = the UnitContr (record {0 = tt; 1 = λ u. elim Unit {0} (λ v. Path Unit v tt) (⟨j⟩ tt) u})

@@ -13,18 +13,3 @@ open import Cubical.Data.Nat.Base
 infix 4 _≡_
 data _≡_ {ℓ} {A : Type ℓ} (x : A) : A → Type ℓ where
   refl : x ≡ x
-
-own : suc zero + suc zero ≡ suc (suc zero)
-own = refl
-
--- A path assumed: under either reading of its type this is admitted.
-to-own : (x y : ℕ) → Path ℕ x y → x ≡ x
-to-own x y p = refl
-
--- A path proved.
-path : Path ℕ (suc zero + suc zero) (suc (suc zero))
-path = P.refl
-
--- 'to-own' takes a path: a constant one is a λ over the interval.
-use : suc zero ≡ suc zero
-use = to-own (suc zero) (suc zero) (λ _ → suc zero)

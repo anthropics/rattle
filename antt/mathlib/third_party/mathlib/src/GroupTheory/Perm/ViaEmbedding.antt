@@ -31,35 +31,3 @@ pub mod Equiv where
 
 pub mod Equiv where
   pub mod Perm where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      -- Version of `Equiv.Perm.via_fintype_embedding` that does not assume `Fintype`
-      unfoldable pub via_embedding : (e : Perm α) (ι : α ↪ β) → Perm β
-      via_embedding e ι = extend_domain e ⦃dp = classical_pred⦄ (of_injective ι.to_fun ι.inj'')
-
-      pub via_embedding_apply :
-          (e : Perm α) (ι : α ↪ β) (x : α) → ⟦ via_embedding e ι ⟧ (⟦ ι ⟧ x) ≡ ⟦ ι ⟧ (⟦ e ⟧ x)
-      unfolding DFunLike.coe via_embedding of_injective
-      via_embedding_apply e ι x =
-          extend_domain_apply_image e ⦃dp = λ a. Classical.prop_decidable (a ∈ᵖ Set.range ι.to_fun)⦄
-            (of_injective ι.to_fun (Embedding.inj' ι)) x
-
-      pub via_embedding_apply_of_not_mem :
-          (e : Perm α) (ι : α ↪ β) (x : β) (hx : x ∉ Set.range ⟦ ι ⟧) → ⟦ via_embedding e ι ⟧ x ≡ x
-      unfolding DFunLike.coe via_embedding
-      via_embedding_apply_of_not_mem e ι x hx =
-          extend_domain_apply_not-Subtype e ⦃dp = _⦄ (of_injective ι.to_fun (Embedding.inj' ι)) hx
-
-      -- `via_embedding` as a group homomorphism
-      unfoldable pub via_embedding_hom : (ι : α ↪ β) → Perm α →* Perm β
-      via_embedding_hom ι = extend_domain_hom ⦃dp = classical_pred⦄ (of_injective ι.to_fun ι.inj'')
-
-      pub via_embedding_hom_apply :
-          (e : Perm α) (ι : α ↪ β) → ⟦ via_embedding_hom ι ⟧ e ≡ via_embedding e ι
-      unfolding DFunLike.coe via_embedding via_embedding_hom extend_domain extend_domain_hom
-          subtype_congr
-      via_embedding_hom_apply e ι = refl
-
-      pub via_embedding_hom-Injective : (ι : α ↪ β) → Injective ⟦ via_embedding_hom ι ⟧
-      unfolding via_embedding_hom
-      via_embedding_hom-Injective ι =
-          extend_domain_hom-Injective ⦃dp = _⦄ (of_injective ι.to_fun (Embedding.inj' ι))

@@ -16,20 +16,3 @@ pub record Opened (A : Type 0) (B : Type 0) : Type 0 where
   pub o2 : B
 
 -- @generated Either
-pub data Either (A : Type 0) (B : Type 0) : Type 0 where
-  inl : (x : A) → Either A B
-  inr : (x : B) → Either A B
-
--- @generated fromL
-abbrev pub fromL : (A : Type 0) → (B : Type 0) → (x : Either A B) → (x' : B) → B
-fromL A B (inl a) b = b
-fromL A B (inr b') b = b'
-
--- @generated Tag
-pub data Tag (A : Type 0) (B : Type 0) : (x : A) → Type 0 where
-  tag : (a : A) → (x : B) → Tag A B a
-
--- @generated untag
-abbrev pub untag : (A : Type 0) → (B : Type 0) → {a : A} → (x : Tag A B a) → B
-untag A B (tag a b) = b
-

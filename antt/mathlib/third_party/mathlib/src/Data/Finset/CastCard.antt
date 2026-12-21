@@ -30,34 +30,3 @@ from mathlib.Prelude.Basic use
 pub mod Finset where
   pub from mathlib.Data.Finset.Card.Finset use
       card-erase-add-one, card-inter-add-card-union, card-sdiff_of_subset,
-      card-union-add-card-inter, card_mono
-  pub from mathlib.Data.Finset.Erase.Finset use erase
-mod Nat where
-  pub from mathlib.Data.Int.Cast.Basic.Nat use cast-sub
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one
-
-pub mod Finset where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃dα : DecidableEq α⦄
-      ⦃gR : AddGroupWithOne R⦄ {s : Finset α} where
-    -- `♯ (s ∖ ｛ a ｝) ≡ ♯ s - 1` if `a ∈ s`.
-    -- This result is casted to any additive group with 1,
-    -- so that we don't have to work with `ℕ`-subtraction.
-    pub cast-card-erase_of_mem : {a : α} (hs : a ∈ s) → ℕ↑ {R = R} (♯ (erase s a)) ≡ ℕ↑ (♯ s) - 𝟙
-    cast-card-erase_of_mem hs =
-        eq-sub_iff_add-eq.1 (rw (← card-erase-add-one hs, Nat.cast-add, Nat.cast-one))
-
-    pub cast-card-inter :
-        {t : Finset α} → ℕ↑ {R = R} (♯ (s ∩ t)) ≡ ℕ↑ (♯ s) + ℕ↑ (♯ t) - ℕ↑ (♯ (s ∪ t))
-    cast-card-inter =
-        eq-sub_iff_add-eq.1
-          (rw (← Nat.cast-add {R = R}, card-inter-add-card-union, Nat.cast-add {R = R}))
-
-    pub cast-card-union :
-        {t : Finset α} → ℕ↑ {R = R} (♯ (s ∪ t)) ≡ ℕ↑ (♯ s) + ℕ↑ (♯ t) - ℕ↑ (♯ (s ∩ t))
-    cast-card-union =
-        eq-sub_iff_add-eq.1
-          (rw (← Nat.cast-add {R = R}, card-union-add-card-inter, Nat.cast-add {R = R}))
-
-    pub cast-card-sdiff : {t : Finset α} (h : s ⊆ t) → ℕ↑ {R = R} (♯ (t ∖ s)) ≡ ℕ↑ (♯ t) - ℕ↑ (♯ s)
-    unfolding Monotoneᵖ
-    cast-card-sdiff {t} h = rw (card-sdiff_of_subset h, Nat.cast-sub (card_mono ⬝ s ⬝ t ⬝ h))

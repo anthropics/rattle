@@ -11,16 +11,3 @@ fn hash(first: &str, second: &str) -> u64 {
     Path::new(first).hash(&mut hasher);
     Path::new(second).hash(&mut hasher);
     hasher.finish()
-}
-
-fn main() {
-    println!("{}", hash("/usr//lib/./a/", "") == hash("/usr/lib/a", ""));
-
-    // These names are alike as polynomials in 0x9e37_79b9_7f4a_7c15, modulo 2^64.
-    println!("{}", hash("xacaaaaaaeacdafia", "") == hash("xeameabbeacaagaac", ""));
-
-    // A component's end counts, and so does a path's.
-    println!("{}", hash("a/bc", "") == hash("ab/c", ""));
-    println!("{}", hash("a/b", "c") == hash("a", "b/c"));
-    println!("{}", hash("/", "") == hash("", "/"));
-}

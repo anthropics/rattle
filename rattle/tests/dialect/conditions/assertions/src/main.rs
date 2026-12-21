@@ -8,12 +8,3 @@ fn count() -> u32 {
     debug_assert!({ calls += 1; true });
     debug_assert_eq!({ calls += 10; 1 }, 1, "a message with {}", calls);
     debug_assert_ne!({ calls += 100; 1 }, 2);
-    calls
-}
-
-fn main() {
-    println!("{} {}", cfg!(debug_assertions), count());
-    println!("{} {} {}", released::ARE_ON, released::count(), released::mode());
-    // A macro's assertion follows the crate that calls it.
-    println!("{} {}", released::counted!(), released::counted_there());
-}

@@ -18,22 +18,3 @@ pub fn clear(slot: &Mutex<u8, Leveled>)
     panics_only_if { ⊥ }
 {
     let mut guard = slot.lock();
-    *guard = 0;
-    guard.unlock();
-}
-
-pub fn peek(slot: &RwLock<u8, Leveled>) -> u8
-    total_if { specs.MayLock slot.now this-call.lock_limit }
-    panics_only_if { ⊥ }
-{
-    let guard = slot.read();
-    *guard
-}
-
-pub fn reset(slot: &RwLock<u8, Leveled>)
-    total_if { specs.MayLock slot.now this-call.lock_limit }
-    panics_only_if { ⊥ }
-{
-    let mut guard = slot.write();
-    *guard = 0;
-}

@@ -23,28 +23,3 @@ abbrev pub collections-linked_list-LinkedList-first_value : Shape
 collections-linked_list-LinkedList-first_value =
     with_fields [ with_fields [ null, null ], word 0, owner_with [ with_fields [] ] ]
 
-abbrev pub zero : IntTy → Shape
-zero ty = exactly (Ty.int ty) 0
-
-abbrev pub empty_row : Shape
-empty_row = with_fields [ owner_with [ exactly Ty.raw_pointer nowhere ], zero u16, zero u16, zero u16, zero u16 ]
-
-abbrev pub no_trend : Shape
-no_trend = with_fields [ zero u16 ]
-
-abbrev pub empty_tree : Shape
-empty_tree = with_fields [ with_fields [ empty_row, empty_vec ], word 0, no_trend, no_trend ]
-
-abbrev pub collections-btree_map-BTreeMap-first_value : Shape
-collections-btree_map-BTreeMap-first_value = with_fields [ with_fields [ empty_tree ] ]
-
-abbrev pub collections-btree_set-BTreeSet-first_value : Shape
-collections-btree_set-BTreeSet-first_value =
-    with_fields [ collections-btree_map-BTreeMap-first_value ]
-
-abbrev pub lang-rust-collections-btree_map-BTreeMap-first_value : Shape
-lang-rust-collections-btree_map-BTreeMap-first_value = with_fields [ empty_tree ]
-
-abbrev pub lang-rust-collections-btree_set-BTreeSet-first_value : Shape
-lang-rust-collections-btree_set-BTreeSet-first_value =
-    with_fields [ lang-rust-collections-btree_map-BTreeMap-first_value ]

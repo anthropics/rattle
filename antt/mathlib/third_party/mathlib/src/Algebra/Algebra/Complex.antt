@@ -11,15 +11,3 @@ from mathlib.Basic.Real.Basic use ℝ
 from mathlib.Instances.Parts.Algebra use basics, fields, modules
 from mathlib.Instances.Parts.Ring use complex_field, real_field
 from mathlib.Prelude.Base use SMul
-mod Module where
-  pub from mathlib.LinearAlgebra.Complex.Module.Module use complex_to_real
-
-pub mod Complex where
-  instance abbrev pub real_smul : SMul ℝ ℂ
-  real_smul =
-      SemigroupAction-to_smul ⦃sgα = _⦄
-        ⦃i = MulAction-to_semigroup_action ⦃mα = _⦄
-          ⦃i = DistribMulAction-to_mul_action ⦃mM = _⦄ ⦃mA = _⦄
-            ⦃i = Module-to_distrib_mul_action ⦃sR = _⦄ ⦃mM = _⦄ ⦃i = Module.complex_to_real ℂ⦄⦄⦄⦄
-
-pub from Complex use real_smul as Complex-real_smul

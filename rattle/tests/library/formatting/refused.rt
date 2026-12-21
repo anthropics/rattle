@@ -22,27 +22,3 @@ fn unopened_hole() -> String {
 fn expression_in_hole() -> String {
     format!("{a.b}")
 }
-
-fn unknown_name() -> String {
-    format!("{a}")
-}
-
-fn repeated_name() -> String {
-    format!("{a}", a = 1, a = 2)
-}
-
-fn positional_after_named() -> String {
-    format!("{a} {}", a = 1, 2)
-}
-
-fn narrow_width() -> String {
-    format!("{:width$}", 1, width = 2u8)
-}
-
-fn no_impl() -> String {
-    format!("{:?}", Opaque)
-}
-
-fn exponent() -> String {
-    format!("{:e}", 1.0)
-}

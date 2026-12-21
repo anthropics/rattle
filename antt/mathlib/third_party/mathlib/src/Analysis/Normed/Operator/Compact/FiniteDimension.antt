@@ -32,36 +32,3 @@ from mathlib.Topology.Compactness.LocallyCompact use weakly_locally_compact_spac
 use std.Logic.Iff
 pub mod FiniteDimensional where
   pub from mathlib.Topology.Algebra.Module.FiniteDimension.FiniteDimensional use
-      of_LocallyCompactSpace
-pub mod IsCompactOperator where
-  pub from mathlib.Analysis.Normed.Operator.Compact.Basic.IsCompactOperator use
-      id_iff_LocallyCompactSpace
-mod LocallyCompactSpace where
-  pub from mathlib.Analysis.Normed.Operator.Compact.Basic.LocallyCompactSpace use
-      of_IsCompactOperator-id
-  pub from mathlib.Topology.Algebra.Module.FiniteDimension.LocallyCompactSpace use
-      of_FiniteDimensional_of_complete
-
-pub mod IsCompactOperator where
-  pub id_iff_FiniteDimensional {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃cpl𝕜 : CompleteSpace 𝕜⦄
-      {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-      ⦃tE : TopologicalSpace E⦄ ⦃t2E : T2Space E⦄ ⦃tagE : IsTopologicalAddGroup E⦄
-      ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ ⦃lc𝕜 : LocallyCompactSpace 𝕜⦄
-      → IsCompactOperator (id {α = E}) ↔ FiniteDimensional 𝕜 E
-  id_iff_FiniteDimensional {𝕜} {E} =
-      Iff.trans id_iff_LocallyCompactSpace
-        (λ lc. let instance i = lc in FiniteDimensional.of_LocallyCompactSpace 𝕜,
-          λ fd. LocallyCompactSpace.of_FiniteDimensional_of_complete 𝕜 E ⦃fdKV = fd⦄)
-
-pub mod FiniteDimensional where
-  -- If the identity operator of a Banach space over a nontrivially normed field is compact,
-  -- then the space is finite dimensional.
-  pub of_IsCompactOperator-id {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃cpl𝕜 : CompleteSpace 𝕜⦄
-      {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-      ⦃tE : TopologicalSpace E⦄ ⦃t2E : T2Space E⦄ ⦃tagE : IsTopologicalAddGroup E⦄
-      ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ (h : IsCompactOperator (id {α = E}))
-      → FiniteDimensional 𝕜 E
-  of_IsCompactOperator-id {𝕜} h =
-      let instance i = LocallyCompactSpace.of_IsCompactOperator-id h in of_LocallyCompactSpace 𝕜

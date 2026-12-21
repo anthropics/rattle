@@ -13,17 +13,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev R : Type 0
-R = (a : ℕ) × ℕ
-
-data F (a b : R) : Type 0 where
-  mkF : F a b
-
-abbrev vvD : (h : R → ℕ) {w : R} → F w (zero , h w)
-vvD h = mkF
-
-abbrev lemmaD : {r : R} → F r r → ℕ
-lemmaD x = zero
-
-abbrev testD : (h : R → ℕ) → ℕ
-testD h = lemmaD (vvD h)

@@ -21,26 +21,3 @@ round-trip : from_ℕᵇ (to_ℕᵇ x) ≡ x
 round-trip = from_ℕᵇ-to_ℕᵇ x
 
 round-trip-refl : round-trip ≡ refl
-unfolding round-trip from_ℕᵇ-even from_ℕᵇ-odd from_ℕᵇ-to_ℕᵇ
-round-trip-refl = refl
-
-carried-zero : x +ᵇ b0 ≡ x
-carried-zero = +ᵇ-zero x
-
-carried-comm : x +ᵇ y ≡ y +ᵇ x
-carried-comm = +ᵇ_comm x y
-
-fast-comm : x +ᶠ y ≡ y +ᶠ x
-fast-comm = +ᶠ_comm x y
-
-value : to_ℕᵇ (x +ᶠ y) ≡ 16 + 17
-value = to_ℕᵇ-+ᶠ x y
-
-value-refl : value ≡ refl
-unfolding value double-+ to_ℕᵇ-+ᶠ to_ℕᵇ-sucᵇ
-value-refl = refl
-
-carried-comm-refl : ap to_ℕᵇ carried-comm ≡ refl
-unfolding carried-comm +ᵇ_comm from_ℕᵇ-even from_ℕᵇ-odd from_ℕᵇ-to_ℕᵇ to_ℕᵇ-from_ℕᵇ to_ℕᵇ-sucᵇ
-    Fiber-path
-carried-comm-refl = refl

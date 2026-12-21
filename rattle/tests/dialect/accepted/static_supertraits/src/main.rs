@@ -13,17 +13,3 @@ trait Exhibit {
 
 struct Museum;
 
-impl Exhibit for Museum {
-    type Piece<C: Coin> = &'static C;
-}
-
-impl<'a> Exhibit for &'a Museum {
-    type Piece<C: Coin> = &'a C;
-}
-
-fn main() {
-    let dime = 10;
-    let owned: <Museum as Exhibit>::Piece<u8> = &25;
-    let loaned: <&Museum as Exhibit>::Piece<u8> = &dime;
-    assert!(*owned + *loaned == 35);
-}

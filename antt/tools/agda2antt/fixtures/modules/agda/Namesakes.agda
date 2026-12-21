@@ -13,18 +13,3 @@ module N where
   record R : Set where
     field
       N k : ℕ
-
-  p : R
-  p = record { N = T ; k = one }
-
-  agda2antt-modules : ℕ
-  agda2antt-modules = R.N p
-
-module T where
-  x y z : ℕ
-  x = one
-  y = suc x
-  z = suc y
-
-u : ℕ
-u = suc N.agda2antt-modules

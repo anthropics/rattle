@@ -8,13 +8,3 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-both : ℕ → ℕ → ℕ
-both a b = a
-
-mutual
-  even : ℕ → ℕ
-  even zero = zero
-  even (suc n) = odd n
-
-  odd : ℕ → ℕ
-  odd n = both (even n) ?

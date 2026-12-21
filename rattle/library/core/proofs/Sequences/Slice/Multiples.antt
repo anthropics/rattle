@@ -25,30 +25,3 @@ pub before_the_end :
     (len size : ℕ) → len % size ≡ 0 → 0 < size → size ≤ len → (len - 1) % size ≡ size - 1
 before_the_end len size whole positive fits =
     let rest = one_less len size whole fits in
-    let parts : len - 1 ≡ size - 1 + size * ((len - size) / size) =
-      omega only (div-add-mod (len - size) size, rest, positive, fits) in
-    ap (λ it. it % size) parts
-    ∙ add-mul-mod_self_left (size - 1) size ((len - size) / size)
-    ∙ mod-eq_of_lt {n = size - 1} (omega only positive)
-
-pub counted : (len size : ℕ) → len % size ≡ 0 → 0 < size → (len + size - 1) / size ≡ len / size
-counted len size whole positive =
-    let parts : len + size - 1 ≡ size - 1 + size * (len / size) =
-      omega only (div-add-mod len size, whole, positive) in
-    let none = div-eq_of_lt {n = size - 1} {m = size} (omega only positive) in
-    let sum = add-mul-div_left (size - 1) (len / size) positive in
-    ap (λ it. it / size) parts ∙ omega only (sum, none)
-
-pub same_remainder : {A : Type 0} (items : List A) (passed size : ℕ)
-    → passed % size ≡ 0
-    → passed ≤ length items
-    → let rest = drop passed items in
-      drop (length rest - length rest % size) rest ≡ drop (length items - length items % size) items
-same_remainder items passed size whole fits =
-    let left = length (drop passed items) in
-    let is_left = length-drop passed items in
-    let parts : left + size * (passed / size) ≡ length items =
-      omega only (div-add-mod passed size, whole, is_left, fits) in
-    let over = sym (add-mul-mod_self_left left size (passed / size)) ∙ ap (λ it. it % size) parts in
-    drop-drop (left - left % size) passed items
-    ∙ ap (λ count. drop count items) (omega only (over, mod-le left size, is_left, fits))

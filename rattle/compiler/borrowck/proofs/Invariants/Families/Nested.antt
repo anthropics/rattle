@@ -30,35 +30,3 @@ families-nested-bound_witness = record {
             (last : Ty)
             → EndsAt home.table.now last now.value
             → EndsAt home.table.now last now.args.ty;
-      };
-}
-
-abbrev pub families-nested-innermost : goal.families-nested-innermost-given {0}
-families-nested-innermost = record {
-  inward = λ now.
-      let table = now.args.home.table.now in
-      record {
-        has : Has table now.binding;
-        value : HasChild table now.binding;
-        head : (node_at table now.binding).head ≡ Head.Binding now.index;
-        nested : IsNested table now.args.outer now.supertraits now.binding;
-      };
-}
-
-abbrev pub families-nested-wrap : goal.families-nested-wrap-given {0}
-families-nested-wrap = record {
-  loop-supertraits = λ now.
-      let old = now.args.relations.old.tables in
-      let later = now.relations.old.tables in
-      record {
-        grows : Grows old later;
-        valid : IsArgument later now.argument;
-        shown : assumed_in now.args.inner ≡ None → assumed_in now.argument ≡ None;
-        fixes :
-            (trait last : ℕ)
-            → Leads (world old) trait now.args.supertraits last
-            → Fixes (world old) old.rows last (role_in old now.args.inner)
-            → (reached : ℕ) × Leads (world old) trait now.supertraits reached
-              × Fixes (world old) later.rows reached (role_in later now.argument);
-      };
-}

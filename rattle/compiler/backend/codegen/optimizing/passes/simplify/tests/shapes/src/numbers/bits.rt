@@ -23,27 +23,3 @@ fn walks(f: &mut Func, op: BinOp) {
     set(f, place, reg(START));
     set(f, left, imm(0));
     set(f, sum, imm(1));
-    jump(f, entry, head);
-    build::start(f, head);
-    branch(f, head, words(Cond::Eq, left, imm(0)), empty, some);
-    build::start(f, empty);
-    branch(f, empty, words(Cond::Eq, place, reg(END)), after, refill);
-    build::start(f, refill);
-    load(f, Width::W64, left, at(place, 0));
-    bin(f, BinOp::Add, place, reg(place), imm(8));
-    jump(f, refill, head);
-    build::start(f, some);
-    bin(f, BinOp::Mul, sum, reg(sum), reg(left));
-    bin(f, BinOp::Sub, below, reg(left), imm(1));
-    bin(f, op, left, reg(left), reg(below));
-    jump(f, some, head);
-    build::start(f, after);
-    give(f, after, reg(sum));
-}
-
-pub fn cases(r: &mut Run) {
-    walks(&mut r.f, BinOp::And);
-    assert!(loops(r.simplified(true)) == 2);
-    walks(&mut r.f, BinOp::Mul);
-    assert!(loops(r.simplified(true)) == 1);
-}

@@ -11,15 +11,3 @@ from std.Path use refl
 pub shared-spots-laid-access-taker-returns : goal.shared-spots-laid-access-taker-returns-goal
 shared-spots-laid-access-taker-returns known = elim known.after-match-statement.branch [
   | inl way ↦
-      let (place, is_load, same) = way.is_loaded.ensures.value way.if-is_loaded.is in
-      rw way.value-is (
-        taken place (rw (way.in-Assign.is, ← is_load) refl) same
-          (rw way.deref.ensures.value at (way.holds.ensures.value way.if-holds.is)))
-  | inr (inl way) ↦ rw way.value-is (
-      given way.in-Store.field-0 way.in-Copy.field-0
-        (rw (way.in-Store.is, way.in-Copy.is) refl, refl)
-        (way.is_same.ensures.value way.if-is_same.is)
-        (rw way.deref-then-is_same.ensures.value at
-          (way.holds-then-is_same.ensures.value way.if-holds-then-is_same.is)))
-  | inr (inr way) ↦ rw way.value-is tt
-]

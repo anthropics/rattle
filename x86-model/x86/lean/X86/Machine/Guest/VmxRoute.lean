@@ -34,38 +34,3 @@ def beforeInit : Bool :=
   g.injecting || g.oneElement || g.apicWrite.isSome || g.trapExit.isSome || g.lockExit
 
 def beforeTimer : Bool := g.beforeInit || g.mtfExit || g.trapDue r
-
-def beforeNmi : Bool := g.beforeTimer r || g.timerDue timer || g.nmiWindowOpen r
-
-def beforeInterrupt : Bool := g.beforeNmi r timer || g.takesInterruptWindow r
-
-/-! ## Routes -/
-
-def unlessEarly (waits : Bool) : Bool :=
-  if g.exitsEarly then g.beforeTimer r || g.timerDue timer else waits
-
-def exitsWait : Bool := g.delaysExits && r.interruptShadow != .none
-
-def exitDelayed (c : VmxControl) : Bool := g.vmcs.has c && g.exitsWait r
-
-/-- SDM 3C 32.6. -/
-def notifies (vector : Bits 8) : Bool :=
-  g.vmcs.has .postedInterrupts && Bits.zext 64 vector == g.vmcs.get Vmcs.notificationVector
-
-def route : Arrival → Route
-  | .init => Route.divert.unless (g.beforeInit || g.exitsWait r)
-  | .sipi => Route.divert.unless g.beforeInit
-  | .nmi =>
-    (Route.divertIf (g.vmcs.has .nmiExiting)).unless
-      (g.unlessEarly r timer (g.beforeNmi r timer || g.exitDelayed r .nmiExiting ||
-        (r.nmiBlocked && !g.vmcs.has .virtualNmis)))
-  | .interrupt | .doorbell =>
-    (Route.divertIf (g.vmcs.has .interruptExiting)).unless
-      (g.unlessEarly r timer (g.beforeInterrupt r timer || g.exitDelayed r .interruptExiting))
-  | .user => Route.deliver.unless (g.beforeInterrupt r timer)
-  | .virtualNmi => Route.divert.unless !g.nmiWindowOpen r
-  | .owed => Route.divert.unless !(g.beforeTimer r || g.takesInterruptWindow r)
-  | .preemption => .divert
-
-end VmxGuest
-end X86

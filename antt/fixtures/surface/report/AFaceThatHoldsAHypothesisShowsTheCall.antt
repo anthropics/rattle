@@ -25,29 +25,3 @@ plain (sq t i) = ?
 abbrev beneath-a-λ : T → ℕ → ℕ
 beneath-a-λ leaf = λ y. y
 beneath-a-λ (n1 t) = twice (beneath-a-λ t)
-beneath-a-λ (n2 t) = λ y. beneath-a-λ t y
-beneath-a-λ (sq t i) = λ y. ?
-
-data Box : ℕ → Type 0 where
-  box : (k : ℕ) → Box k
-
-abbrev twice' : {A : Type 0} → (A → A) → A → A
-twice' = λ f. λ x. f (f x)
-
-abbrev with-an-implicit : {k : ℕ} → T → Box k → Box k
-with-an-implicit leaf = λ y. y
-with-an-implicit (n1 t) = twice' (with-an-implicit t)
-with-an-implicit (n2 t) = λ y. with-an-implicit t y
-with-an-implicit (sq t i) = ?
-
-abbrev by-value : T → ℕ → ℕ
-by-value leaf = λ y. y
-by-value (n1 t) = λ y. suc y
-by-value (n2 t) = λ y. y
-by-value (sq t i) = ?
-
-abbrev hidden : T → ℕ → ℕ
-hidden leaf = λ y. y
-hidden (n1 t) = twice (hidden t)
-hidden (n2 t) = λ y. hidden t y
-hidden (sq t i) = λ hidden. ?

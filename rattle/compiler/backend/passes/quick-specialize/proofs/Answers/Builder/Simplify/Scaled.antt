@@ -17,21 +17,3 @@ builder-simplify-scaled-source-product-requires known =
 
 pub builder-simplify-scaled-source-size-requires :
     goal.builder-simplify-scaled-source-size-requires-goal
-builder-simplify-scaled-source-size-requires known =
-    let b = known.args.b.now in
-    let is = known.in-Binary.is in
-    let small : known.args.bytes < 2 ^ 31 =
-      grind_qf only (known.source-product.ensures.constant, is) in
-    is_row b _ (
-      operand_exists b known.requires.0 known.args.bytes known.source-product.result _
-        (found_at b.out _ (known.source-product.ensures.row small)) (rw is (inr (inl refl))))
-
-pub builder-simplify-scaled-constant_at-ty-requires :
-    goal.builder-simplify-scaled-constant_at-ty-requires-goal
-builder-simplify-scaled-constant_at-ty-requires known =
-    let b = known.args.b.now in
-    let is = known.in-Binary.is in
-    let small : known.args.bytes < 2 ^ 31 =
-      grind_qf only (known.source-product.ensures.constant, is) in
-    operand_exists b known.requires.0 known.args.bytes known.source-product.result _
-      (found_at b.out _ (known.source-product.ensures.row small)) (rw is (inr (inl refl)))

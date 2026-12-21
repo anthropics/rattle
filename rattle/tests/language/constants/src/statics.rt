@@ -28,32 +28,3 @@ const fn pick(reads: bool) -> u32 {
 static POINTER: &u32 = &EARLY;
 static EARLY: u32 = pick(false);
 static LATE: u32 = pick(true);
-
-static SPELLED: usize = initial(spelled());
-
-const fn initial(word: &str) -> usize {
-    match word.as_bytes() {
-        [first, _rest @ ..] => (*first - b'a') as usize,
-        [] => spelled().len(),
-    }
-}
-
-/// The strings in its lengths have the same id as its own.
-const fn spelled() -> &'static str {
-    let _: ([u8; 2], [u8; 5]) = ([0; initial("cat")], [0; initial("fox")]);
-    "hen"
-}
-
-static WIDTH: usize = 3;
-
-fn row() -> [u8; WIDTH] {
-    [0; WIDTH]
-}
-
-pub fn check() -> bool {
-    FIRST.next.next.weight == 3
-        && *FIRST.other_weight == 6
-        && LATE == 6
-        && SPELLED == 7
-        && row().len() == 3
-}

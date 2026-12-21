@@ -32,36 +32,3 @@ pub fn messages<M: Bytes + Default>(g: &Globals, item: ItemRef) -> Vec<M> {
     }
 }
 
-/// The whole session.
-pub fn write(g: &Globals, header: &Header<'_>) -> Vec<u8> {
-    write_under::<Globals>(g, header)
-}
-
-/// The same of a session that is clean if a `K` checked it.
-pub fn write_under<K: 'static>(g: &Globals, header: &Header<'_>) -> Vec<u8> {
-    let mut out = Vec::new();
-    out.str("antt stored items 2");
-    out.str(header.build);
-    out.str(header.made_by);
-    out.u8(session_byte::<K>(g));
-    let items = list(g);
-    let places: std::collections::HashMap<ItemRef, u32> =
-        (items.iter().zip(0..)).map(|(l, n)| (l.item, n)).collect();
-    out.count(items.len());
-    for l in &items {
-        // (the lister's three; that they stand before THIS item's messages is believed)
-        out.u8(kind_byte(l.item));
-        out.str(&l.name);
-        out.u32(places[&l.item]);
-        out.u8(l.admission_byte());
-        for (digest, m) in l.digests.iter().zip(messages::<Vec<u8>>(g, l.item)) {
-            out.extend_from_slice(&digest.0);
-            out.bytes(&m);
-        }
-        let mut beside = Vec::new();
-        let mentions = Vec::from_iter(g.mentions_of(l.item).iter().map(|m| places[m]));
-        crate::beside::write(g, l.item, &mentions, &mut beside);
-        out.bytes(&beside);
-    }
-    out
-}

@@ -22,26 +22,3 @@ pub fn add(errors: &mut [Error], source: &Crate<'_>) {
         {
             message.push_str(&format!("\n{note}"));
         }
-    }
-}
-
-#[never_panics]
-fn note_for(message: &str, is_in_source: bool) -> Option<&'static str> {
-    if is_in_source {
-        return message.contains("⊔ 𝓁` (found)").then_some(ANSWERS_LEVEL);
-    }
-    if message.contains("can't infer the level argument {𝓁}") {
-        return Some(LEMMAS_LEVEL);
-    }
-    for words in [
-        "`.old` projects from",
-        "`.now` projects from",
-        "no field `old`",
-        "no field `now`",
-    ] {
-        if message.contains(words) {
-            return Some(MEASURES_VIEW);
-        }
-    }
-    None
-}

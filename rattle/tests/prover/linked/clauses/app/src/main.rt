@@ -9,13 +9,3 @@ fn quiet() -> u8 {
 }
 
 #[unsafe(defines(passes::halve))]
-fn halve(value: u8) -> u8 {
-    value / 2
-}
-
-fn main() -> u8
-    always io { ⊥ }
-    ensures io { result ≡ 4 }
-{
-    passes::halve(passes::quiet())
-}

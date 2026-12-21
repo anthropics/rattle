@@ -31,36 +31,3 @@ pub struct Span {
 impl Model for Span {
     ghost Value = { ℕ × ℕ };
     ghost Span = { λ start end. (start, end) };
-}
-
-#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Entry<T> {
-    id: Id,
-    item: T,
-    is_live: bool,
-}
-
-impl<T> Model for Entry<T> {
-    ghost Value = { specs.Entry T };
-    ghost Entry = { λ id item is_live. record { id = id; item = item; is_live = is_live } };
-}
-
-#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Handle<T>(u16, PhantomData<T>);
-
-impl<T> Model for Handle<T> {
-    ghost Value = { ℕ };
-    ghost Handle = { λ number _. number };
-}
-
-#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Slot {
-    Free,
-    Taken(u8),
-}
-
-impl Model for Slot {
-    ghost Value = { Option ℕ };
-    ghost Free = { None };
-    ghost Taken = { λ it. Some it };
-}

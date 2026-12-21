@@ -18,23 +18,3 @@ rattle_library(
         "//compiler/backend/x86/machine",
         "//compiler/base",
         "//compiler/lemmas/goals:goal_lemmas",
-        "//compiler/limits",
-        "//compiler/mir",
-        "//library/std",
-    ],
-)
-
-theorem_test(
-    name = "to_mid_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":to_mid_tests.tests",
-)
-
-rattle_test(
-    name = "to_mid_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":to_mid_tests",
-    proved = False,
-)

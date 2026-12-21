@@ -32,36 +32,3 @@ impl<T: Key + Show> Index<usize> for Set<T> {
         &self.0
     }
 }
-
-impl<T: Key + Show + Default> Default for Set<T> {
-    fn default() -> Self {
-        Set(T::default())
-    }
-}
-
-fn indexed(set: &Set<Second>) -> u8 {
-    set[0]
-}
-
-fn hidden(set: Set<Second>) -> impl Look {
-    set
-}
-
-#[derive(Default)]
-struct Derived(Set<Second>);
-
-trait Stare: Look {}
-
-impl Stare for Set<Second> {}
-
-trait Source {
-    type Item: Look;
-}
-
-impl Source for bool {
-    type Item = Set<Second>;
-}
-
-impl Source for char {
-    type Item = Set<u8>;
-}

@@ -19,23 +19,3 @@ pub walk-deciding-picked-impl-Nested-Wanted-for-Walk-resume-returns :
 walk-deciding-picked-impl-Nested-Wanted-for-Walk-resume-returns known = record {
   goes = elim known.match-frame.branch [
     | inl way ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-    | inr way ↦ bridge.but (way.value-is 0) (
-        simp way.value-is
-          (λ how.
-              let it = rw way.in-ForNo.is at how.awaits.lower in
-              lift (
-                Emits-flag how.old _ _ _ how.task.x way.in-ForNo.test it.1.dst it.0 how.inner.x _ _
-                  _ it.1.live it.1.def it.2 how.returned.lower way.choose.ensures.value),
-            refl))
-  ];
-  descends = elim known.match-frame.branch [
-    | inl way ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-    | inr way ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-  ];
-}

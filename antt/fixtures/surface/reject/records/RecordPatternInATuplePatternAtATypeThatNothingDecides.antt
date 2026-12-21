@@ -6,11 +6,3 @@
 -- the tuple that waited for that type is read. Its first component is a record's value, which needs its type as the pattern does: so nothing says what the part is.
 -- twin: accept/records/RecordPattern.antt; its `waits-inside`; broken: the tuple's component says no type
 data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-apply : {A : Type 0} → A → (A → ℕ) → ℕ
-apply a k = k a
-
-w : ℕ
-w = apply (record { x = zero } , zero) (λ (record { x = a } , b). a)

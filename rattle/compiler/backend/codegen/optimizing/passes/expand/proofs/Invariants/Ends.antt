@@ -21,26 +21,3 @@ ends-block = record {
           now.row-initial ≤ (
             now.row-initial
             + (get_or now.args.f.now.blocks now.args.label.id (record {
-              insts = record { first = 0; len = 0 };
-              term = mid-Jump (record { id = 0 });
-            })).insts.len)
-          → at ≤ (
-              now.row-initial
-              + (get_or now.args.f.now.blocks now.args.label.id (record {
-                insts = record { first = 0; len = 0 };
-                term = mid-Jump (record { id = 0 });
-              })).insts.len))
-        now.row
-        λ row-at.
-          Sized now.out.old
-          × Filling now.f.now now.out-initial.old now.out.old now.label.id
-              (end_of now.f.now (block_row now.f.now now.label.id).term) now.label.id
-              now.row-initial (row-at - now.row-initial);
-}
-
-abbrev pub ends-part : goal.ends-part-given {0}
-ends-part = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Sized now.out.old × (b-at ≤ now.f.now.nblocks) × Doing now.f.now now.out.old b-at;
-}

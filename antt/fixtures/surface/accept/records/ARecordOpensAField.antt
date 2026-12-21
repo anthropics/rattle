@@ -22,27 +22,3 @@ record End : Type 0 where
   last : At middle.n
 
 short : (c : End) → At c.n
-short c = c.known
-
-long : (c : End) → At c.middle.start.n
-long c = short c
-
-up : End → Start
-up c = c.start
-
-step : (c : Middle) → At c.n → End
-step c o = record { middle = c; last = o }
-
-record Other : Type 0 where
-  m : ℕ
-
-record Both : Type 0 where
-  k : ℕ
-  end : End
-  open end use *
-  other : Other
-  open other use *
-  both : At end.n → At other.m
-
-use-both : (c : Both) → At c.n → At c.m
-use-both c = c.both

@@ -16,20 +16,3 @@ finish-open-invariant_of-g known = record {
   targeted = grind_qf;
   joined = grind_qf;
   visited = grind_qf;
-  queued = grind_qf;
-  opened =
-      rw known.push.ensures.items
-        (each_pushed _ _ known.ranges.g-invariant.opened _ known.requires);
-  buying = grind_qf;
-  has_bought = grind_qf;
-  spanned = grind_qf;
-  has_names = grind_qf;
-  has_owners = grind_qf;
-  has_links = grind_qf;
-  linked = grind_qf;
-  surveyed = grind_qf;
-}
-
-pub finish-open-returns-clause-adjusts : goal.finish-open-returns-clause-adjusts-goal
-finish-open-returns-clause-adjusts known =
-    rw (ended_at known.args.g known.end-g) λ _ _. stays _ λ _ _. adds_nothing _

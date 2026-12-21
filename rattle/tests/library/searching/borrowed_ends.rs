@@ -16,21 +16,3 @@ fn counts<K: Ord>(keys: &BTreeSet<K>, low: &K, high: &K) -> [usize; 3] {
     [
         keys.range(..).count(),
         keys.range(low..high).count(),
-        keys.range((Excluded(low), Unbounded)).count(),
-    ]
-}
-
-fn main() {
-    let names = ["ant", "bee", "cat", "dog"].map(|name| (name.to_string(), name.as_bytes()[0]));
-    let mut map = BTreeMap::from(names);
-    map.range_mut::<String, _>(..)
-        .for_each(|(_, value)| *value += 1);
-    println!("{:?}", map.range("b".to_string()..).collect::<Vec<_>>());
-
-    let shared = BTreeSet::from([1, 4, 9].map(Rc::new));
-    println!("{:?}", shared.range::<i32, _>(2..=9).collect::<Vec<_>>());
-
-    let numbers = BTreeSet::from([1u8, 4, 9]);
-    println!("{} {:?}", within(&numbers, 2..), counts(&numbers, &1, &9));
-    println!("{} {} {}", numbers.range(..).count(), numbers.range(&2..&9).count(), numbers.range(..5).count());
-}

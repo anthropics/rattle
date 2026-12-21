@@ -20,24 +20,3 @@ from Rattle.o3_tracking.specs.Known use Known, Run
 from Rattle.o3_tracking.specs.Within use Taken
 from RattleFunction.Cache use no_updates
 from RattleMachine.Thread use Computation
-from RattleTables.Executable use IsPlaced
-from std.List use [], ◌∷◌
-from std.Path use ◌≡◌
-
-pub is_placed : (it : Run) → IsPlaced (executable it)
-is_placed it = (it.call.scene.host.has_table_runtime.data_agree.are_tables _ no_updates).is_placed
-
-pub reads_cache :
-    {it : Run} {taken : Taken} {known : Known} {now : MirState} {tree : Computation}
-    (number register : ℕ) (pointer : Operand) (at : ℕ) (Holds : Claim) (to : Code)
-    → (it.call.scene.names.callee number).action ≡ atomic atomic_load 8
-    → IsFresh it taken register
-    → FindsSure it taken
-        (Mid.call number [ pointer ] [ register ] ∷ to.0, to.1)
-        to known now tree
-        (λ regs _. (operand regs pointer ≡ at) × MayHold it now.tables.view at Holds)
-        (Operand.Reg (record { id = register }))
-        Holds
-reads_cache {it} {taken} number register pointer at Holds to is_action fresh =
-    Reading.reads_cache number pointer _ at Holds is_action
-      (mid_access it taken number [ pointer ] (record { id = register }) 8 to fresh)

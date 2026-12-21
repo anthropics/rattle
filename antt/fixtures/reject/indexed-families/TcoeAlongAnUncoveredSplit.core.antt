@@ -6,10 +6,3 @@
 -- Twin: accept/indexed-families/TcoeAlongAnUncoveredSplitTwin.
 
 data Unit : Type 0 where
-  tt : Unit
-
-data Wrap (P : {} → Type 0) : {} → Type 0 where
-  wrap : P (record {}) → Wrap P (record {})
-
-bad : Wrap (λ _. Unit) (record {})
-bad = tcoe 0 1 (z. Wrap (λ _. [z = 0 ↦ Unit | z = 1 ↦ Unit])) ⟨record {}⟩ (wrap tt)

@@ -15,19 +15,3 @@ from std.Path use ap, fun_ext, sym, ◌∙◌, ◌≡◌
 pub kept-parts-impl-Grouped-remove-in_bounds-value :
     goal.kept-parts-impl-Grouped-remove-in_bounds-value-goal
 kept-parts-impl-Grouped-remove-in_bounds-value known =
-    let old = known.args.self.old in
-    let said =
-      (known.remove-part.ensures.value bridge.default_hasher).0
-      ∙ ap (lookup old.by_id) (fun_ext λ other. grind_qf) in
-    rw known.deref_mut.ensures.before (
-      known.ranges.self-invariant.has_groups known.args.id _
-        (sym (rw known.in_ok-part.is at (bridge.had old.by_id known.args.id said))))
-
-pub kept-parts-impl-Parts-add-groups-preserved :
-    goal.kept-parts-impl-Parts-add-groups-preserved-goal
-kept-parts-impl-Parts-add-groups-preserved known =
-    let steps : known.groups.groups-iterator ≡ known.in-Some-next.field-0
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next.is at known.next-2.ensures.value.lower in
-    (known.members.invariant.0,
-      rest_of (λ cut. cut.end ≤ length known.args.order.now) steps known.groups.invariant.1)

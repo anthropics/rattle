@@ -22,27 +22,3 @@ data Tree : Type 0 where
   node : Tree → Tree → Tree
 
 abbrev go : (n : ℕ) (A : Type 0) → T n A → 𝕀 → A
-go zero A x j = x j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j
-go (suc n) A x j = go n A (go n (T n A) x j) j
-
-abbrev go' : (n : ℕ) (A : Type 0) → T n A → 𝕀 → A
-go' zero A x j = x j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j
-go' (suc n) A x j = go' n A (go' n (T n A) x j) j
-
-abbrev go'' : (n : ℕ) (A : Type 0) → T n A → 𝕀 → A
-go'' zero A x j = x j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j j
-go'' (suc n) A x j = go'' n A (go'' n (T n A) x j) j
-
-abbrev tree : ℕ → Bits → ℕ → Tree
-tree zero w v = leaf w v
-tree (suc n) w v = node (tree n (o w) v) (tree n (i w) v)
-
-abbrev tree' : ℕ → Bits → ℕ → Tree
-tree' zero w v = leaf w v
-tree' (suc n) w v = node (tree' n (o w) v) (tree' n (i w) v)
-
-abbrev Goal : ℕ → ℕ → ℕ → Type 0
-Goal a b c = Id ℕ a b × Id ℕ c b × Id Tree (tree zero e a) (tree' zero e c)
-
-abbrev test : (x : T (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))) ℕ) (j : 𝕀) → Goal (go (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))) ℕ x j) (go' (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))) ℕ x j) (go'' (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))) ℕ x j)
-test x j = (refl, refl, refl)

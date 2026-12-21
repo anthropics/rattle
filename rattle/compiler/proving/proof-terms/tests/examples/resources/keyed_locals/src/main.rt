@@ -8,13 +8,3 @@ use std::collections::{BTreeMap, HashMap};
 
 std::thread_local! {
     static HASHED: HashMap<u8, u8> = HashMap::new();
-}
-
-std::thread_local! {
-    static SORTED: RefCell<BTreeMap<isize, u8>> = const { RefCell::new(BTreeMap::new()) };
-}
-
-fn main() {
-    HASHED.with(|it| it.len());
-    SORTED.with(|_| ());
-}

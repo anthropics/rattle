@@ -20,24 +20,3 @@ distances_tile : (k : ℕ) → k < 29 → distance_base k + 2 ^ distance_extra k
 unfolding distance_base distance_extra
 distances_tile =
     eq_of_all_below 29 (λ k. distance_base k + 2 ^ distance_extra k) (λ k. distance_base (k + 1))
-      refl
-
--- n codes of these many bits, in a row
-abbrev row : (n bits first : ℕ) → List (List ℕ)
-row zero bits first = []
-row (suc n) bits first = msb bits first ∷ row n bits (suc first)
-
-abbrev words : (ls : List ℕ) (n first : ℕ) → List (List ℕ)
-words ls zero first = []
-words ls (suc n) first = word ls first ∷ words ls n (suc first)
-
--- the fixed codes (3.2.6)
-mod _ where
-  unfolding fixed_lengths fixed_distances replicate word
-
-  fixed_length_words :
-      words fixed_lengths 288 0 ≡ row 144 8 48 ++ row 112 9 400 ++ row 24 7 0 ++ row 8 8 192
-  fixed_length_words = refl
-
-  fixed_distance_words : words fixed_distances 32 0 ≡ row 32 5 0
-  fixed_distance_words = refl

@@ -34,38 +34,3 @@ passed xs i l y e r = (suc r.0, e ∙ r.1 ∙ ap some omega, r.2)
 stands : (xs : List Item) (i : ℕ) (l y : Label)
     → Later xs i l
     → (t : Bool) → eqb y.id l.id ≡ t
-    → Found xs i l (Item.Here y)
-stands xs i l y r true e = (0, rw e (ap some omega),
-    ap (λ n. some (Item.Here record { id = n })) (eq_of_Passes-eqb y.id l.id (rw e tt)))
-stands xs i l y r false e = passed xs i l (Item.Here y) (rw e refl) r
-
-further : (xs : List Item) (i : ℕ) (l : Label) (y : Item) → Later xs i l → Found xs i l y
-further xs i l (Item.Inst z) r = passed xs i l _ refl r
-further xs i l (Item.Here z) r = stands xs i l z r (eqb z.id l.id) refl
-further xs i l (Item.Jmp z) r = passed xs i l _ refl r
-further xs i l (Item.Jcc c z) r = passed xs i l _ refl r
-further xs i l (Item.Call z) r = passed xs i l _ refl r
-further xs i l (Item.CallVia z) r = passed xs i l _ refl r
-further xs i l (Item.Tail z) r = passed xs i l _ refl r
-further xs i l (Item.AddrOf a z) r = passed xs i l _ refl r
-further xs i l (Item.Address a z) r = passed xs i l _ refl r
-further xs i l (Item.Entry a z) r = passed xs i l _ refl r
-
-found_Here : (xs : List Item) (i k : ℕ) (l : Label)
-    → get_elem? xs k ≡ some (Item.Here l)
-    → (k' : ℕ) × (here_in i xs l.id ≡ some (i + k')) × (get_elem? xs k' ≡ some (Item.Here l))
-found_Here [] i k l at = absurd (none-ne-some _ at)
-found_Here (x ∷ xs) i zero l at =
-    rw (some-injective x (Item.Here l) at)
-      (0, rw (true_of_Passes (eqb l.id l.id) (Passes-eqb_self l.id)) (ap some omega), refl)
-found_Here (x ∷ xs) i (suc k) l at = further xs i l x (found_Here xs (suc i) k l at)
-
-pub home_at : {items : List Item} (n : ℕ)
-    → Stand items
-    → (l : Label) (j : ℕ) → l.id < n
-    → Item_at items j (Item.Here l)
-    → homes n items l.id ≡ some j
-home_at {items} n s l j small here =
-    let (k, first, at) = found_Here items 0 j l here in
-    let same : j ≡ k = s.once l j k here at in
-    rw (true_of_Passes (ltb l.id n) (Passes-ltb l.id n small)) (first ∙ ap some omega)

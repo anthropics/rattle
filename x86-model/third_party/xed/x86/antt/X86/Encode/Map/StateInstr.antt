@@ -35,39 +35,3 @@ use X86.Syntax.System.SaveOp.{xsave, xsavec, xsaveopt, xsaves}
 use X86.Syntax.System.StateInstr.{
   emms, fxrstor, fxsave, ldmxcsr, stmxcsr, vldmxcsr, vstmxcsr, vzeroall, vzeroupper, xgetbv, xrstor,
   xsave, xsetbv,
-}
-
-unfoldable pub stateForms : StateInstr → List Form
-stateForms (ldmxcsr src) =
-    vectorIf [ memory, digit 2 ] np 0x0FAE [ sse [ Feature.sse ] ] [ mem src ]
-stateForms (vldmxcsr src) = vectorIf [ memory, digit 2 ] np 0x0FAE [ vexAvx128 ] [ mem src ]
-stateForms (stmxcsr dst) =
-    vectorIf [ memory, digit 3 ] np 0x0FAE [ sse [ Feature.sse ] ] [ mem dst ]
-stateForms (vstmxcsr dst) = vectorIf [ memory, digit 3 ] np 0x0FAE [ vexAvx128 ] [ mem dst ]
-stateForms vzeroupper = vector np 0x0F77 [ vexAvx128 ] []
-stateForms vzeroall = vector np 0x0F77 [ vex256 [ avx ] WBit.wig ] []
-stateForms emms = vector np 0x0F77 [ mmx [ Feature.mmx ] ] []
-stateForms (fxsave sz dst) =
-    op 0x0FAE [ mandatory np, memory, digit 0, has Feature.fxsave ] [ opSize32or64 sz, mem dst ]
-stateForms (fxrstor sz src) =
-    op 0x0FAE [ mandatory np, memory, digit 1, has Feature.fxsave ] [ opSize32or64 sz, mem src ]
-stateForms (xsave xsave sz dst) =
-    op 0x0FAE [ mandatory np, noRex2, memory, digit 4, has Feature.xsave ]
-      [ opSize32or64 sz, mem dst ]
-stateForms (xsave xsaveopt sz dst) =
-    op 0x0FAE [ mandatory np, noRex2, memory, digit 6, has Feature.xsaveopt ]
-      [ opSize32or64 sz, mem dst ]
-stateForms (xsave xsavec sz dst) =
-    op 0x0FC7 [ mandatory np, noRex2, memory, digit 4, has Feature.xsavec ]
-      [ opSize32or64 sz, mem dst ]
-stateForms (xsave xsaves sz dst) =
-    op 0x0FC7 [ mandatory np, noRex2, memory, digit 5, has Feature.xsaves ]
-      [ opSize32or64 sz, mem dst ]
-stateForms (xrstor RestoreOp.xrstor sz src) =
-    op 0x0FAE [ mandatory np, noRex2, memory, digit 5, has Feature.xsave ]
-      [ opSize32or64 sz, mem src ]
-stateForms (xrstor RestoreOp.xrstors sz src) =
-    op 0x0FC7 [ mandatory np, noRex2, memory, digit 3, has Feature.xsaves ]
-      [ opSize32or64 sz, mem src ]
-stateForms xgetbv = op 0x0F01 [ mandatory np, modrm 0xD0, has Feature.xsave ] []
-stateForms xsetbv = op 0x0F01 [ mandatory np, modrm 0xD1, has Feature.xsave ] []

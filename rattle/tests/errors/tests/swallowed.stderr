@@ -17,21 +17,3 @@ error: a macro can't handle these tokens yet
    |               ^^^^^^^^^^^^^^
 
 error: expected the end of the body
-  --> swallowed.rt:24:50
-   |
-24 | fn fifth() { fn inner() { prove!{ {- { -} ⊤ }; } }
-   |                                                  ^
-
-error: `#[test]` goes before a function of a module
-  --> swallowed.rt:28:1
-   |
-28 | #[test]
-   | ^^^^^^^
-
-error: expected `}`
-  --> swallowed.rt:29:46
-   |
-29 | fn sixth() { fn inner() { prove!{ {- } -} ⊤ }; } }
-   |                                              ^
-
-found 6 errors

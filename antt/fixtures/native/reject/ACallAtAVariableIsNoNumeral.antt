@@ -5,10 +5,3 @@
 from Prim.Native.Nat use ℕ, zero, ◌+◌
 
 data Tag : ℕ → Type 0 where
-  tag : (n : ℕ) → Tag n
-
-abbrev zero! : (a : ℕ) → {n : ℕ} → Id ℕ (a + n) zero → (Tag n → Unit {0}) → Unit {0}
-zero! a e f = tt
-
-abbrev claim : (x : ℕ) → Unit {0}
-claim x = zero! x refl (λ t. tt)
