@@ -112,6 +112,14 @@ mod _ ⦃R : Resources⦄ where
     update [ "x" ] [ "x" ] (basic (change _ _ _ z))
     finish [ "x" ] (halve _ _ _ _)
 
+  -- Whoever has the whole cell may set it. For an invariant whose latest copy is the whole
+  -- share: halves cannot be shared out to a word, a ticket per thread and an owned-under copy
+  -- at once (a partial share cannot change value), so such invariants keep `latest` whole and
+  -- set it with this, leaving history bounds to a pure `each` clause.
+  pub set_whole : {X : Type 0} {W : Assertion} (T : Table X) (γ : ℕ) (x y : X)
+      → Update W (variable T γ whole x) (variable T γ whole y)
+  set_whole T γ x y = basic (change T γ x y)
+
   pub apart : {X : Type 0} (p : Piece X) (a b c : Bool)
       → (a && b) ≡ false
       → (a || b) ≡ c

@@ -35,6 +35,10 @@ pub struct Selection<'a> {
     pub is_trial: bool,
     /// Whether a trial leaves what the chosen functions use unproved.
     pub skips_callees: bool,
+    /// Whether only the functions that `only` names are listed, and nothing is proved.
+    pub lists_only: bool,
+    /// Generated modules whose outlines are printed (`mir`, `values`, `contracts`, `src`, `given`, `goals`).
+    pub dump: &'a [&'a str],
     /// Whether a trial has the records of all the contracts steps below.
     pub has_records: bool,
 }
@@ -46,6 +50,19 @@ impl Selection<'_> {
         let function = antt_name(path);
         (self.only.is_empty() || self.only.iter().any(|it| function.starts_with(*it)))
             && !self.leaves_out(written)
+    }
+
+    /// The names of the functions that `only` names, sorted.
+    #[never_panics]
+    pub fn matched_names(self, plan: &Plan<'_>) -> Vec<String> {
+        let mut names: Vec<String> = plan
+            .functions()
+            .values()
+            .filter(|it| self.only.iter().any(|prefix| it.name().starts_with(*prefix)))
+            .map(|it| it.name().to_string())
+            .collect();
+        names.sort();
+        names
     }
 
     /// Whether a function that isn't selected may go without its generated proof.

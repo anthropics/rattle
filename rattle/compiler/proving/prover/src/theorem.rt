@@ -274,6 +274,12 @@ impl Prover {
             bodies,
             &mut inferred,
         )?;
+        if selection.lists_only {
+            for name in selection.matched_names(&plan) {
+                println!("{name}");
+            }
+            return Ok(None);
+        }
         let opaque = opaque_among(&plan, &selected, &headers)?;
         if selection.is_trial && !selection.only.is_empty() {
             keep_checks_of(
@@ -398,10 +404,10 @@ impl Prover {
             &mut hiding,
             &mut project,
         );
-        add_given(krate, src, given, &mut project);
+        add_given(krate, src, given, selection.dump, &mut project);
         let homes = authored.homes(krate);
         let proofs = authored.add_invariants(krate, &mut project);
-        add_goals(krate, goals, needs, &mut project);
+        add_goals(krate, goals, needs, selection.dump, &mut project);
         add_if_any(assembly_goals, &mut hiding, &mut project);
         let calls = answers.take_calls();
         project.add_files(Library::Proofs.path(krate), proofs);
@@ -696,13 +702,16 @@ fn dispensable(krate: &str, selection: Selection<'_>) -> Option<Mentions> {
 }
 
 #[never_panics]
-fn add_given(krate: &str, src: Module, given: Module, project: &mut Project) {
+fn add_given(krate: &str, src: Module, given: Module, dump: &[&str], project: &mut Project) {
+    crate::contracts::dump_module("src", &src, dump);
+    crate::contracts::dump_module("given", &given, dump);
     project.add_module(Library::Src.path(krate), src);
     project.add_module(Library::Given.path(krate), given);
 }
 
 #[never_panics]
-fn add_goals(krate: &str, goals: Module, needs: LargeModule, project: &mut Project) {
+fn add_goals(krate: &str, goals: Module, needs: LargeModule, dump: &[&str], project: &mut Project) {
+    crate::contracts::dump_module("goals", &goals, dump);
     project.add_module(Library::Goals.path(krate), goals);
     project.add_large(Library::Needs.path(krate), needs);
 }

@@ -124,6 +124,7 @@ pub fn contracts(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String>
             &below,
             &interfaces,
             specs,
+            &arguments.dump_modules,
             pool,
         )
         .map_err(
@@ -374,6 +375,8 @@ pub fn theorem(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String>
                 uses_avx512: arguments.uses_avx512,
                 is_trial: arguments.is_trial,
                 skips_callees: arguments.skips_callees,
+                lists_only: arguments.lists_only,
+                dump: &arguments.dump_modules,
                 has_records: !arguments.records.is_empty(),
             },
             arguments.limits.max_type_depth(),
