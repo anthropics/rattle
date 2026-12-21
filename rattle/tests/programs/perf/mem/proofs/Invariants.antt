@@ -1,0 +1,17 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌≤◌
+from std.Path use ◌≡◌
+from Rattle.mem.crate.given use main-given
+from native.List use length
+
+abbrev pub main {𝓁} : main-given {𝓁, _}
+main = record {
+  loop-i = λ now.
+      (now.i ≤ length now.items)
+      × (length now.items ≡ 256_000_000);
+}

@@ -1,0 +1,21 @@
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "cpu",
+    deps = [
+        "//library/std",
+        "//tests/programs/perf/lib:perf",
+    ],
+)
+
+rattle_binary(
+    name = "cpu_o3",
+    o3 = True,
+    deps = [
+        "//library/std",
+        "//tests/programs/perf/lib:perf",
+    ],
+)

@@ -32,5 +32,5 @@ python3 -m http.server 8080 --directory site-pages
 # http://localhost:8080/zh/         简体中文
 ```
 
-`site/` is a different site — Open Rattle's own page, built by
+`site/` is a different site — the merged Open Rattle branch's own page, built by
 `.github/scripts/build_site.sh` for Cloudflare Pages. This one does not touch it.

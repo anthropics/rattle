@@ -185,4 +185,4 @@ curl -s -o /dev/null -w '%{http_code}\n' https://registry.npmjs.org/@xiaohuangbo
 
 ## License
 
-Apache-2.0. Rattle and AnTT are Copyright 2026 Anthropic PBC; see the repository root [LICENSE](../LICENSE) and the per-project NOTICE files.
+MIT + NO CLAUDE License (MITNC-1.0) — the same license as the repository root: [LICENSE](../LICENSE). Rattle and AnTT originate at Anthropic; the attribution they carry is in [NOTICE](../NOTICE) and the per-project notice files.

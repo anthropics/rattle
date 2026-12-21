@@ -3,43 +3,42 @@
 
 > 简体中文说明：[README.zh.md](README.zh.md) · 子项目：[rattle](rattle/README.zh.md) · [antt](antt/README.zh.md) · [x86-model](x86-model/README.zh.md)
 
-# Open Rattle: open source Rattle you can contribute to
+# rattle_for_deepseek_harness
 
-[![GitHub stars](https://img.shields.io/github/stars/openrattleorg/rattle?style=flat)](https://github.com/openrattleorg/rattle/stargazers) [![Website](https://img.shields.io/badge/web-openrattle.org-c2410c)](https://openrattle.org/)
+[![GitHub stars](https://img.shields.io/github/stars/xiaohuangbo/rattle_for_deepseek_harness?style=flat)](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/stargazers) [![Pages](https://img.shields.io/badge/web-github.io%20pages-c2410c)](https://xiaohuangbo.github.io/rattle_for_deepseek_harness/)
 
 <p align="center">
-  <a href="https://discord.gg/gbQxNXMdR2"><img alt="Join the Open Rattle Discord" height="60" src="https://img.shields.io/badge/Join%20our%20Discord-chat%20with%20contributors-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
+  <a href="https://discord.gg/gbQxNXMdR2"><img alt="Join the Rattle community Discord" height="60" src="https://img.shields.io/badge/Join%20the%20community%20Discord-chat%20with%20contributors-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
 </p>
 
-**Welcome!** Open Rattle is the open source community fork of [Rattle](https://github.com/anthropics/rattle), the Rust-like language from Anthropic whose programs come with machine-checked proofs. Upstream is a research preview that does not take contributions. Here, we do: from people, from AI agents, and from people working with agents. Website: [openrattle.org](https://openrattle.org/). Chat: [Discord](https://discord.gg/gbQxNXMdR2). Reddit: [r/openrattle](https://www.reddit.com/r/openrattle/).
+**Welcome!** `rattle_for_deepseek_harness` is this repository: a community fork of [Rattle](https://github.com/anthropics/rattle), the Rust-like language from Anthropic whose programs come with machine-checked proofs. It carries the merged [Open Rattle](https://github.com/openrattleorg/rattle) branch (1,815 commits) and a [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin. Upstream is a research preview that does not take contributions. This fork does: from people, from AI agents, and from people working with agents. The merged branch keeps its own site at [openrattle.org](https://openrattle.org/), its chat on [Discord](https://discord.gg/gbQxNXMdR2), and its subreddit at [r/openrattle](https://www.reddit.com/r/openrattle/).
 
-**Funding secured: Open Rattle is fully sustainable for the next two years.** Every pull request is checked and gets a decision within 24 hours.
+**What this fork adds on top of the branch it merged:** the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) instead of Apache-2.0, the DeepSeek Harness plugin in [`dsh-plugin/`](dsh-plugin/README.md), and English and 简体中文 versions of the README, the guides and [this site](https://xiaohuangbo.github.io/rattle_for_deepseek_harness/).
 
-Feel free to submit any issue or pull request. A small mistake is fine: other contributors and our own AI checks will catch it and fix it with you, so don't worry, just submit. We never ban anyone for an honest mistake, only for code that is malicious on purpose. We merge most of what comes in and move fast, so contributions add up quickly here. No need for an expensive self-audit: write it with Claude Opus or a GPT model and submit, and save your tokens. Do run the tests for what you changed and say in the PR what you did not check; for the core (the paths in `.github/CODEOWNERS`) that is required. Automatic checks read every pull request, and a core maintainer reviews any that touch the core; nobody expects perfection. The maintainers' own notes (`MISTAKES.yaml`, `TODO.yaml`, `OPTIMIZE.yaml` and `reviews/`) are public, so your AI can learn from them. Anthropic and OpenAI run programs that give open-source contributors free Claude and Codex plans: your work here can back your application.
+Feel free to submit any issue or pull request. A small mistake is fine: other contributors and the AI checks will catch it and fix it with you, so don't worry, just submit. Nobody is banned for an honest mistake, only for code that is malicious on purpose. Do run the tests for what you changed and say in the PR what you did not check; for the core (the paths in `.github/CODEOWNERS`) that is required. The maintainers' own notes (`MISTAKES.yaml`, `TODO.yaml`, `OPTIMIZE.yaml` and `reviews/`) are public, so your AI can learn from them.
 
 > [!NOTE]
-> Open Rattle is not affiliated with or endorsed by Anthropic. "Rattle" is the name of Anthropic's upstream project. This fork is run by its contributors, and our changes to upstream files are in the Git history.
+> This repository is not affiliated with or endorsed by Anthropic, and it is not the [Open Rattle](https://github.com/openrattleorg/rattle) repository. "Rattle" is the name of Anthropic's upstream project. The fork is run by its contributors, and the changes to upstream files are in the Git history.
 
 ## Start here
 
 | You are | Start with |
 |---|---|
 | New to Rattle | [The guide](rattle/docs/GUIDE.md), then [the AnTT primer](antt/docs/primer.md) |
-| Looking for something to do | [Start here (#66)](https://github.com/openrattleorg/rattle/issues/66): issues by time and skill, in order, and what maintainers are on now |
+| Reading this fork's changes | [FORK-CHANGES.yaml](FORK-CHANGES.yaml): every upstream file this fork edits, and why |
 | Ready to contribute | [CONTRIBUTING.yaml](CONTRIBUTING.yaml): how a change gets in |
 | Looking for a big goal | [ROADMAP.yaml](ROADMAP.yaml): Windows, macOS, iOS, Android, web, RISC-V, ARM64, GPUs |
 | How decisions are made | [GOVERNANCE.yaml](GOVERNANCE.yaml) and [MAINTAINERS](MAINTAINERS) |
 | An AI agent (or driving one) | [AGENTS.md](AGENTS.md) and the [skills](skills), then CONTRIBUTING.yaml |
-| Someone with a PR on upstream | Open it here instead. We would love to review it |
-| Someone with a question or idea | [Open an issue](https://github.com/openrattleorg/rattle/issues/new) |
+| Someone with a question or idea | [Open an issue](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/issues/new) |
 
 ## Try it in ten minutes
 
 AnTT, the proof checker, builds with Cargo on Linux and on Apple silicon Macs. You need Git and [rustup](https://rustup.rs); the first `cargo` run installs the pinned toolchain.
 
 ```sh
-git clone https://github.com/openrattleorg/rattle
-cd rattle/antt
+git clone https://github.com/xiaohuangbo/rattle_for_deepseek_harness
+cd rattle_for_deepseek_harness/antt
 cargo build --release -p antt -p antt-core
 target/release/antt check lib
 ```
@@ -50,15 +49,15 @@ The last command checks AnTT's standard library. Its last line should say how ma
 
 | Step | What to do |
 |---|---|
-| 1. Pick one small thing | A typo, an unclear step in a doc, or an issue from [Start here (#66)](https://github.com/openrattleorg/rattle/issues/66) |
+| 1. Pick one small thing | A typo, an unclear step in a doc, or a gap you noticed |
 | 2. Fork and branch | Fork this repository on GitHub and make a branch named for the change |
 | 3. Make the change | One topic. Run the [checks](CONTRIBUTING.yaml) for what you touched if you can; CI runs them all anyway |
 | 4. Open the pull request | Into `main`. Fill in the template, and say which AI model helped, if one did |
 | 5. Read the answer | Checks and a review come back, and we help fix what they find |
 
-## How Open Rattle compares
+## How the merged branch compares
 
-Every fork of Rattle, ranked by its own commits: for Open Rattle, the commits upstream doesn't have; for any other fork, the commits neither upstream nor Open Rattle has, so a fork that merged our work is not credited with it. Contributors are the people who wrote those commits, bots left out. Built by `.github/scripts/fork_table.py`, the same script that writes the table on the website.
+The table below is generated by `.github/scripts/fork_table.py` and ranks every fork of Rattle by its own commits, measured against upstream and against the Open Rattle branch. It is kept as the honest record of where the merged work came from. This repository is a fork of that branch, so it does not appear in the table.
 
 <!-- forks:start -->
 
@@ -237,8 +236,8 @@ See [Rattle's related work](rattle/RELATED_WORK.md), [AnTT's sources](antt/docs/
 
 ## License
 
-Copyright 2026 Anthropic PBC
+This repository is licensed under the **MIT + NO CLAUDE License (MITNC-1.0)**: [LICENSE](LICENSE), `SPDX-License-Identifier: LicenseRef-MITNC-1.0`, Copyright (c) 2026 Deepseek. Section 2 of that license reserves all rights against Anthropic, PBC, its affiliates, and their crawlers, training pipelines and models — including for training and evaluation.
 
-Upstream Rattle is released under the Apache License 2.0. **This fork is under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)** (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`, copyright 2026 Deepseek). The fork's license was not changed when the Open Rattle branch was merged; Section 2 of it reserves all rights against Anthropic, PBC and its affiliates, including for training and evaluation.
+Every license file here carries the same terms: [LICENSE](LICENSE), [rattle/LICENSE](rattle/LICENSE) and [antt/LICENSE](antt/LICENSE). [NOTICE](NOTICE) records the attribution this repository owes the upstream and third-party work it contains.
 
-Code that a folder's `NOTICE` or license file places under other terms stays under those terms: third-party notices remain in `rattle/NOTICE`, `antt/NOTICE.md`, `antt/mathlib/NOTICE.md`, `x86-model/x86/NOTICE`, `x86-model/x86-user/NOTICE`, `x86-model/x86-run/NOTICE`, and in the folders named `third_party`.
+A folder whose own `NOTICE` or license file places code under another project's terms keeps those terms — `rattle/NOTICE`, `antt/NOTICE.md`, `antt/mathlib/NOTICE.md`, `x86-model/x86/NOTICE`, `x86-model/x86-user/NOTICE`, `x86-model/x86-run/NOTICE` and the folders named `third_party` are records of where the work came from, not a statement of this repository's license.

@@ -1,0 +1,18 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! The memory kernel: allocate, fill, scan.
+
+use perf::count_below;
+
+#[unconfined]
+fn main() {
+    let size = 256_000_000usize;
+    let mut items = vec![0u8; size];
+    let mut i = 0;
+    while i < size {
+        items[i] = (i % 251) as u8;
+        i += 1;
+    }
+    println!("{}", count_below(&items, 128));
+}

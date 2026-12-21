@@ -1,7 +1,7 @@
 ---
 name: antt
 description: Write, check and fix definitions and proofs in AnTT, a cubical type theory with Agda-like syntax. Use for .antt files, antt-project.json, and AnTT errors or goals.
-license: Apache-2.0
+license: LicenseRef-MITNC-1.0
 ---
 
 # AnTT

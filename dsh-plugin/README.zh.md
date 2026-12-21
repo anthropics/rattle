@@ -188,4 +188,4 @@ curl -s -o /dev/null -w '%{http_code}\n' https://registry.npmjs.org/@xiaohuangbo
 
 ## 许可证
 
-Apache-2.0。Rattle 与 AnTT 上游版权归 Anthropic PBC，见仓库根 [LICENSE](../LICENSE) 与各子项目 NOTICE。
+MIT + NO CLAUDE License（MITNC-1.0）——与仓库根同一套许可证：[LICENSE](../LICENSE)。Rattle 与 AnTT 源自 Anthropic；署名义务见 [NOTICE](../NOTICE) 与各子项目声明文件。

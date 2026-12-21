@@ -1,0 +1,24 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop,
+    eqb, false, inl, inr, length, ltb, not, pos, refl, true, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌,
+    ◌<◌, ◌≤◌, ◌∷◌, ◌≡◌
+
+abbrev pub burn_spec : ℕ → ℕ
+burn_spec zero = zero
+burn_spec (suc n) = bit_xor (burn_spec n) n
+
+abbrev pub below : ℕ → List ℕ → List ℕ
+below _ [] = []
+below limit (x ∷ rest) = cond (ltb x limit) [ x ] [] ++ below limit rest
+
+pub below-append : (limit : ℕ) (xs ys : List ℕ) → below limit (xs ++ ys) ≡ below limit xs ++ below limit ys
+below-append _ [] _ = refl
+below-append limit (x ∷ xs) ys = grind (below-append limit xs ys)
+
+pub below-length : (limit : ℕ) (xs : List ℕ) → length (below limit xs) ≤ length xs
+below-length limit [] = omega
+below-length limit (x ∷ xs) = grind (below-length limit xs)

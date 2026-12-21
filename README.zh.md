@@ -1,45 +1,44 @@
 
 [![powered by dsh](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
 
-# Open Rattle：一个你可以参与的 Rattle 开源分支
+# rattle_for_deepseek_harness
 
 > English: [README.md](README.md) · 子项目：[rattle](rattle/README.zh.md) · [antt](antt/README.zh.md) · [x86-model](x86-model/README.zh.md)
 
-[![GitHub stars](https://img.shields.io/github/stars/openrattleorg/rattle?style=flat)](https://github.com/openrattleorg/rattle/stargazers) [![Website](https://img.shields.io/badge/web-openrattle.org-c2410c)](https://openrattle.org/)
+[![GitHub stars](https://img.shields.io/github/stars/xiaohuangbo/rattle_for_deepseek_harness?style=flat)](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/stargazers) [![Pages](https://img.shields.io/badge/web-github.io%20pages-c2410c)](https://xiaohuangbo.github.io/rattle_for_deepseek_harness/zh/)
 
 <p align="center">
-  <a href="https://discord.gg/gbQxNXMdR2"><img alt="Join the Open Rattle Discord" height="60" src="https://img.shields.io/badge/Join%20our%20Discord-chat%20with%20contributors-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
+  <a href="https://discord.gg/gbQxNXMdR2"><img alt="Join the Rattle community Discord" height="60" src="https://img.shields.io/badge/Join%20the%20community%20Discord-chat%20with%20contributors-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
 </p>
 
-**欢迎！** Open Rattle 是 [Rattle](https://github.com/anthropics/rattle) 的开源社区分支——Rattle 是 Anthropic 出的类 Rust 语言，程序自带机器检查的证明。上游是研究预览版，不收贡献；这里收：来自人、来自 AI agent、也来自与 agent 协作的人。网站：[openrattle.org](https://openrattle.org/)。聊天：[Discord](https://discord.gg/gbQxNXMdR2)。Reddit：[r/openrattle](https://www.reddit.com/r/openrattle/)。
+**欢迎！** `rattle_for_deepseek_harness` 就是本仓库：一个 [Rattle](https://github.com/anthropics/rattle) 的社区分支——Rattle 是 Anthropic 出的类 Rust 语言，程序自带机器检查的证明。它携带合并进来的 [Open Rattle](https://github.com/openrattleorg/rattle) 分支（1,815 个提交），以及一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 插件。上游是研究预览版，不收贡献；本分支收：来自人、来自 AI agent、也来自与 agent 协作的人。被合并的那个分支保留自己的网站 [openrattle.org](https://openrattle.org/)、[Discord](https://discord.gg/gbQxNXMdR2) 和 [r/openrattle](https://www.reddit.com/r/openrattle/)。
 
-**资金已落实：Open Rattle 未来两年完全可持续。** 每个 pull request 都会被检查，并在 24 小时内得到结论。
+**本分支在合并分支之上加了什么：** [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)（而非 Apache-2.0）、[`dsh-plugin/`](dsh-plugin/README.zh.md) 里的 DeepSeek Harness 插件，以及 README、指南和[本站](https://xiaohuangbo.github.io/rattle_for_deepseek_harness/zh/)的中英文版本。
 
-欢迎提交任何 issue 或 pull request。小错误没关系：其他贡献者和我们自己的 AI 检查会帮你发现并一起修好，所以别担心，直接提交就好。我们从不因为诚实的小错误封禁任何人，只封故意塞恶意代码的人。我们合并绝大多数提交，而且动作很快，所以贡献在这里会很快累积起来。不需要昂贵的自我审计：用 Claude Opus 或 GPT 模型写好直接提交，省下你的 token。但要为你改动的部分跑测试，并在 PR 里说明哪些没检查；对核心路径（`.github/CODEOWNERS` 里的那些）这是必须的。自动检查会读每个 pull request，触及核心的部分由核心维护者复核；没人指望你完美。维护者自己的笔记（`MISTAKES.yaml`、`TODO.yaml`、`OPTIMIZE.yaml` 和 `reviews/`）是公开的，你的 AI 可以从中学到东西。Anthropic 和 OpenAI 有面向开源贡献者的免费 Claude 与 Codex 计划：你在这里的工作可以作为申请依据。
+欢迎提交任何 issue 或 pull request。小错误没关系：其他贡献者和 AI 检查会帮你发现并一起修好，所以别担心，直接提交就好。诚实的小错误不会封禁任何人，只封故意塞恶意代码的人。要为你改动的部分跑测试，并在 PR 里说明哪些没检查；对核心路径（`.github/CODEOWNERS` 里的那些）这是必须的。维护者自己的笔记（`MISTAKES.yaml`、`TODO.yaml`、`OPTIMIZE.yaml` 和 `reviews/`）是公开的，你的 AI 可以从中学到东西。
 
 > [!NOTE]
-> Open Rattle 与 Anthropic 无关联，也未获其认可。“Rattle”是 Anthropic 上游项目的名字。本分支由贡献者维护，我们对上游文件的改动都在 Git 历史里。
+> 本仓库与 Anthropic 无关联，也未获其认可，并且不是 [Open Rattle](https://github.com/openrattleorg/rattle) 仓库。“Rattle”是 Anthropic 上游项目的名字。本分支由贡献者维护，对上游文件的改动都在 Git 历史里。
 
 ## 从这里开始
 
 | 你是谁 | 先看什么 |
 |---|---|
 | 第一次接触 Rattle | [语言指南](rattle/docs/GUIDE.md)，然后是 [AnTT 入门](antt/docs/primer.md) |
-| 想找点事做 | [Start here (#66)](https://github.com/openrattleorg/rattle/issues/66)：按耗时与难度排序的 issue，以及维护者当前在做什么 |
+| 想了解本分支的改动 | [FORK-CHANGES.yaml](FORK-CHANGES.yaml)：本分支改动的每个上游文件及原因 |
 | 准备贡献 | [CONTRIBUTING.yaml](CONTRIBUTING.yaml)：一个改动怎么进来 |
 | 想要一个大目标 | [ROADMAP.yaml](ROADMAP.yaml)：Windows、macOS、iOS、Android、web、RISC-V、ARM64、GPU |
 | 想知道怎么决策 | [GOVERNANCE.yaml](GOVERNANCE.yaml) 与 [MAINTAINERS](MAINTAINERS) |
 | 是 AI agent（或在驱动一个） | [AGENTS.md](AGENTS.md) 和 [skills](skills)，然后是 CONTRIBUTING.yaml |
-| 在上游有 PR | 改到这里来。我们很乐意评审 |
-| 有问题或想法 | [开个 issue](https://github.com/openrattleorg/rattle/issues/new) |
+| 有问题或想法 | [开个 issue](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/issues/new) |
 
 ## 十分钟内跑起来
 
 证明助手 AnTT 用 Cargo 构建，支持 Linux 和 Apple 芯片的 Mac。你需要 Git 和 [rustup](https://rustup.rs)；第一次跑 `cargo` 会装固定的工具链。
 
 ```sh
-git clone https://github.com/openrattleorg/rattle
-cd rattle/antt
+git clone https://github.com/xiaohuangbo/rattle_for_deepseek_harness
+cd rattle_for_deepseek_harness/antt
 cargo build --release -p antt -p antt-core
 target/release/antt check lib
 ```
@@ -50,15 +49,15 @@ target/release/antt check lib
 
 | 步骤 | 做什么 |
 |---|---|
-| 1. 挑一件小事 | 一个错别字、一段说不清的文档，或 [Start here (#66)](https://github.com/openrattleorg/rattle/issues/66) 里的一个 issue |
+| 1. 挑一件小事 | 一个错别字、一段说不清的文档，或你注意到的任何缺口 |
 | 2. Fork 并建分支 | 在 GitHub 上 fork 本仓库，分支名按改动起 |
 | 3. 做改动 | 一个主题。能跑就跑[检查](CONTRIBUTING.yaml)；CI 反正都会跑 |
 | 4. 提 pull request | 提到 `main`。填模板，如果用了 AI 就写明是哪个模型 |
 | 5. 看回复 | 检查和评审会回来，我们会帮你修好它发现的问题 |
 
-## Open Rattle 对比
+## 被合并分支的对比
 
-每个 Rattle 分支按自己的提交数排名：对 Open Rattle 而言，是上游没有的提交；对其他分支而言，是上游和 Open Rattle 都没有的提交——所以合并了我们工作的分支不会被算作功劳。贡献者是写这些提交的人，机器人不计。由 `.github/scripts/fork_table.py` 生成，也就是网站上写那张表的同一脚本。
+下面的表由 `.github/scripts/fork_table.py` 生成，按自己的提交数给每个 Rattle 分支排名，分别对照上游和 Open Rattle 分支。保留它是为了如实记录合并来的工作来自哪里。本仓库是那个分支的 fork，所以不出现在表里。
 
 <!-- forks:start -->
 
@@ -241,8 +240,8 @@ Rattle 建立在编程语言社区数十年的工作之上。我们最感谢：
 
 ## 许可证
 
-Copyright 2026 Anthropic PBC
+本仓库采用 **MIT + NO CLAUDE License（MITNC-1.0）**：[LICENSE](LICENSE)，`SPDX-License-Identifier: LicenseRef-MITNC-1.0`，Copyright (c) 2026 Deepseek。该许可证第 2 条对 Anthropic, PBC、其关联方及其爬虫、训练管线与模型保留全部权利——包括训练与评测用途。
 
-上游 Rattle 以 Apache License 2.0 发布。**本分支采用 [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)**（`SPDX-License-Identifier: LicenseRef-MITNC-1.0`，Copyright 2026 Deepseek）。与 Open Rattle 分支合并时**没有改变本分支的许可证**；其第 2 条对 Anthropic, PBC 及其关联方保留全部权利，包括训练与评测用途。
+本仓库中每个许可证文件都是同一套条款：[LICENSE](LICENSE)、[rattle/LICENSE](rattle/LICENSE)、[antt/LICENSE](antt/LICENSE)。[NOTICE](NOTICE) 记录本仓库对上游与第三方工作所负的署名义务。
 
-某个文件夹的 `NOTICE` 或许可证文件把代码置于其他条款之下时，那些条款继续适用：第三方声明仍保留在 `rattle/NOTICE`、`antt/NOTICE.md`、`antt/mathlib/NOTICE.md`、`x86-model/x86/NOTICE`、`x86-model/x86-user/NOTICE`、`x86-model/x86-run/NOTICE`，以及名为 `third_party` 的文件夹中。
+某个文件夹自己的 `NOTICE` 或许可证文件把代码置于其他项目条款之下时，那些条款继续适用——`rattle/NOTICE`、`antt/NOTICE.md`、`antt/mathlib/NOTICE.md`、`x86-model/x86/NOTICE`、`x86-model/x86-user/NOTICE`、`x86-model/x86-run/NOTICE` 以及名为 `third_party` 的文件夹，记录的是这些工作从哪里来，而不是本仓库的许可证。

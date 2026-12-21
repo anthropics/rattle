@@ -1,0 +1,68 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget, inl, inr
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from Rattle.perf.crate.needs use count_below-needs
+from Rattle.perf.specs use below, below-append, below-length
+from native.List use get_elem?, get_elem?-eq-get_or, get_or, length, lengths, take, take-length, take-suc
+from std.List use List, [], ◌++◌, ◌∷◌, append_assoc
+from std.Option use some
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (with_elements, below-append, below-length, take-suc)
+
+below-single-lt : (limit v : ℕ) → v < limit → below limit [ v ] ≡ [ v ]
+below-single-lt limit v h = grind
+
+below-single-ge : (limit v : ℕ) → limit ≤ v → below limit [ v ] ≡ []
+below-single-ge limit v h = grind
+
+pub count_below {𝓁} : count_below-needs {𝓁}
+count_below = record {
+  loop-i-init = λ known. grind;
+  in_bounds-items = λ known. grind;
+  overflow_add-kept = λ known.
+      let inv = known.loop-i.invariant in
+      omega only (inv.0.0, inv.0.1, known.requires);
+  overflow_add-i = λ known. omega only (known.loop-i-test.is, known.len.range);
+  loop-i-preserved = λ known.
+      let inv = known.loop-i.invariant in
+      let i = known.loop-i.i in
+      let items = known.args.items.now in
+      let limit = known.args.limit in
+      let v = known.element-items.value in
+      let lt : i < length items = omega only (inv.0.1, known.loop-i-test.is, known.len.ensures.value) in
+      let next : known.i.result ≡ suc i = omega only known.i.is in
+      let step : take (suc i) items ≡ take i items ++ [ get_or items i 0 ] = take-suc items i 0 lt in
+      let at : get_elem? items i ≡ some (get_or items i 0) = get_elem?-eq-get_or items 0 lt in
+      let value : get_or items i 0 ≡ v = grind (at, known.element-items.is) in
+      elim known.if-items-limit.branch [
+        inl way ↦
+          let one : below limit [ get_or items i 0 ] ≡ [ get_or items i 0 ] = below-single-lt limit (get_or items i 0) (grind (value, way.if-items-limit.is)) in
+          let app : below limit (take i items ++ [ get_or items i 0 ])
+                  ≡ below limit (take i items) ++ below limit [ get_or items i 0 ] = below-append limit (take i items) [ get_or items i 0 ] in
+          let len : length (below limit (take i items) ++ [ get_or items i 0 ])
+                  ≡ length (below limit (take i items)) + 1 = grind (lengths) in
+          let kept : known.if-items-limit.kept ≡ known.loop-i.kept + 1 = way.kept-is ∙ way.kept.is in
+          grind (inv.0.0, inv.0.1, inv.1, step, app, one, len, kept, next, value)
+        | inr way ↦
+          let none : below limit [ get_or items i 0 ] ≡ [] = below-single-ge limit (get_or items i 0) (grind (value, way.if-items-limit.is)) in
+          let app : below limit (take i items ++ [ get_or items i 0 ])
+                  ≡ below limit (take i items) ++ below limit [ get_or items i 0 ] = below-append limit (take i items) [ get_or items i 0 ] in
+          let len : length (below limit (take i items) ++ []) ≡ length (below limit (take i items)) = grind (lengths) in
+          let kept : known.if-items-limit.kept ≡ known.loop-i.kept = way.kept-is in
+          grind (inv.0.0, inv.0.1, inv.1, step, app, none, len, kept, next, value)
+      ];
+  loop-i-smaller = λ known. grind;
+  returns = λ known.
+      let inv = known.loop-i.invariant in
+      let i = known.loop-i.i in
+      let items = known.args.items.now in
+      let eq : i ≡ length items = omega only (inv.0.1, known.loop-i-test.is, known.len.ensures.value) in
+      let same : take i items ≡ items = ap (λ k. take k items) eq ∙ take-length items in
+      grind (inv.1, same);
+}
