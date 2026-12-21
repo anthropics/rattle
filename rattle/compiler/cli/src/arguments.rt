@@ -75,6 +75,8 @@ options:
                             proofs/Impls.antt goes with the specs, as ../proofs/Impls.antt
   --spec NAME=FILE          a file of specs/, for a theorem that isn't given its own contracts
   --only PREFIX             prove only the functions so named, and those that they use
+  --list-only               with `--only`, print the functions so named and prove nothing
+  --dump-module NAME        print that generated module's outline (`mir`, `values`, `contracts` on `contracts`; `src`, `given`, `goals` on `theorem`)
   --trial                   report what is unproved, and write no theorem; the full step can still
                             fail after it, as on an asm fn's bytes
   --no-callees              with --trial and --only, leave the functions that those use unproved
@@ -206,6 +208,8 @@ pub struct Arguments<'a> {
     pub is_sliced: bool,
     pub is_trial: bool,
     pub skips_callees: bool,
+    pub lists_only: bool,
+    pub dump_modules: Vec<&'a str>,
     pub writes_mir: bool,
     pub refuses_fallback: bool,
     asks_for_notes: bool,
@@ -263,6 +267,8 @@ impl<'a> Arguments<'a> {
             profile: None,
             is_trial: false,
             skips_callees: false,
+            lists_only: false,
+            dump_modules: Vec::new(),
             writes_mir: false,
             refuses_fallback: false,
             asks_for_notes: false,
@@ -321,6 +327,8 @@ impl<'a> Arguments<'a> {
                 arguments.is_trial = true;
             } else if word.as_str() == "--no-callees" {
                 arguments.skips_callees = true;
+            } else if word.as_str() == "--list-only" {
+                arguments.lists_only = true;
             } else if word.as_str() == "--no-fallback" {
                 arguments.refuses_fallback = true;
             } else if let Some(value) = words.next() {
@@ -357,6 +365,32 @@ impl<'a> Arguments<'a> {
         if arguments.skips_callees && (!arguments.is_trial || arguments.only.is_empty()) {
             return Err(String::from("error: `--no-callees` needs `--trial` and `--only`"));
         }
+        if arguments.lists_only && !matches!(arguments.step, Step::Theorem) {
+            return Err(String::from("error: `--list-only` needs `theorem`"));
+        }
+        if arguments.lists_only && (!arguments.is_trial || arguments.only.is_empty()) {
+            return Err(String::from("error: `--list-only` needs `--trial` and `--only`"));
+        }
+        if !arguments.dump_modules.is_empty()
+            && !matches!(arguments.step, Step::Contracts | Step::Theorem)
+        {
+            return Err(String::from(
+                "error: only `contracts` and `theorem` take `--dump-module`",
+            ));
+        }
+        let dumpable: &[&str] = match arguments.step {
+            Step::Contracts => &["mir", "values", "contracts"],
+            Step::Theorem => &["src", "given", "goals"],
+            _ => &[],
+        };
+        for name in &arguments.dump_modules {
+            if !dumpable.contains(name) {
+                return Err(format!(
+                    "error: `--dump-module {name}`: this step dumps {}",
+                    dumpable.join(", ")
+                ));
+            }
+        }
         if !arguments.records.is_empty() && !arguments.is_trial {
             return Err(String::from("error: `--records` needs `--trial`"));
         }
@@ -387,6 +421,8 @@ impl<'a> Arguments<'a> {
             ("--antt", !self.antt_files.is_empty()),
             ("--spec", !self.spec_files.is_empty()),
             ("--only", !self.only.is_empty()),
+            ("--list-only", self.lists_only),
+            ("--dump-module", !self.dump_modules.is_empty()),
             ("--unproved-module", !self.unproved_modules.is_empty()),
         ];
         for &(option, is_given) in &unused {
@@ -605,6 +641,7 @@ impl<'a> Arguments<'a> {
             "--records" => self.records.push(value),
             "--spec" => self.spec_files.push(value),
             "--only" => self.only.push(value),
+            "--dump-module" => self.dump_modules.push(value),
             "--unproved-module" => self.unproved_modules.push(value),
             "--bodies" => self.bodies.push(value),
             "--profile" => self.profile = Some(value),

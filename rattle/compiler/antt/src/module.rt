@@ -242,6 +242,30 @@ impl Module {
         });
     }
 
+    /// A readable outline of this module, for a human: the modules it opens or uses, and each
+    /// definition's name. Terms built rather than written leave no text to show.
+    #[never_panics]
+    pub fn outline(&self, kind: &str) -> String {
+        let mut out = format!("mod {kind} where\n");
+        for module in &self.opened {
+            out.push_str(&format!("use {module} (open)\n"));
+        }
+        for module in &self.used {
+            out.push_str(&format!("use {module}\n"));
+        }
+        for (module, item) in &self.passed_on {
+            out.push_str(&format!("pub use {module}.{}\n", item.as_str()));
+        }
+        for definition in &self.definitions {
+            out.push_str(&format!("pub {}", definition.name.as_str()));
+            if definition.is_opaque {
+                out.push_str(" (opaque)");
+            }
+            out.push_str("\n");
+        }
+        out
+    }
+
     /// The SHA-256 of all but its locations, and of the imports that serve it, as four words.
     pub fn fingerprint(&self, imports: &[Import]) -> Vec<u64>
         total_if { bounds-end }

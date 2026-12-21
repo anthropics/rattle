@@ -412,6 +412,36 @@ impl Module {
         }
     }
 
+    /// A readable outline of this module, for a human: its path, the modules it opens or
+    /// uses, and each definition's name. Terms built rather than written leave no snippet
+    /// text, so their types are not shown; a definition's own snippet texts, where it has
+    /// any, stand beneath it as comments.
+    pub fn outline(&self) -> String {
+        let mut out = format!("mod {} where\n", self.path);
+        for module in &self.opened {
+            out.push_str(&format!("use {module} (open)\n"));
+        }
+        for module in &self.used {
+            out.push_str(&format!("use {module}\n"));
+        }
+        for (module, item) in &self.passed_on {
+            out.push_str(&format!("pub use {module}.{item}\n"));
+        }
+        for definition in &self.definitions {
+            out.push_str(&format!(
+                "pub {}{}\n",
+                definition.name,
+                if definition.opaque { " (opaque)" } else { "" }
+            ));
+            for snippet in &definition.snippets {
+                for line in snippet.text.lines() {
+                    out.push_str(&format!("  -- {line}\n"));
+                }
+            }
+        }
+        out
+    }
+
     pub fn fingerprint(&self) -> Fingerprint {
         Fingerprint(self.contents().sha256())
     }

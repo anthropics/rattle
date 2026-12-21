@@ -115,6 +115,8 @@ impl Prover {
         below: &[Contracts],
         interfaces: &Interfaces,
         specs: Vec<File>,
+        dump: &[&str],
+        printed: &mut Vec<String>,
         pool: &Pool,
     ) -> Result<Checked, Vec<Error>>
         panics_only_if { AnttMayPanic }
@@ -181,8 +183,10 @@ impl Prover {
         let mut project = self.project_over(below, interfaces, Step::Contracts);
         declared.withhold_in(&mut project);
         gather_parts(&mut project, below, krate, "contracts");
+        if let Some(text) = dump_outline("mir", &mir, dump) { printed.push(text); }
         project.add_module(goals::Library::Mir.path(krate), mir);
         let values = crate::target::where_needed(krate, values);
+        if let Some(text) = dump_outline("values", &values, dump) { printed.push(text); }
         project.add_module(Library::Values.path(krate), values);
 
         let library = self.library.as_slice();
@@ -193,7 +197,7 @@ impl Prover {
         let mut hiding = hiding_of(below);
         hiding.load(krate, &hidden_parts, &[]);
         let mut taking = hiding.rewrite_on(&Library::Contracts.path(krate), &mut contracts, pool);
-        written.add_to(&mut project, krate, contracts, pool);
+        written.add_to(&mut project, krate, contracts, dump, printed, pool);
 
         let mut is_closed = true;
         for (id, _, error) in &errors {
@@ -757,6 +761,14 @@ fn header_declarations(
     }
     named.extend_from_slice(&headers.valued.public);
     Ok(Unit::new(Vec::new(), named))
+}
+
+/// The outline of a generated module, if it was asked for with `--dump-module`.
+#[never_panics]
+pub(crate) fn dump_outline(kind: &str, module: &Module, dump: &[&str]) -> Option<String> {
+    dump.iter()
+        .any(|it| *it == kind)
+        .then(|| module.outline(kind))
 }
 
 /// All but the hidden types, and those of closures and futures.

@@ -369,3 +369,12 @@ fn a_snippets_lines_line_up_with_its_column() {
         assert_value(Term::snippet(&text, column, SNIPPET, ""), 2 * GIVEN);
     }
 }
+
+#[test]
+fn an_outlined_module_names_its_definitions() {
+    let mut module = Module::default();
+    module.define("seven", Term::number(0, 7), Term::number(0, 7), false, 0);
+    let text = module.outline();
+    assert!(text.starts_with("mod  where"), "{text}");
+    assert!(text.contains("pub seven\n"), "{text}");
+}

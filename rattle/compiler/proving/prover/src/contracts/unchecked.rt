@@ -138,7 +138,7 @@ impl Unchecked {
         let values = crate::target::where_needed(krate, values);
         project.add_module(Library::Values.path(krate), values);
         hiding.rewrite_on(&Library::Contracts.path(krate), &mut contracts, pool);
-        written.add_to(project, krate, contracts, pool);
+        written.add_to(project, krate, contracts, &[], &mut Vec::new(), pool);
         project.report_alone(&Library::Impls.path(krate));
         project.report_alone(&Library::ImplProofs.path(krate));
         hiding.add_on(project, descriptions::library(krate), described, pool);

@@ -262,7 +262,7 @@ impl Build {
         let mut contracts = contracts;
         let mut taking = hiding.rewrite(&Library::Contracts.path(name), &mut contracts);
         let written = prover::Written::new(with_members(folder, specs));
-        written.add_to(&mut project, name, contracts, &Pool::new(1));
+        written.add_to(&mut project, name, contracts, &[], &mut Vec::new(), &Pool::new(1));
         hiding.add(
             &mut project,
             Library::PrivateContracts.path(name),
