@@ -5,6 +5,8 @@ Research preview. Not maintained and not accepting contributions.
 > [!WARNING]
 > Rattle is not security audited, so it should not be used for deployment or verification of untrusted or malicious code.
 
+[Getting Started](#getting-started) · [Demos](#demos) · [Acknowledgments](#acknowledgments) · [Related work](rattle/RELATED_WORK.md) · [AnTT sources](antt/docs/sources.md)
+
 Rattle is a Rust-like, dependently-typed language with the following goals:
 
 - **Correctness**: Rattle enables end-to-end verification of general-purpose programs, all the way down to their executable's bytes running on the target processor. It includes memory safety by default but scales up to functional correctness proofs of large systems, and it clearly states its assumptions on its environment.
